@@ -6,12 +6,14 @@ import {
   MASTRA_THREAD_ID_KEY,
   RequestContext,
 } from "@mastra/core/request-context";
+import { TRPCError } from "@trpc/server";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { AI_PROVIDERS, SUPPORTED_MODELS } from "~/constants/models";
 import { aiKeyService } from "~/services/ai-key.service";
+import { threadService } from "~/services/thread.service";
 
 type ChatApp = Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>;
 
@@ -70,6 +72,15 @@ export function mountChat(app: ChatApp) {
         { error: `No API key stored for provider "${provider}"` },
         400,
       );
+    }
+
+    try {
+      await threadService.openOrCreate(user.id, threadId);
+    } catch (error) {
+      if (error instanceof TRPCError) {
+        return c.json({ error: "Thread not found" }, 404);
+      }
+      throw error;
     }
 
     const requestContext = new RequestContext();

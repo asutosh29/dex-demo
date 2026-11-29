@@ -28,7 +28,7 @@ import {
   scriptedModel,
   type ScriptedStep,
 } from "./helpers/mock-model";
-import { trpcMutation } from "./helpers/trpc";
+import { trpcMutation, trpcQuery } from "./helpers/trpc";
 
 // Model resolution's single entry point: whatever the agent resolves for the
 // user's stored key comes from the current test's scripted mock. It is not
@@ -47,6 +47,7 @@ vi.mock("~/lib/model-resolver", async (importOriginal) => ({
 }));
 
 type Collection = { id: string; title: string };
+type Thread = { id: string; resourceId: string };
 
 /** A valid request body for the chat endpoint. */
 function validBody(overrides: Record<string, unknown> = {}) {
@@ -57,6 +58,25 @@ function validBody(overrides: Record<string, unknown> = {}) {
     model: CHAT_MODEL,
     ...overrides,
   };
+}
+
+async function threadHistory(app: App, headers: Headers, threadId: string) {
+  return trpcQuery<{ messages: unknown[] }>(
+    app,
+    headers,
+    "threads.getHistory",
+    { threadId },
+  );
+}
+
+async function threadIds(app: App, headers: Headers) {
+  const list = await trpcQuery<{ threads: Thread[] }>(
+    app,
+    headers,
+    "threads.list",
+    {},
+  );
+  return list.threads;
 }
 
 describe("chat endpoint driven by a mock model", () => {
@@ -272,6 +292,67 @@ describe("chat endpoint driven by a mock model", () => {
       expect(res.status).toBe(200);
       const output = toolOutput<{ collections: Collection[] }>(body);
       expect(JSON.stringify(output)).not.toContain("Victim's private list");
+    });
+  });
+
+  describe("thread ownership", () => {
+    it("returns 404 for another user's thread and leaves it untouched", async () => {
+      const app = await createApp();
+      const owner = await signedInUserWithKey(app, { name: "Owner" });
+      const intruder = await signedInUserWithKey(app, { name: "Intruder" });
+      const { threadId } = await trpcMutation<{ threadId: string }>(
+        app,
+        owner.headers,
+        "threads.create",
+        { title: "Private" },
+      );
+      useScript([{ text: "should not run" }]);
+
+      const { status } = await sendChat(app, intruder.headers, "Hello?", {
+        threadId,
+      });
+
+      expect(status).toBe(404);
+      expect(resolver.calls).toEqual([]);
+      const history = await threadHistory(app, owner.headers, threadId);
+      expect(history.messages).toEqual([]);
+    });
+
+    it("creates an unknown thread owned by the caller", async () => {
+      const app = await createApp();
+      const { user, headers } = await signedInUserWithKey(app);
+      const threadId = randomUUID();
+      useScript([{ text: "First reply." }]);
+
+      const { status, body } = await sendChat(app, headers, "First!", {
+        threadId,
+      });
+
+      expect(status).toBe(200);
+      expect(body).toContain("First reply.");
+      const threads = await threadIds(app, headers);
+      expect(threads).toContainEqual(
+        expect.objectContaining({ id: threadId, resourceId: user.id }),
+      );
+    });
+
+    it("continues the caller's own thread", async () => {
+      const app = await createApp();
+      const { headers } = await signedInUserWithKey(app);
+      const { threadId } = await trpcMutation<{ threadId: string }>(
+        app,
+        headers,
+        "threads.create",
+        { title: "Mine" },
+      );
+      useScript([{ text: "Welcome back." }]);
+
+      const { status, body } = await sendChat(app, headers, "Again", {
+        threadId,
+      });
+
+      expect(status).toBe(200);
+      expect(body).toContain("Welcome back.");
     });
   });
 });

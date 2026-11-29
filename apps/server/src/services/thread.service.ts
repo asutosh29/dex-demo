@@ -66,15 +66,23 @@ export class ThreadService {
     });
   }
 
-  async getHistory(userId: string, threadId: string) {
+  /**
+   * Ensures `threadId` can be used by the user: an existing thread must
+   * belong to them, and an unknown ID is created as their thread.
+   */
+  async openOrCreate(userId: string, threadId: string) {
     const memory = await getMastraMemory();
     const existing = await memory.getThreadById({ threadId });
     if (!existing) {
       // TODO: Handle the non existent threads on frontend rather than creating it on backend
-      await memory.createThread({ threadId, resourceId: userId });
-    } else {
-      await requireOwnedThread(memory, userId, threadId, "view");
+      return memory.createThread({ threadId, resourceId: userId });
     }
+    return requireOwnedThread(memory, userId, threadId, "view");
+  }
+
+  async getHistory(userId: string, threadId: string) {
+    await this.openOrCreate(userId, threadId);
+    const memory = await getMastraMemory();
     const { messages } = await memory.recall({ threadId, perPage: false });
     return { messages };
   }
