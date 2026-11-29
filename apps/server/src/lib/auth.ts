@@ -15,7 +15,9 @@ import { testUtils } from "better-auth/plugins";
  * helpers (create users, mint sessions) on `auth.$context`, so it is wired in
  * only when NODE_ENV is exactly "test" (set by Vitest), never in dev or prod.
  */
-export function testOnlyPlugins(nodeEnv: string | undefined) {
+export function testOnlyPlugins(
+  nodeEnv: string | undefined,
+): ReturnType<typeof testUtils>[] {
   return nodeEnv === "test" ? [testUtils()] : [];
 }
 

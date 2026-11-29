@@ -3,6 +3,6 @@ const BACKEND_URL = (
 ).replace(/\/+$/, "");
 
 /** Join a path onto the backend URL, whether or not VITE_BACKEND_URL ends with a slash. */
-export function backendUrl(path: string) {
+export function backendUrl(path: string): string {
   return `${BACKEND_URL}/${path.replace(/^\/+/, "")}`;
 }

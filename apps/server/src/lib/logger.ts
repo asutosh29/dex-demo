@@ -120,7 +120,7 @@ export function createLogger({
 export function createMastraLogger({
   level,
   environment,
-}: Omit<CreateLoggerOptions, "destination">) {
+}: Omit<CreateLoggerOptions, "destination">): PinoLogger {
   const { formatters, mixin } = sharedOptions(level, environment);
   return new PinoLogger({
     name: "mastra",

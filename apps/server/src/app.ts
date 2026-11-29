@@ -19,14 +19,16 @@ export interface CreateAppOptions {
   logger?: Logger;
 }
 
+export type App = Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>;
+
 /**
  * Builds the fully configured Hono app (Mastra, tRPC, auth, MCP and plain
  * routes) without listening. Tests call `app.fetch` on the result directly.
  */
 export async function createApp({
   logger = defaultLogger,
-}: CreateAppOptions = {}) {
-  const app = new Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>();
+}: CreateAppOptions = {}): Promise<App> {
+  const app: App = new Hono();
   app.use("*", ...requestLogging(logger));
   const mastraServer = new MastraServer({ app, mastra, prefix: "/mastra" });
   mastraServer.registerContextMiddleware();
@@ -126,5 +128,3 @@ export async function createApp({
 
   return app;
 }
-
-export type App = Awaited<ReturnType<typeof createApp>>;
