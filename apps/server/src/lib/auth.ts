@@ -8,6 +8,16 @@ import { addUserToGristWaitlist } from "~/services/utils/waitlist/grist";
 import { sendWaitlistConfirmationEmail } from "~/services/utils/waitlist/mailer";
 import { env } from "./env";
 import { apiKey } from "@better-auth/api-key";
+import { testUtils } from "better-auth/plugins";
+
+/**
+ * Plugins that exist only for automated tests. `testUtils` exposes privileged
+ * helpers (create users, mint sessions) on `auth.$context`, so it is wired in
+ * only when NODE_ENV is exactly "test" (set by Vitest), never in dev or prod.
+ */
+export function testOnlyPlugins(nodeEnv: string | undefined) {
+  return nodeEnv === "test" ? [testUtils()] : [];
+}
 
 export const auth = betterAuth({
   baseURL: env.BACKEND_URL || "http://localhost:8787",
@@ -30,6 +40,9 @@ export const auth = betterAuth({
         maxRequests: 100,
       },
     }),
+    // NODE_ENV is set by the runtime/test runner, not app config.
+    // eslint-disable-next-line no-restricted-properties
+    ...testOnlyPlugins(process.env.NODE_ENV),
   ],
 
   user: {
