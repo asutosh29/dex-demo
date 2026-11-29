@@ -1,84 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import {
+  createCollection,
+  createCollectionTool,
+} from "~/services/dex/create-collection";
 import { getMcpContext } from "../context";
-import { collectionService } from "~/services/collection.service";
+import { toMcpResult } from "./result";
 
 export function registerCreateCollection(server: McpServer) {
   server.registerTool(
-    "create_collection",
+    createCollectionTool.name,
     {
-      description:
-        "Create a new collection. Pass parentId to create a sub-collection under an existing root (one level of nesting only).",
-      inputSchema: z.object({
-        title: z.string().min(1).describe("Title of the new collection"),
-        parentId: z
-          .string()
-          .optional()
-          .describe(
-            "Optional parent collection id. When provided, creates a sub-collection.",
-          ),
-      }),
+      description: createCollectionTool.description,
+      inputSchema: createCollectionTool.inputSchema,
     },
-    async ({ title, parentId }) => {
-      const { actor } = getMcpContext();
-
-      if (actor.mode !== "full_access") {
-        return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                error:
-                  "Permission denied: You don't have permission to create collections",
-              }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      if (parentId) {
-        const hasParent = actor.userCollections?.some(
-          (uc) => uc.id === parentId,
-        );
-        if (!hasParent) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  error:
-                    "Permission denied: You don't have access to the parent collection",
-                  parentId,
-                }),
-              },
-            ],
-            isError: true,
-          };
-        }
-      }
-
-      const collection = await collectionService.createCollection(
-        actor.userId,
-        title,
-        parentId,
-      );
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              success: true,
-              collection: {
-                id: collection.id,
-                title: collection.title,
-                parentId: collection.parentId,
-              },
-            }),
-          },
-        ],
-      };
-    },
+    async (input) =>
+      toMcpResult(await createCollection(getMcpContext().actor, input)),
   );
 }
