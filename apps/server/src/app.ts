@@ -59,14 +59,11 @@ export async function createApp({
   );
 
   app.use("/chat/*", async (c, next) => {
-    console.log("== Injecting requestContext ==");
     const requestContext = c.get("requestContext");
     const body = await c.req.json();
     requestContext.set("model", body.data.model);
     requestContext.set("provider", body.data.provider);
 
-    console.log("== Injecting authContext ==");
-    console.log("headers", c.req.raw.headers);
     // Uses better auth to get the userId and makes it available in the context
     const authContext = await auth.api.getSession({
       headers: c.req.raw.headers,
@@ -75,7 +72,10 @@ export async function createApp({
     requestContext.set("userName", authContext?.user?.name);
     requestContext.set("userId", authContext?.user?.id);
 
-    console.log("requestContext", requestContext);
+    c.get("logger").debug(
+      { provider: body.data.provider, model: body.data.model },
+      "chat request",
+    );
     await next();
   });
 
@@ -104,7 +104,10 @@ export async function createApp({
       const result = await waitlistService.processApprovals(approveEvents);
       return c.json(result);
     } catch (error) {
-      console.error("Error processing waitlist approvals:", error);
+      c.get("logger").error(
+        { err: error },
+        "error processing waitlist approvals",
+      );
       const message =
         error instanceof Error ? error.message : "Internal Server Error";
 

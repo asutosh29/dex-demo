@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { Writable } from "node:stream";
+import { inspect } from "node:util";
 import {
   afterAll,
   afterEach,
@@ -8,7 +10,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { createApp } from "~/app";
+import { createApp, type App } from "~/app";
+import { createLogger } from "~/lib/logger";
 import { createSignedInUser } from "./helpers/auth";
 import {
   blockExternalFetch,
@@ -35,8 +38,6 @@ vi.mock("~/lib/model-resolver", async (importOriginal) => ({
 const PROVIDER = "groq";
 const MODEL = "groq/openai/gpt-oss-120b";
 const PROVIDER_KEY = "gsk_test_not_a_real_key";
-
-type App = Awaited<ReturnType<typeof createApp>>;
 
 async function trpcMutation(
   app: App,
@@ -155,5 +156,42 @@ describe("chat endpoint driven by a mock model", () => {
     expect(body).toContain('"type":"tool-output-available"');
     expect(body).toContain("Mock-driven reading list");
     expect(body).toContain("You have one collection.");
+  });
+
+  it("does not write the request's cookie to console or log output", async () => {
+    const captured: string[] = [];
+    const destination = new Writable({
+      write(chunk, _enc, cb) {
+        captured.push(chunk.toString());
+        cb();
+      },
+    });
+    const logger = createLogger({
+      level: "debug",
+      environment: "test",
+      destination,
+    });
+    const methods = ["log", "info", "warn", "error", "debug"] as const;
+    const spies = methods.map((m) =>
+      vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
+        captured.push(args.map((a) => inspect(a, { depth: 10 })).join(" "));
+      }),
+    );
+    try {
+      const app = await createApp({ logger });
+      const { user, headers } = await signedInUserWithKey(app);
+      const cookie = headers.get("cookie");
+      const sessionToken = cookie?.split("=").slice(1).join("=");
+      expect(sessionToken).toBeTruthy();
+      useScript([{ text: "ok" }]);
+
+      const { status } = await sendChat(app, headers, user.id, "Hi!");
+
+      expect(status).toBe(200);
+      expect(captured.join("\n")).toContain("request completed");
+      expect(captured.join("\n")).not.toContain(sessionToken!);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 });
