@@ -23,8 +23,8 @@ import { logContextFields } from "~/lib/log-context";
  * Inside a route, use `c.get("logger")`. Never log request or response bodies.
  */
 
-export type LogLevel = "debug" | "info" | "warn" | "error";
-export type Environment = "development" | "test" | "production";
+export type LogLevel = (typeof env)["LOG_LEVEL"];
+export type Environment = (typeof env)["NODE_ENV"];
 
 const SERVICE_NAME = "dex-server";
 const REDACTED = "[Redacted]";
