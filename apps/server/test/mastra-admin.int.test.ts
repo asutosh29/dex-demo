@@ -26,7 +26,7 @@ afterAll(() => {
 
 const THREADS = "http://localhost/mastra/memory/threads?agentId=dex-agent";
 
-function get(url: string, headers: HeadersInit = {}) {
+function get(url: string, headers: Headers | Record<string, string> = {}) {
   return new Request(url, { headers });
 }
 

@@ -14,7 +14,7 @@ export const env = createEnv({
 
     BACKEND_URL: z.url(),
     FRONTEND_URL: z.url(),
-    MASTRA_STUDIO_URL: z.url(), /// mastra studio for testing agents.
+    MASTRA_STUDIO_URL: z.url().optional(), /// mastra studio for testing agents.
     // Bearer token for Mastra's built-in API under /mastra/*. When unset, the
     // built-in routes are not registered.
     MASTRA_ADMIN_PASSWORD: z.string().min(32).optional(),
