@@ -13,12 +13,13 @@ const PROVIDERS: Record<string, any> = {
     createAnthropic({ apiKey: opts.apiKey })(id),
   groq: (id: string, opts: { apiKey: string }) =>
     createGroq({ apiKey: opts.apiKey })(id),
-  // Note: openrouter uses the openai provider format under the hood typically
+  // OpenRouter is OpenAI-compatible on Chat Completions, not the Responses
+  // API that the default `createOpenAI(...)(id)` model uses.
   openrouter: (id: string, opts: { apiKey: string }) =>
     createOpenAI({
       apiKey: opts.apiKey,
       baseURL: "https://openrouter.ai/api/v1",
-    })(id),
+    }).chat(id),
   google: (id: string, opts: { apiKey: string }) =>
     createGoogleGenerativeAI({ apiKey: opts.apiKey })(id),
 };
