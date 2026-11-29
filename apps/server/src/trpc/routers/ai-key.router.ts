@@ -1,14 +1,9 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "../trpc";
+import { AI_PROVIDERS } from "~/constants/models";
 import { aiKeyService } from "~/services/ai-key.service";
 
-const providerEnum = z.enum([
-  "openai",
-  "anthropic",
-  "groq",
-  "openrouter",
-  "google",
-]);
+const providerEnum = z.enum(AI_PROVIDERS);
 
 export const aiKeyRouter = router({
   list: protectedProcedure

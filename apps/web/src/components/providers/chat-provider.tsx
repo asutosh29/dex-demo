@@ -2,16 +2,16 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { backendUrl } from "~/lib/backend-url";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SUPPORTED_MODELS, type ModelProvider } from "~/lib/models";
+import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
 import { toast } from "@repo/ui/components/ui/sonner";
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
   );
-  const [modelProvider, setModelProvider] = useState<ModelProvider>(
+  const [modelProvider, setAiProvider] = useState<AiProvider>(
     () =>
-      (localStorage.getItem("dex-model-provider") as ModelProvider) ||
+      (localStorage.getItem("dex-model-provider") as AiProvider) ||
       SUPPORTED_MODELS[0].provider,
   );
   const prevModelRef = useRef<string>(selectedModel);
@@ -78,7 +78,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
         (model) => model.id === selectedModel,
       );
       if (model) {
-        setModelProvider(model.provider);
+        setAiProvider(model.provider);
       }
 
       prevModelRef.current = selectedModel;
