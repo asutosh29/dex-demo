@@ -35,6 +35,9 @@ export default defineConfig({
           include: ["src/**/*.int.test.ts", "test/**/*.int.test.ts"],
           globalSetup: ["./test/global-setup.int.ts"],
           setupFiles: ["./test/setup.int.ts"],
+          // Files share one database; Mastra creates its storage tables on
+          // first use and races when several files boot the app at once.
+          fileParallelism: false,
           testTimeout: 30_000,
           hookTimeout: 60_000,
         },
