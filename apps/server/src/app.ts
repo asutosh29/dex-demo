@@ -12,6 +12,7 @@ import type { Logger } from "pino";
 import { logger as defaultLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
 import { mountChat } from "~/chat";
+import { rejectQueryToken } from "~/mastra/admin-auth";
 
 export interface CreateAppOptions {
   /** Root logger for request logging (tests inject a capturing logger). */
@@ -32,6 +33,8 @@ export async function createApp({
   const mastraServer = new MastraServer({ app, mastra, prefix: "/mastra" });
   mastraServer.registerContextMiddleware();
   app.use("*", appCors);
+  app.use("/mastra", rejectQueryToken);
+  app.use("/mastra/*", rejectQueryToken);
 
   app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 

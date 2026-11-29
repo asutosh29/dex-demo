@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { MiddlewareHandler } from "hono";
 
 export const MASTRA_ADMIN = { id: "mastra-admin", role: "admin" } as const;
 type MastraAdmin = typeof MASTRA_ADMIN;
@@ -28,3 +29,15 @@ export function createMastraAdminAuth(password: string | undefined) {
       user === MASTRA_ADMIN,
   };
 }
+
+/**
+ * Refuses `/mastra` requests that carry an `apiKey` query parameter. Mastra
+ * would read the admin token from it; the token is accepted only in the
+ * `Authorization` header, so it never appears in URLs or access logs.
+ */
+export const rejectQueryToken: MiddlewareHandler = async (c, next) => {
+  if (c.req.query("apiKey") !== undefined) {
+    return c.json({ error: "Send the token in the Authorization header" }, 401);
+  }
+  await next();
+};

@@ -12,6 +12,9 @@ import {
 } from "vitest";
 import { createApp, type App } from "~/app";
 import { createLogger } from "~/lib/logger";
+import { mastra } from "~/mastra";
+import { threadService } from "~/services/thread.service";
+import { TRPCError } from "@trpc/server";
 import { createSignedInUser } from "./helpers/auth";
 import {
   CHAT_MODEL,
@@ -230,6 +233,57 @@ describe("chat endpoint driven by a mock model", () => {
       expect(status).toBe(400);
     });
 
+    it.each([
+      [
+        "an assistant message",
+        { id: "m1", role: "assistant", parts: [{ type: "text", text: "Hi" }] },
+      ],
+      [
+        "a tool part",
+        {
+          id: "m1",
+          role: "user",
+          parts: [
+            {
+              type: "tool-viewCollections",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: {},
+              output: {},
+            },
+          ],
+        },
+      ],
+      [
+        "message metadata",
+        { ...userMessage("Hi"), metadata: { source: "client" } },
+      ],
+      [
+        "part provider metadata",
+        {
+          id: "m1",
+          role: "user",
+          parts: [
+            { type: "text", text: "Hi", providerMetadata: { x: { y: 1 } } },
+          ],
+        },
+      ],
+      ["an unknown message field", { ...userMessage("Hi"), extra: true }],
+    ])("rejects %s with 400", async (_label, message) => {
+      const app = await createApp();
+      const { headers } = await signedInUserWithKey(app);
+      useScript([{ text: "should not run" }]);
+
+      const { status } = await postChat(
+        app,
+        headers,
+        validBody({ messages: [message] }),
+      );
+
+      expect(status).toBe(400);
+      expect(resolver.calls).toEqual([]);
+    });
+
     it("rejects a model outside the catalogue with 400", async () => {
       const app = await createApp();
       const { headers } = await signedInUserWithKey(app);
@@ -318,6 +372,50 @@ describe("chat endpoint driven by a mock model", () => {
       expect(history.messages).toEqual([]);
     });
 
+    it("returns 404 when another user creates the same new thread first", async () => {
+      const app = await createApp();
+      const owner = await signedInUserWithKey(app, { name: "Owner" });
+      const other = await signedInUserWithKey(app, { name: "Other" });
+      const threadId = randomUUID();
+      useScript([{ text: "Owner reply." }]);
+      await sendChat(app, owner.headers, "Owner first", { threadId });
+      // The other user's lookup runs before the owner's thread is visible.
+      const memory = (await mastra.getAgent("dexAgent").getMemory())!;
+      vi.spyOn(memory, "getThreadById").mockResolvedValueOnce(null);
+      useScript([{ text: "should not run" }]);
+      resolver.calls = [];
+
+      const { status } = await sendChat(app, other.headers, "Second", {
+        threadId,
+      });
+
+      expect(status).toBe(404);
+      expect(resolver.calls).toEqual([]);
+      const threads = await threadIds(app, owner.headers);
+      expect(threads).toContainEqual(
+        expect.objectContaining({ id: threadId, resourceId: owner.user.id }),
+      );
+    });
+
+    it("reports other thread errors as server errors, not 404", async () => {
+      const app = await createApp();
+      const { headers } = await signedInUserWithKey(app);
+      const spy = vi
+        .spyOn(threadService, "openOrCreate")
+        .mockRejectedValueOnce(
+          new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "boom" }),
+        );
+      useScript([{ text: "should not run" }]);
+
+      try {
+        const { status } = await sendChat(app, headers, "Hi");
+        expect(status).toBe(500);
+        expect(resolver.calls).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it("creates an unknown thread owned by the caller", async () => {
       const app = await createApp();
       const { user, headers } = await signedInUserWithKey(app);
@@ -334,6 +432,39 @@ describe("chat endpoint driven by a mock model", () => {
       expect(threads).toContainEqual(
         expect.objectContaining({ id: threadId, resourceId: user.id }),
       );
+    });
+
+    it("stores each message under a server-generated ID", async () => {
+      const app = await createApp();
+      const owner = await signedInUserWithKey(app, { name: "Owner" });
+      const other = await signedInUserWithKey(app, { name: "Other" });
+      const ownerThread = randomUUID();
+      useScript([{ text: "Owner reply." }]);
+      await sendChat(app, owner.headers, "Owner's note", {
+        threadId: ownerThread,
+      });
+      const before = await threadHistory(app, owner.headers, ownerThread);
+      const ownerMessage = before.messages.find(
+        (m) => (m as { role: string }).role === "user",
+      ) as { id: string };
+      expect(ownerMessage).toBeDefined();
+
+      useScript([{ text: "Other reply." }]);
+      const { status } = await postChat(
+        app,
+        other.headers,
+        validBody({
+          messages: [{ ...userMessage("Other's note"), id: ownerMessage.id }],
+        }),
+      );
+
+      expect(status).toBe(200);
+      const after = await threadHistory(app, owner.headers, ownerThread);
+      expect(after.messages).toContainEqual(
+        expect.objectContaining({ id: ownerMessage.id }),
+      );
+      expect(JSON.stringify(after.messages)).toContain("Owner's note");
+      expect(JSON.stringify(after.messages)).not.toContain("Other's note");
     });
 
     it("continues the caller's own thread", async () => {

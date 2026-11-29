@@ -52,6 +52,19 @@ describe("Mastra built-in routes with an admin password", () => {
     expect(res.status).toBe(200);
   });
 
+  it("accepts the admin password only as a header, not a query parameter", async () => {
+    const app = await createApp();
+    const url = `${THREADS}&apiKey=${encodeURIComponent(ADMIN_PASSWORD)}`;
+
+    const queryOnly = await app.fetch(get(url));
+    const withHeader = await app.fetch(
+      get(url, { Authorization: `Bearer ${ADMIN_PASSWORD}` }),
+    );
+
+    expect(queryOnly.status).toBe(401);
+    expect(withHeader.status).toBe(401);
+  });
+
   it("rejects a wrong bearer token", async () => {
     const app = await createApp();
     const res = await app.fetch(

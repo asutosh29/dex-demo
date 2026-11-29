@@ -1,3 +1,4 @@
+import { MastraError } from "@mastra/core/error";
 import { TRPCError } from "@trpc/server";
 import { mastra } from "~/mastra/index";
 
@@ -44,6 +45,13 @@ async function requireOwnedThread(
   return thread;
 }
 
+/** Storage refused to save a thread that already belongs to another user. */
+function isResourceMismatch(error: unknown) {
+  return (
+    error instanceof MastraError && error.id.endsWith("_RESOURCE_ID_MISMATCH")
+  );
+}
+
 export class ThreadService {
   async create(userId: string, title?: string) {
     const memory = await getMastraMemory();
@@ -75,7 +83,18 @@ export class ThreadService {
     const existing = await memory.getThreadById({ threadId });
     if (!existing) {
       // TODO: Handle the non existent threads on frontend rather than creating it on backend
-      return memory.createThread({ threadId, resourceId: userId });
+      try {
+        return await memory.createThread({ threadId, resourceId: userId });
+      } catch (error) {
+        // Another user created this thread ID between the lookup and here.
+        if (isResourceMismatch(error)) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "You do not have permission to view this thread",
+          });
+        }
+        throw error;
+      }
     }
     return requireOwnedThread(memory, userId, threadId, "view");
   }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Hono } from "hono";
 import type { HonoBindings, HonoVariables } from "@mastra/hono";
 import { handleChatStream } from "@mastra/ai-sdk";
@@ -19,11 +20,16 @@ type ChatApp = Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>;
 
 const DEX_AGENT_ID = "dex-agent";
 
-/** A UI message as sent by the AI SDK v6 chat transport. */
-const chatMessageSchema = z.looseObject({
-  id: z.string(),
-  role: z.enum(["user", "assistant"]),
-  parts: z.array(z.looseObject({ type: z.string() })),
+/**
+ * A user message in the AI SDK v6 UI shape, as the web client sends it:
+ * text parts only. The client's message ID is accepted but not stored.
+ */
+const chatMessageSchema = z.strictObject({
+  id: z.string().max(255).optional(),
+  role: z.literal("user"),
+  parts: z
+    .array(z.strictObject({ type: z.literal("text"), text: z.string() }))
+    .min(1),
 });
 
 /** The complete request body `/chat` accepts. */
@@ -77,7 +83,10 @@ export function mountChat(app: ChatApp) {
     try {
       await threadService.openOrCreate(user.id, threadId);
     } catch (error) {
-      if (error instanceof TRPCError) {
+      if (
+        error instanceof TRPCError &&
+        (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED")
+      ) {
         return c.json({ error: "Thread not found" }, 404);
       }
       throw error;
@@ -99,7 +108,11 @@ export function mountChat(app: ChatApp) {
       agentId: DEX_AGENT_ID,
       version: "v6",
       params: {
-        messages: messages as UIMessage[],
+        // Stored messages always get server-generated IDs.
+        messages: messages.map((m) => ({
+          ...m,
+          id: randomUUID(),
+        })) as UIMessage[],
         memory: { thread: threadId, resource: user.id },
         requestContext,
         abortSignal: c.req.raw.signal,
