@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "~/app";
 
-vi.hoisted(() => vi.stubEnv("MASTRA_STUDIO_URL", undefined));
+// Empty, not undefined: deleting the var would let dotenv reload it from a
+// developer .env file.
+vi.hoisted(() => vi.stubEnv("MASTRA_STUDIO_URL", ""));
 
 afterAll(() => vi.unstubAllEnvs());
 

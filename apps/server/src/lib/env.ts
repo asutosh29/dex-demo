@@ -95,4 +95,6 @@ export const env = createEnv({
   },
 
   runtimeEnv: process.env,
+  // A blank `VAR=` counts as unset, so optional vars can be cleared in .env.
+  emptyStringAsUndefined: true,
 });

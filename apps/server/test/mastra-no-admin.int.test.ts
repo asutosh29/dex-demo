@@ -3,7 +3,9 @@ import { createApp } from "~/app";
 import { sendChat, signedInUserWithKey } from "./helpers/chat";
 import { blockExternalFetch, scriptedModel } from "./helpers/mock-model";
 
-vi.hoisted(() => vi.stubEnv("MASTRA_ADMIN_PASSWORD", undefined));
+// Empty, not undefined: deleting the var would let dotenv reload it from a
+// developer .env file.
+vi.hoisted(() => vi.stubEnv("MASTRA_ADMIN_PASSWORD", ""));
 
 vi.mock("~/lib/model-resolver", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/model-resolver")>()),
