@@ -1,13 +1,8 @@
 import { pgTable, text, timestamp, pgEnum, unique } from "drizzle-orm/pg-core";
+import { AI_PROVIDERS } from "~/constants/models";
 import { user } from "./auth-schema";
 
-export const aiProviderEnum = pgEnum("ai_provider_enum", [
-  "openai",
-  "anthropic",
-  "groq",
-  "openrouter",
-  "google",
-]);
+export const aiProviderEnum = pgEnum("ai_provider_enum", AI_PROVIDERS);
 
 export const aiProviderKeysTable = pgTable(
   "ai_provider_keys",

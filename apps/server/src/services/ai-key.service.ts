@@ -1,6 +1,7 @@
 import { db } from "~/db/client";
 import { aiProviderKeysTable } from "~/db/schema";
 import { encrypt, decrypt } from "~/lib/crypto";
+import type { AiProvider } from "~/constants/models";
 import { eq, and } from "drizzle-orm";
 
 export class AiKeyService {
@@ -10,7 +11,7 @@ export class AiKeyService {
    */
   async storeKey(
     userId: string,
-    provider: "openai" | "anthropic" | "groq" | "openrouter" | "google",
+    provider: AiProvider,
     rawKey: string,
     label?: string,
   ) {
@@ -54,10 +55,7 @@ export class AiKeyService {
   /**
    * Decrypt and return a stored key. Throws if key not found or decryption fails.
    */
-  async getDecryptedKey(
-    userId: string,
-    provider: "openai" | "anthropic" | "groq" | "openrouter" | "google",
-  ): Promise<string> {
+  async getDecryptedKey(userId: string, provider: AiProvider): Promise<string> {
     const record = await db.query.aiProviderKeysTable.findFirst({
       where: and(
         eq(aiProviderKeysTable.userId, userId),
@@ -99,10 +97,7 @@ export class AiKeyService {
   /**
    * Delete a stored key. Throws if the key doesn't exist.
    */
-  async deleteKey(
-    userId: string,
-    provider: "openai" | "anthropic" | "groq" | "openrouter" | "google",
-  ) {
+  async deleteKey(userId: string, provider: AiProvider) {
     const exists = await this.hasKey(userId, provider);
     if (!exists) {
       throw new Error(`No API key found for provider: ${provider}`);
@@ -122,10 +117,7 @@ export class AiKeyService {
   /**
    * Check if a key exists for a user+provider pair.
    */
-  async hasKey(
-    userId: string,
-    provider: "openai" | "anthropic" | "groq" | "openrouter" | "google",
-  ): Promise<boolean> {
+  async hasKey(userId: string, provider: AiProvider): Promise<boolean> {
     const result = await db
       .select({ id: aiProviderKeysTable.id })
       .from(aiProviderKeysTable)

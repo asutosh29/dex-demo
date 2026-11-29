@@ -1,3 +1,4 @@
+import type { AiProvider } from "~/constants/models";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGroq } from "@ai-sdk/groq";
@@ -6,7 +7,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 export const DEFAULT_MODEL = "groq/llama-3.3-70b-versatile";
 
 // We use any for Model factory return since AI SDK has complex polymorphic types
-const PROVIDERS: Record<string, any> = {
+const PROVIDERS: Record<AiProvider, any> = {
   openai: (id: string, opts: { apiKey: string }) =>
     createOpenAI({ apiKey: opts.apiKey })(id),
   anthropic: (id: string, opts: { apiKey: string }) =>
@@ -25,7 +26,7 @@ const PROVIDERS: Record<string, any> = {
 };
 
 export function resolveModel(
-  provider: string,
+  provider: AiProvider,
   modelId: string,
   apiKey: string,
 ) {

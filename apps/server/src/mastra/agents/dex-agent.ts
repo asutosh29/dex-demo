@@ -6,7 +6,11 @@ import { webSearch } from "../tools/web-search-tool";
 import { agentService } from "~/services/agent.service";
 import { aiKeyService } from "~/services/ai-key.service";
 import { resolveModel, DEFAULT_MODEL } from "~/lib/model-resolver";
-import { SUPPORTED_MODELS } from "~/constants/models";
+import {
+  AI_PROVIDERS,
+  SUPPORTED_MODELS,
+  type AiProvider,
+} from "~/constants/models";
 import { ReasoningToMessageProcessor } from "../processors/normalise-reasoning";
 import { webFetch } from "../tools/web-fetch-tool";
 
@@ -19,7 +23,7 @@ import { webFetch } from "../tools/web-fetch-tool";
 export const dexRequestContextSchema = z.object({
   userName: z.string().describe("First name or display name of the user"),
   provider: z
-    .enum(["openai", "anthropic", "groq", "openrouter", "google"])
+    .enum(AI_PROVIDERS)
     .describe("The AI provider selected by the user"),
   model: z
     .string()
@@ -40,8 +44,7 @@ export const dexAgent = new Agent({
   },
   inputProcessors: [new ReasoningToMessageProcessor()],
   model: async ({ requestContext, mastra }) => {
-    const provider = requestContext?.get("provider") as
-      "openai" | "anthropic" | "groq" | "openrouter" | "google" | undefined;
+    const provider = requestContext?.get("provider") as AiProvider | undefined;
     const modelId = requestContext?.get("model") as string | undefined;
     const userId = requestContext?.get("userId") as string | undefined;
 
