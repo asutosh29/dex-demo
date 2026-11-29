@@ -1,5 +1,6 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import { backendUrl } from "~/lib/backend-url";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SUPPORTED_MODELS, type ModelProvider } from "~/lib/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
@@ -26,7 +27,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
-        api: "http://localhost:8787/chat",
+        api: backendUrl("chat"),
         fetch: async (url, init) => {
           return fetch(url, {
             ...init,
