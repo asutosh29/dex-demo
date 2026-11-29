@@ -73,7 +73,7 @@ describe("Mastra built-in routes with an admin password", () => {
     expect(res.status).toBe(401);
   });
 
-  it("gives no bypass for the dev playground header", async () => {
+  it("requires the admin token even with the dev playground header", async () => {
     const app = await createApp();
     const res = await app.fetch(
       get(THREADS, { "x-mastra-dev-playground": "true" }),
@@ -81,7 +81,7 @@ describe("Mastra built-in routes with an admin password", () => {
     expect(res.status).toBe(401);
   });
 
-  it("rejects anonymous tool execution with a forged user and writes nothing", async () => {
+  it("rejects anonymous tool execution and writes nothing", async () => {
     const app = await createApp();
     const { user, headers } = await createSignedInUser();
 
@@ -92,7 +92,7 @@ describe("Mastra built-in routes with an admin password", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            data: { title: "Forged" },
+            data: { title: "Anonymous" },
             requestContext: { userId: user.id },
           }),
         },

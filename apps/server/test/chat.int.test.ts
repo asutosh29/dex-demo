@@ -317,11 +317,11 @@ describe("chat endpoint driven by a mock model", () => {
       expect(resolver.calls).toEqual([]);
     });
 
-    it("runs tools as the session user even with a forged query-string context", async () => {
+    it("ignores a client-supplied request context", async () => {
       const app = await createApp();
-      const victim = await signedInUserWithKey(app, { name: "Victim" });
-      await trpcMutation(app, victim.headers, "collections.create", {
-        title: "Victim's private list",
+      const owner = await signedInUserWithKey(app, { name: "Owner" });
+      await trpcMutation(app, owner.headers, "collections.create", {
+        title: "Owner's private list",
       });
       const caller = await signedInUserWithKey(app, { name: "Caller" });
       useScript([
@@ -329,13 +329,13 @@ describe("chat endpoint driven by a mock model", () => {
         { text: "Done." },
       ]);
 
-      const forged = encodeURIComponent(
-        JSON.stringify({ userId: victim.user.id, userName: "Victim" }),
+      const clientContext = encodeURIComponent(
+        JSON.stringify({ userId: owner.user.id, userName: "Owner" }),
       );
       const h = new Headers(caller.headers);
       h.set("Content-Type", "application/json");
       const res = await app.fetch(
-        new Request(`http://localhost/chat?requestContext=${forged}`, {
+        new Request(`http://localhost/chat?requestContext=${clientContext}`, {
           method: "POST",
           headers: h,
           body: JSON.stringify(validBody()),
@@ -345,7 +345,7 @@ describe("chat endpoint driven by a mock model", () => {
 
       expect(res.status).toBe(200);
       const output = toolOutput<{ collections: Collection[] }>(body);
-      expect(JSON.stringify(output)).not.toContain("Victim's private list");
+      expect(JSON.stringify(output)).not.toContain("Owner's private list");
     });
   });
 
@@ -353,7 +353,7 @@ describe("chat endpoint driven by a mock model", () => {
     it("returns 404 for another user's thread and leaves it untouched", async () => {
       const app = await createApp();
       const owner = await signedInUserWithKey(app, { name: "Owner" });
-      const intruder = await signedInUserWithKey(app, { name: "Intruder" });
+      const other = await signedInUserWithKey(app, { name: "Other" });
       const { threadId } = await trpcMutation<{ threadId: string }>(
         app,
         owner.headers,
@@ -362,7 +362,7 @@ describe("chat endpoint driven by a mock model", () => {
       );
       useScript([{ text: "should not run" }]);
 
-      const { status } = await sendChat(app, intruder.headers, "Hello?", {
+      const { status } = await sendChat(app, other.headers, "Hello?", {
         threadId,
       });
 
