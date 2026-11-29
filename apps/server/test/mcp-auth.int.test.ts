@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { Writable } from "node:stream";
+import { inspect } from "node:util";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "~/app";
+import { createLogger } from "~/lib/logger";
 import { createMcpApiKey, createSignedInUser } from "./helpers/auth";
 
 const echo = (apiKey?: string) => {
@@ -69,4 +72,42 @@ describe("MCP API-key auth", () => {
       });
     },
   );
+
+  it("logs no part of the API key", async () => {
+    const output: string[] = [];
+    const destination = new Writable({
+      write(chunk, _enc, cb) {
+        output.push(chunk.toString());
+        cb();
+      },
+    });
+    const logger = createLogger({
+      level: "debug",
+      environment: "test",
+      destination,
+    });
+    const consoleMethods = ["log", "info", "debug", "warn", "error"] as const;
+    const spies = consoleMethods.map((method) =>
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        output.push(args.map((a) => inspect(a)).join(" "));
+      }),
+    );
+
+    try {
+      const app = await createApp({ logger });
+      const { user } = await createSignedInUser();
+      const { key } = await createMcpApiKey(user.id);
+      output.length = 0; // only the MCP request's output
+      const res = await app.fetch(echo(key));
+      expect(res.status).toBe(200);
+
+      const captured = output.join("\n");
+      expect(captured.length).toBeGreaterThan(0);
+      for (let i = 0; i + 8 <= key.length; i++) {
+        expect(captured).not.toContain(key.slice(i, i + 8));
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
 });

@@ -22,10 +22,7 @@ export async function validateMcpApiKey(
     return null;
   }
 
-  console.log(
-    "[MCP Auth] Verifying API key:",
-    apiKeyString.substring(0, 20) + "...",
-  );
+  console.log("[MCP Auth] Verifying API key");
 
   const { valid, error, key } = await auth.api.verifyApiKey({
     body: {
