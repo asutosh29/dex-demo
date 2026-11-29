@@ -1,25 +1,15 @@
 import { z } from "zod";
-import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../trpc";
-import { mastra } from "~/mastra/index";
+import { threadService } from "~/services/thread.service";
 
-async function getMastraMemory() {
-  const agent = mastra.getAgent("dexAgent");
-  if (!agent) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Dex Agent not found instance",
-    });
-  }
-  const memory = await agent.getMemory();
-  if (!memory) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Memory configuration not found on Dex Agent",
-    });
-  }
-  return memory;
-}
+const threadRecord = z.object({
+  id: z.string(),
+  title: z.string().optional(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  resourceId: z.string(),
+  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
+});
 
 export const threadRouter = router({
   create: protectedProcedure
@@ -39,21 +29,9 @@ export const threadRouter = router({
         createdAt: z.date(),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
-      const memory = await getMastraMemory();
-
-      // We explicitly let mastra auto-generate the threadId since we don't pass one
-      const thread = await memory.createThread({
-        resourceId: ctx.user.id,
-        title: input?.title,
-      });
-
-      return {
-        threadId: thread.id,
-        title: thread.title,
-        createdAt: thread.createdAt,
-      };
-    }),
+    .mutation(({ ctx, input }) =>
+      threadService.create(ctx.user.id, input?.title),
+    ),
 
   list: protectedProcedure
     .input(
@@ -64,70 +42,22 @@ export const threadRouter = router({
     )
     .output(
       z.object({
-        threads: z.array(
-          z.object({
-            id: z.string(),
-            title: z.string().optional(),
-            createdAt: z.date(),
-            updatedAt: z.date(),
-            resourceId: z.string(),
-            metadata: z.record(z.string(), z.unknown()).optional().nullable(),
-          }),
-        ),
+        threads: z.array(threadRecord),
         total: z.number(),
         page: z.number(),
         perPage: z.union([z.number(), z.boolean()]),
         hasMore: z.boolean(),
       }),
     )
-    .query(async ({ ctx, input }) => {
-      const memory = await getMastraMemory();
-
-      const result = await memory.listThreads({
-        filter: { resourceId: ctx.user.id },
-        page: input.page,
-        perPage: input.perPage,
-        orderBy: { field: "createdAt", direction: "DESC" },
-      });
-
-      // result contains { threads, total, page, perPage, hasMore }
-      return result;
-    }),
+    .query(({ ctx, input }) =>
+      threadService.list(ctx.user.id, input.page, input.perPage),
+    ),
 
   getHistory: protectedProcedure
-    .input(
-      z.object({
-        threadId: z.string(),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
-      const memory = await getMastraMemory();
-
-      let thread = await memory.getThreadById({ threadId: input.threadId });
-
-      if (!thread) {
-        // TODO: Handle the non existent threads on frontend rather than creating it on backend
-        thread = await memory.createThread({
-          threadId: input.threadId,
-          resourceId: ctx.user.id,
-        });
-      } else {
-        // Authorization Check
-        if (thread.resourceId !== ctx.user.id) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message: "You do not have permission to view this thread",
-          });
-        }
-      }
-
-      const { messages } = await memory.recall({
-        threadId: input.threadId,
-        perPage: false,
-      });
-
-      return { messages };
-    }),
+    .input(z.object({ threadId: z.string() }))
+    .query(({ ctx, input }) =>
+      threadService.getHistory(ctx.user.id, input.threadId),
+    ),
 
   rename: protectedProcedure
     .input(
@@ -136,73 +66,15 @@ export const threadRouter = router({
         title: z.string().min(1),
       }),
     )
-    .output(
-      z.object({
-        id: z.string(),
-        title: z.string().optional(),
-        createdAt: z.date(),
-        updatedAt: z.date(),
-        resourceId: z.string(),
-        metadata: z.record(z.string(), z.unknown()).optional().nullable(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const memory = await getMastraMemory();
-
-      const thread = await memory.getThreadById({ threadId: input.threadId });
-
-      if (!thread) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
-      }
-
-      // Authorization Check
-      if (thread.resourceId !== ctx.user.id) {
-        throw new TRPCError({
-          code: "UNAUTHORIZED",
-          message: "You do not have permission to modify this thread",
-        });
-      }
-
-      // Mastra's Memory API does not expose native updateThread.
-      // We must clone the thread under a new UUID with the updated title, and delete the old one.
-      const { thread: clonedThread } = await memory.cloneThread({
-        sourceThreadId: input.threadId,
-        title: input.title,
-        resourceId: ctx.user.id,
-      });
-
-      // Cleanup the old thread
-      await memory.deleteThread(input.threadId);
-
-      return clonedThread;
-    }),
+    .output(threadRecord)
+    .mutation(({ ctx, input }) =>
+      threadService.rename(ctx.user.id, input.threadId, input.title),
+    ),
 
   delete: protectedProcedure
-    .input(
-      z.object({
-        threadId: z.string(),
-      }),
-    )
+    .input(z.object({ threadId: z.string() }))
     .output(z.object({ success: z.boolean() }))
-    .mutation(async ({ ctx, input }) => {
-      const memory = await getMastraMemory();
-
-      const thread = await memory.getThreadById({ threadId: input.threadId });
-
-      if (!thread) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
-      }
-
-      // Authorization Check
-      if (thread.resourceId !== ctx.user.id) {
-        throw new TRPCError({
-          code: "UNAUTHORIZED",
-          message: "You do not have permission to delete this thread",
-        });
-      }
-
-      await memory.deleteThread(input.threadId);
-
-      return { success: true };
-    }),
+    .mutation(({ ctx, input }) =>
+      threadService.delete(ctx.user.id, input.threadId),
+    ),
 });
