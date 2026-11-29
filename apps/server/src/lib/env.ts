@@ -14,7 +14,12 @@ export const env = createEnv({
 
     BACKEND_URL: z.url(),
     FRONTEND_URL: z.url(),
-    MASTRA_STUDIO_URL: z.url(), /// mastra studio for testing agents.
+    MASTRA_STUDIO_URL: z.url().optional(), /// mastra studio for testing agents.
+    // Bearer token for Mastra's built-in API under /mastra/*. When unset, the
+    // built-in routes are not registered.
+    MASTRA_ADMIN_PASSWORD: z.string().min(32).optional(),
+    // Mastra's dev mode; not allowed in production.
+    MASTRA_DEV: z.string().optional(),
 
     // for digesting items
     YOUTUBE_API_KEY: z.string(),
@@ -56,6 +61,13 @@ export const env = createEnv({
 
   createFinalSchema: (shape) => {
     return z.object(shape).transform((env, ctx) => {
+      if (env.NODE_ENV === "production" && env.MASTRA_DEV) {
+        ctx.addIssue({
+          code: "custom",
+          message: "MASTRA_DEV must not be set when NODE_ENV is production",
+        });
+        return z.NEVER;
+      }
       if (env.WAITLIST_ENABLED) {
         const requiredVars = [
           "GMAIL_USER",
