@@ -23,7 +23,6 @@ import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/ui/tabs";
 import {
   Hash,
   Loader2,
-  MessageSquare,
   Plus,
   Ellipsis,
   Pencil,

@@ -56,7 +56,9 @@ export default function Thread() {
       ) {
         setSelectedModel(threadModels[activeThreadIdKey]);
       }
-    } catch {}
+    } catch {
+      // Ignore unreadable saved models; keep the current selection.
+    }
     // We intentionally exclude selectedModel from dependencies to avoid overriding manual user changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeThreadIdKey, setSelectedModel]);
@@ -72,7 +74,9 @@ export default function Thread() {
         threadModels[activeThreadIdKey] = selectedModel;
         localStorage.setItem("dex-thread-models", JSON.stringify(threadModels));
       }
-    } catch {}
+    } catch {
+      // Ignore storage errors; remembering the model is best effort.
+    }
   }, [selectedModel, activeThreadIdKey]);
 
   // const showSuggestions = !isAiKeysLoading && (aiKeys?.length ?? 0) > 0;
