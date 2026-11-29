@@ -74,7 +74,6 @@ async function runTool<T = Record<string, unknown>>(
   const { status, body } = await sendChat(
     app,
     signedIn.headers,
-    signedIn.user.id,
     `Please run ${toolName}`,
   );
   expect(status).toBe(200);
