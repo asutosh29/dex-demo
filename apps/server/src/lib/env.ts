@@ -5,6 +5,10 @@ import { z } from "zod";
 // DO NOT use this flag in development/prod, had to use it for migrating db schema automatically to supabase in github workflow.
 const skipValidation = process.env.SKIP_ENV_VALIDATION === "true";
 
+/** Treats a blank `VAR=` as unset, so an optional var can be cleared in .env. */
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === "" ? undefined : v), schema);
+
 export const env = createEnv({
   skipValidation,
   server: {
@@ -14,7 +18,12 @@ export const env = createEnv({
 
     BACKEND_URL: z.url(),
     FRONTEND_URL: z.url(),
-    MASTRA_STUDIO_URL: z.url(), /// mastra studio for testing agents.
+    MASTRA_STUDIO_URL: blankAsUnset(z.url().optional()), /// mastra studio for testing agents.
+    // Bearer token for Mastra's built-in API under /mastra/*. When unset, the
+    // built-in routes are not registered.
+    MASTRA_ADMIN_PASSWORD: blankAsUnset(z.string().min(32).optional()),
+    // Mastra's dev mode; not allowed in production.
+    MASTRA_DEV: z.string().optional(),
 
     // for digesting items
     YOUTUBE_API_KEY: z.string(),
@@ -56,6 +65,13 @@ export const env = createEnv({
 
   createFinalSchema: (shape) => {
     return z.object(shape).transform((env, ctx) => {
+      if (env.NODE_ENV === "production" && env.MASTRA_DEV) {
+        ctx.addIssue({
+          code: "custom",
+          message: "MASTRA_DEV must not be set when NODE_ENV is production",
+        });
+        return z.NEVER;
+      }
       if (env.WAITLIST_ENABLED) {
         const requiredVars = [
           "GMAIL_USER",

@@ -1,3 +1,4 @@
+import { MastraError } from "@mastra/core/error";
 import { TRPCError } from "@trpc/server";
 import { mastra } from "~/mastra/index";
 
@@ -44,6 +45,13 @@ async function requireOwnedThread(
   return thread;
 }
 
+/** Storage refused to save a thread that already belongs to another user. */
+function isResourceMismatch(error: unknown) {
+  return (
+    error instanceof MastraError && error.id.endsWith("_RESOURCE_ID_MISMATCH")
+  );
+}
+
 export class ThreadService {
   async create(userId: string, title?: string) {
     const memory = await getMastraMemory();
@@ -66,15 +74,34 @@ export class ThreadService {
     });
   }
 
-  async getHistory(userId: string, threadId: string) {
+  /**
+   * Ensures `threadId` can be used by the user: an existing thread must
+   * belong to them, and an unknown ID is created as their thread.
+   */
+  async openOrCreate(userId: string, threadId: string) {
     const memory = await getMastraMemory();
     const existing = await memory.getThreadById({ threadId });
     if (!existing) {
       // TODO: Handle the non existent threads on frontend rather than creating it on backend
-      await memory.createThread({ threadId, resourceId: userId });
-    } else {
-      await requireOwnedThread(memory, userId, threadId, "view");
+      try {
+        return await memory.createThread({ threadId, resourceId: userId });
+      } catch (error) {
+        // Another user created this thread ID between the lookup and here.
+        if (isResourceMismatch(error)) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "You do not have permission to view this thread",
+          });
+        }
+        throw error;
+      }
     }
+    return requireOwnedThread(memory, userId, threadId, "view");
+  }
+
+  async getHistory(userId: string, threadId: string) {
+    await this.openOrCreate(userId, threadId);
+    const memory = await getMastraMemory();
     const { messages } = await memory.recall({ threadId, perPage: false });
     return { messages };
   }

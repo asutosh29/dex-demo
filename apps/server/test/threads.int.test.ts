@@ -25,6 +25,8 @@ async function call(
     });
   }
   const res = await app.fetch(req);
+  // Untyped tRPC JSON at the HTTP boundary; each test asserts the shape it needs.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const json = (await res.json()) as any;
   return { status: res.status, data: json.result?.data, error: json.error };
 }
@@ -57,7 +59,9 @@ describe("threads router", () => {
     });
     const r = await call(app, a.headers, "query", "threads.list", {});
     expect(r.status).toBe(200);
-    expect(r.data.threads.map((t: any) => t.id)).toEqual([mine.data.threadId]);
+    expect(r.data.threads.map((t: { id: string }) => t.id)).toEqual([
+      mine.data.threadId,
+    ]);
     expect(r.data.threads[0].resourceId).toBe(a.user.id);
     expect(r.data.total).toBe(1);
   });
@@ -76,7 +80,7 @@ describe("threads router", () => {
     });
     expect(missing.data).toEqual({ messages: [] });
     const list = await call(app, a.headers, "query", "threads.list", {});
-    expect(list.data.threads.map((x: any) => x.id)).toContain(fresh);
+    expect(list.data.threads.map((x: { id: string }) => x.id)).toContain(fresh);
   });
 
   it("renames by cloning under a new id and removing the old thread", async () => {
@@ -93,7 +97,9 @@ describe("threads router", () => {
     expect(r.data.id).not.toBe(t.data.threadId);
     expect(r.data.resourceId).toBe(a.user.id);
     const list = await call(app, a.headers, "query", "threads.list", {});
-    expect(list.data.threads.map((x: any) => x.id)).toEqual([r.data.id]);
+    expect(list.data.threads.map((x: { id: string }) => x.id)).toEqual([
+      r.data.id,
+    ]);
   });
 
   it("deletes an owned thread", async () => {
@@ -138,7 +144,9 @@ describe("threads router", () => {
     );
 
     const still = await call(app, a.headers, "query", "threads.list", {});
-    expect(still.data.threads.map((x: any) => x.id)).toEqual([threadId]);
+    expect(still.data.threads.map((x: { id: string }) => x.id)).toEqual([
+      threadId,
+    ]);
   });
 
   it("returns NOT_FOUND when renaming or deleting a missing thread", async () => {

@@ -1,5 +1,5 @@
 import { AI_PROVIDERS, type AiProvider } from "@repo/server/models";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import {
   Dialog,
   DialogContent,
@@ -80,20 +80,19 @@ export function ModelKeysDialog({
     },
   });
 
-  useEffect(() => {
+  // Reset the form each time the dialog opens (or switches key), during
+  // render rather than in an effect.
+  const formKey = open ? (editingKey?.provider ?? "new") : null;
+  const [lastFormKey, setLastFormKey] = useState<string | null>(null);
+  if (formKey !== lastFormKey) {
+    setLastFormKey(formKey);
     if (open) {
-      if (editingKey) {
-        setProvider(editingKey.provider as AiProvider);
-        setLabel(editingKey.label || "");
-        setKey(""); // Keys cannot be retrieved securely, remain blank
-      } else {
-        setProvider("openai");
-        setLabel("");
-        setKey("");
-      }
+      setProvider(editingKey ? (editingKey.provider as AiProvider) : "openai");
+      setLabel(editingKey?.label || "");
+      setKey(""); // Keys cannot be retrieved securely, remain blank
       setShowKey(false);
     }
-  }, [open, editingKey]);
+  }
 
   const handleClose = () => {
     setProvider("openai");

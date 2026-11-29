@@ -6,8 +6,9 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 
 export const DEFAULT_MODEL = "groq/llama-3.3-70b-versatile";
 
-// We use any for Model factory return since AI SDK has complex polymorphic types
-const PROVIDERS: Record<AiProvider, any> = {
+// Return types are inferred per provider (their SDKs return different model
+// versions); `satisfies` keeps every provider covered with the same signature.
+const PROVIDERS = {
   openai: (id: string, opts: { apiKey: string }) =>
     createOpenAI({ apiKey: opts.apiKey })(id),
   anthropic: (id: string, opts: { apiKey: string }) =>
@@ -23,7 +24,10 @@ const PROVIDERS: Record<AiProvider, any> = {
     }).chat(id),
   google: (id: string, opts: { apiKey: string }) =>
     createGoogleGenerativeAI({ apiKey: opts.apiKey })(id),
-};
+} satisfies Record<
+  AiProvider,
+  (id: string, opts: { apiKey: string }) => unknown
+>;
 
 export function resolveModel(
   provider: AiProvider,

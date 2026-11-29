@@ -14,7 +14,6 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
       (localStorage.getItem("dex-model-provider") as AiProvider) ||
       SUPPORTED_MODELS[0].provider,
   );
-  const prevModelRef = useRef<string>(selectedModel);
 
   const latestStateRef = useRef({ selectedModel, modelProvider });
 
@@ -26,6 +25,9 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
 
   const transport = useMemo(
     () =>
+      // The ref is read inside prepareSendMessagesRequest, which runs when a
+      // message is sent, not during render.
+      // eslint-disable-next-line react-hooks/refs
       new DefaultChatTransport({
         api: backendUrl("chat"),
         fetch: async (url, init) => {
@@ -40,20 +42,14 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
           const { selectedModel, modelProvider } = latestStateRef.current;
           console.log("modelProvider", modelProvider);
           console.log("selectedModel", selectedModel);
-          // NOTE: whatever is passed in the send message goes through here.
-          // What goes to the chat is plan and simple json
-          // Use the middleware on /chat/* to intercept and inject into request context in the backend!
+          // The server accepts exactly these fields; the acting user comes
+          // from the session cookie.
           return {
             body: {
               messages: [messages[messages.length - 1]],
-              memory: {
-                thread: body?.threadId,
-                resource: body?.userId,
-              },
-              data: {
-                provider: modelProvider,
-                model: selectedModel,
-              },
+              threadId: body?.threadId,
+              provider: modelProvider,
+              model: selectedModel,
             },
           };
         },
@@ -69,25 +65,11 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     },
   });
 
-  useEffect(() => {
-    if (prevModelRef.current !== selectedModel) {
-      console.log(
-        `Transitioning logic from ${prevModelRef.current} to ${selectedModel}`,
-      );
-      const model = SUPPORTED_MODELS.find(
-        (model) => model.id === selectedModel,
-      );
-      if (model) {
-        setModelProvider(model.provider);
-      }
-
-      prevModelRef.current = selectedModel;
-      setSelectedModel(selectedModel);
-    }
-  }, [selectedModel]);
-
+  // Keep the provider in step with the chosen model.
   const handleModelChange = (model: string) => {
     setSelectedModel(model);
+    const entry = SUPPORTED_MODELS.find((m) => m.id === model);
+    if (entry) setModelProvider(entry.provider);
   };
 
   const value: ChatContextType = {

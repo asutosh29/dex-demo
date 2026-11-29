@@ -27,6 +27,7 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
 import { formatDistanceToNow } from "date-fns";
 import { ModelKeysDialog } from "./model-keys-dialog";
+import type { AiProvider } from "@repo/server/models";
 
 type AiKey = RouterOutputs["aiKeys"]["list"][number];
 
@@ -57,7 +58,7 @@ export function ModelKeysDataTable({ data }: ModelKeysDataTableProps) {
         `Are you sure you want to delete the key for ${apiKey.provider}? This action cannot be undone.`,
       )
     ) {
-      deleteMutation.mutate({ provider: apiKey.provider as any });
+      deleteMutation.mutate({ provider: apiKey.provider as AiProvider });
     }
   };
 

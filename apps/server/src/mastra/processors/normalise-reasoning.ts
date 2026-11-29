@@ -2,6 +2,12 @@ import type { Processor, ProcessInputStepArgs } from "@mastra/core/processors";
 import type { MastraDBMessage } from "@mastra/core/memory";
 import { SUPPORTED_MODELS } from "~/constants/models";
 
+type MessagePart = MastraDBMessage["content"]["parts"][number];
+type ReasoningPart = Extract<MessagePart, { type: "reasoning" }>;
+
+const isReasoningPart = (p: MessagePart): p is ReasoningPart =>
+  p.type === "reasoning";
+
 export class ReasoningToMessageProcessor implements Processor {
   id = "reasoning-to-message";
 
@@ -12,7 +18,9 @@ export class ReasoningToMessageProcessor implements Processor {
     // Check if the current model is NOT a thinking/reasoning model
     // Adjust this check to match your model identifiers
     const modelId =
-      typeof model === "string" ? model : ((model as any)?.modelId ?? "");
+      typeof model === "string"
+        ? model
+        : ((model as { modelId?: string } | undefined)?.modelId ?? "");
     const isThinkingModel = SUPPORTED_MODELS.some((model) => {
       if (model.modelId === modelId && model.reasoning === true) {
         return true;
@@ -30,19 +38,17 @@ export class ReasoningToMessageProcessor implements Processor {
     // Transform reasoning parts into a formatted assistant text message
     for (const msg of messages) {
       if (msg.role === "assistant" && msg.content?.parts) {
-        const reasoningParts = msg.content.parts.filter(
-          (p: any) => p.type === "reasoning",
-        );
+        const reasoningParts = msg.content.parts.filter(isReasoningPart);
 
         if (reasoningParts.length === 0) continue;
 
         // Extract reasoning text from each reasoning part
         const reasoningTexts = reasoningParts
-          .map((p: any) => {
+          .map((p) => {
             if (p.details && Array.isArray(p.details)) {
               return p.details
-                .filter((d: any) => d.type === "text")
-                .map((d: any) => d.text)
+                .filter((d) => d.type === "text")
+                .map((d) => ("text" in d ? d.text : ""))
                 .join("");
             }
             return p.reasoning || "";
@@ -58,12 +64,9 @@ export class ReasoningToMessageProcessor implements Processor {
         const formattedReasoning = `# Reasoning\n\n${reasoningBody}`;
 
         // Replace reasoning parts with a text part
-        msg.content.parts = msg.content.parts
-          .map((p: any) => {
-            if (p.type === "reasoning") return null;
-            return p;
-          })
-          .filter(Boolean);
+        msg.content.parts = msg.content.parts.filter(
+          (p) => !isReasoningPart(p),
+        );
 
         // Insert the formatted reasoning as a text part at the start
         console.log("NORMALISED: ", formattedReasoning);

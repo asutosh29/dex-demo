@@ -4,8 +4,8 @@ import { env } from "~/lib/env";
 import { PostgresStoreVNext } from "@mastra/pg";
 import { createMastraLogger } from "~/lib/logger";
 import { MastraEditor } from "@mastra/editor";
-import { chatRoute } from "@mastra/ai-sdk";
 import { createObservability } from "./observability";
+import { createMastraAdminAuth } from "./admin-auth";
 
 export const mastra = new Mastra({
   agents: { dexAgent },
@@ -19,18 +19,7 @@ export const mastra = new Mastra({
     },
   }),
   server: {
-    apiRoutes: [
-      chatRoute({
-        version: "v6",
-        path: "/chat",
-        agent: "dex-agent",
-        defaultOptions: {},
-        sendReasoning: true,
-        sendSources: true,
-        sendStart: true,
-        sendFinish: true,
-      }),
-    ],
+    auth: createMastraAdminAuth(env.MASTRA_ADMIN_PASSWORD),
   },
   logger: createMastraLogger({
     level: env.LOG_LEVEL,
