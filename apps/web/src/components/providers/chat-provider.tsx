@@ -1,7 +1,14 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { backendUrl } from "~/lib/backend-url";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
 import { toast } from "@repo/ui/components/ui/sonner";
@@ -65,12 +72,15 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     },
   });
 
-  // Keep the provider in step with the chosen model.
-  const handleModelChange = (model: string) => {
+  // Keep the provider in step with the chosen model. Stable identity:
+  // consumers list it in effect dependencies, and a new function each render
+  // re-runs those effects (the thread page and prompt input can then keep
+  // overriding each other's model choice).
+  const handleModelChange = useCallback((model: string) => {
     setSelectedModel(model);
     const entry = SUPPORTED_MODELS.find((m) => m.id === model);
     if (entry) setModelProvider(entry.provider);
-  };
+  }, []);
 
   const value: ChatContextType = {
     ...chat,
