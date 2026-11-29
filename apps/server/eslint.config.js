@@ -47,6 +47,9 @@ export default defineConfig([
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
+      // Use the logger from `~/lib/logger` (or `c.get("logger")` in requests).
+      // Existing calls are migrated as later phases touch those files.
+      "no-console": "warn",
     },
   },
   ...restrictEnvAccess,
