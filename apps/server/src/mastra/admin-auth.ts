@@ -2,7 +2,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import { MASTRA_API_PREFIX } from "~/constants/routes";
 
-export const MASTRA_ADMIN = { id: "mastra-admin", role: "admin" } as const;
+export const MASTRA_ADMIN = {
+  id: "mastra-admin",
+  name: "Mastra admin",
+  role: "admin",
+} as const;
 type MastraAdmin = typeof MASTRA_ADMIN;
 
 function digest(value: string) {
@@ -22,10 +26,23 @@ function matches(token: string, password: string) {
  * password configured, no token is accepted.
  */
 export function createMastraAdminAuth(password: string | undefined) {
+  const authenticateToken = async (
+    token: string,
+  ): Promise<MastraAdmin | null> =>
+    password && token && matches(token, password) ? MASTRA_ADMIN : null;
+
   return {
+    // Marks this as plain token auth, so Mastra reports the current user to
+    // Studio without the enterprise licence check.
+    isSimpleAuth: true as const,
     protected: [MASTRA_API_PREFIX, `${MASTRA_API_PREFIX}/*`],
-    authenticateToken: async (token: string): Promise<MastraAdmin | null> =>
-      password && token && matches(token, password) ? MASTRA_ADMIN : null,
+    authenticateToken,
+    /** Lets Studio's `/auth/capabilities` call see that the admin is signed in. */
+    getCurrentUser: async (request: Request): Promise<MastraAdmin | null> => {
+      const header = request.headers.get("authorization") ?? "";
+      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      return authenticateToken(token);
+    },
     authorize: async (_path: string, _method: string, user: unknown) =>
       user === MASTRA_ADMIN,
   };

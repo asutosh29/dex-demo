@@ -44,6 +44,25 @@ describe("Mastra built-in routes with an admin password", () => {
     expect([401, 403]).toContain(res.status);
   });
 
+  it("reports the admin as Studio's current user only with the admin token", async () => {
+    const app = await createApp();
+    const url = "http://localhost/mastra/auth/capabilities";
+    type Capabilities = { user?: { id: string } };
+
+    const anon = (await (await app.fetch(get(url))).json()) as Capabilities;
+    expect(anon.user).toBeUndefined();
+
+    const admin = (await (
+      await app.fetch(get(url, { Authorization: `Bearer ${ADMIN_PASSWORD}` }))
+    ).json()) as Capabilities;
+    expect(admin.user).toMatchObject({ id: "mastra-admin" });
+
+    const wrong = (await (
+      await app.fetch(get(url, { Authorization: "Bearer wrong" }))
+    ).json()) as Capabilities;
+    expect(wrong.user).toBeUndefined();
+  });
+
   it("accepts the admin password as a bearer token", async () => {
     const app = await createApp();
     const res = await app.fetch(
