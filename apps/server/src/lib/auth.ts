@@ -37,7 +37,8 @@ export const auth = betterAuth({
       status: {
         type: "string",
         required: true,
-        defaultValue: "waitlist",
+        // With the waitlist off, new users get access immediately
+        defaultValue: env.WAITLIST_ENABLED ? "waitlist" : "active",
         input: false, // Users can't set their own status
       },
     },
