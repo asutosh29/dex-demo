@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { env } from "~/lib/env";
+import { logger } from "~/lib/logger";
 
 // Gmail enforces strict limits on the number of recipients you can email within a 24-hour period:
 // Personal Gmail accounts: Up to 500 recipients per rolling 24-hour period * (Our plan rn)
@@ -22,10 +23,9 @@ export async function sendEmail(to: string, subject: string, html: string) {
   };
 
   try {
-    const info = await transporter.sendMail(mailOptions);
-    console.log("Email sent: " + info.response);
+    await transporter.sendMail(mailOptions);
   } catch (error) {
-    console.error("Error sending email: ", error);
+    logger.error({ err: error }, "failed to send email");
   }
 }
 

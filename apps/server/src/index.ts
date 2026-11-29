@@ -1,12 +1,13 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
 import { env } from "./lib/env";
+import { logger } from "~/lib/logger";
 
 const app = await createApp();
 
 const port = Number(env.PORT || 8787);
 
-console.log(`Starting app server on http://localhost:${port}`);
+logger.info({ port }, "app server started");
 serve({
   fetch: app.fetch,
   port,

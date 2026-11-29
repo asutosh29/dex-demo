@@ -1,11 +1,12 @@
 import { env } from "~/lib/env";
+import { logger } from "~/lib/logger";
 
 export async function addUserToGristWaitlist(user: {
   name: string;
   email: string;
 }) {
   try {
-    const res = await fetch(
+    await fetch(
       `https://docs.getgrist.com/api/docs/${env.GRIST_DOC_ID}/tables/${env.GRIST_TABLE_ID}/records/`,
       {
         method: "POST",
@@ -26,8 +27,7 @@ export async function addUserToGristWaitlist(user: {
         }),
       },
     );
-    console.log("Grist response:", await res.json());
   } catch (error) {
-    console.error("Failed to add user to Grist:", error);
+    logger.error({ err: error }, "failed to add user to Grist waitlist");
   }
 }

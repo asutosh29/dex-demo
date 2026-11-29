@@ -21,6 +21,7 @@ import { AgentResponse } from "~/lib/types";
 import z from "zod";
 import { getActor, assertCan, Action } from "./rbac";
 import { resolveCollection } from "./collection/resolve";
+import { logger } from "~/lib/logger";
 
 export class ItemService {
   /**
@@ -47,8 +48,6 @@ export class ItemService {
       const actor = await getActor(userId, data.collectionId);
       assertCan(actor, Action.ITEM_ADD);
     }
-
-    console.log("Normalized URL:", normalizedUrl);
 
     const [ogp, oembed] = await Promise.all([
       extractOpenGraphData(normalizedUrl),
@@ -87,7 +86,7 @@ export class ItemService {
     try {
       agentData = result.object;
     } catch (error) {
-      console.log("Failed to parse agent data JSON:", error);
+      logger.warn({ err: error }, "failed to parse agent data JSON");
     }
 
     const { title: agentTitle, tldr, tags } = agentData as AgentResponse;

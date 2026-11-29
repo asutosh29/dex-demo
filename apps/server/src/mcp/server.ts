@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { mcpAuthMiddleware, type McpContext } from "./middleware";
 import { registerDexTools } from "./tools";
+import { logger } from "~/lib/logger";
 
 export const createMcpServer = () => {
   const server = new McpServer(
@@ -154,7 +155,7 @@ mcpServer.all("/", async (c) => {
 
     return response;
   } catch (e) {
-    console.error("MCP Error:", e);
+    logger.error({ err: e }, "MCP request failed");
     return c.json(
       {
         jsonrpc: "2.0",

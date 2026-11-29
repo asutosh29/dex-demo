@@ -36,12 +36,7 @@ export const weatherAgent = new Agent({
   // TODO: Add input processors to sanitise the reasoning traces before sending to non reasoning models.
   model: async ({ requestContext, mastra }) => {
     const provider = requestContext?.get("provider") as
-      | "openai"
-      | "anthropic"
-      | "groq"
-      | "openrouter"
-      | "google"
-      | undefined;
+      "openai" | "anthropic" | "groq" | "openrouter" | "google" | undefined;
     const model = requestContext?.get("model") as string | undefined;
     const logger = mastra?.getLogger();
     logger?.info(JSON.stringify(requestContext));

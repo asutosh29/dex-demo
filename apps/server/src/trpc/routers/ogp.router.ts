@@ -1,6 +1,7 @@
 import { getOembedData } from "~/services/utils/ogp";
 import { publicProcedure, router } from "../trpc";
 import { z } from "zod";
+import { logger } from "~/lib/logger";
 
 export const ogpRouter = router({
   getOembed: publicProcedure
@@ -41,7 +42,7 @@ export const ogpRouter = router({
         // If none of the restrictive headers are present
         return true;
       } catch (error) {
-        console.error("Error checking embed permissions:", error);
+        logger.warn({ err: error }, "embed permission check failed");
         // Assume cannot embed if there's an error fetching headers
         return false;
       }

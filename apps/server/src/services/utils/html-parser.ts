@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import { env } from "~/lib/env";
 import { OEmbedData } from "~/lib/types";
+import { logger } from "~/lib/logger";
 
 interface ParseOptions {
   maxChunks?: number;
@@ -50,7 +51,7 @@ export async function fetchYouTubeContent(
 
     const apiKey = env.YOUTUBE_API_KEY;
     if (!apiKey) {
-      console.warn("YOUTUBE_API_KEY not found in environment variables");
+      logger.warn("YOUTUBE_API_KEY is not set; skipping YouTube metadata");
       return null;
     }
 
@@ -78,7 +79,7 @@ export async function fetchYouTubeContent(
       content: parts.join(" ").trim() || "",
     };
   } catch (error) {
-    console.warn("YouTube API fetch failed:", error);
+    logger.warn({ err: error }, "YouTube API fetch failed");
     return null;
   }
 }

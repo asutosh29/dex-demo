@@ -8,6 +8,7 @@ import {
 } from "~/db/schema";
 import { ApiKeyActor, createApiKeyActor } from "~/services/rbac";
 import { auth } from "./auth";
+import { logger } from "~/lib/logger";
 
 /**
  * Validate API key and return Actor for MCP server
@@ -18,11 +19,8 @@ export async function validateMcpApiKey(
   apiKeyString: string,
 ): Promise<ApiKeyActor | null> {
   if (!apiKeyString) {
-    console.log("[MCP Auth] No API key provided");
     return null;
   }
-
-  console.log("[MCP Auth] Verifying API key");
 
   const { valid, error, key } = await auth.api.verifyApiKey({
     body: {
@@ -30,10 +28,8 @@ export async function validateMcpApiKey(
     },
   });
 
-  console.log("[MCP Auth] Verification result:", { valid, error });
-
   if (!valid || !key) {
-    console.log("[MCP Auth] API key validation failed");
+    logger.warn({ code: error?.code }, "MCP API key rejected");
     return null;
   }
 

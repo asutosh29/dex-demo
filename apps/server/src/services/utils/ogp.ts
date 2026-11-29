@@ -1,6 +1,7 @@
 import { OEmbedData, OpenGraphData, Provider } from "~/lib/types";
 import * as cheerio from "cheerio";
 import providers from "~/assets/oembed-providers.json";
+import { logger } from "~/lib/logger";
 
 function normalizeUrl(
   relativeUrl: string | undefined,
@@ -57,7 +58,6 @@ export async function extractOpenGraphData(
     // TODO: Make a special cases handler
     if (url.includes("drive.google.com")) {
       const fileId = extractGoogleDriveFileId(url);
-      console.log("Extracted Google Drive file ID:", fileId);
       ogp.image = `https://lh3.googleusercontent.com/d/${fileId}?authuser=0`;
     }
 
@@ -68,10 +68,9 @@ export async function extractOpenGraphData(
         $('link[rel="apple-touch-icon"]').attr("href"),
       url,
     );
-    console.log("Extracted OGP data:", ogp);
     return ogp;
   } catch (error) {
-    console.error("Error extracting OGP data:", error);
+    logger.warn({ err: error }, "OGP extraction failed");
     return {};
   }
 }
@@ -126,7 +125,6 @@ export async function getOembedData(url: string): Promise<OEmbedData | null> {
   oembedUrl.searchParams.set("url", url);
   oembedUrl.searchParams.set("format", "json");
   const response = await fetch(oembedUrl.toString());
-  console.log("Fetching oEmbed data from:", oembedUrl.toString());
   if (!response.ok) return null;
   const data = await response.json();
   return data as OEmbedData;

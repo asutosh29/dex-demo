@@ -63,9 +63,6 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          console.log("New user created:", user.email);
-          console.log("User status:", user.status); // Should be "waitlist" by default
-
           // Add user to Grist waitlist
           if (env.WAITLIST_ENABLED) {
             await addUserToGristWaitlist(user);
@@ -84,7 +81,6 @@ export const auth = betterAuth({
         const newSession = ctx.context.newSession;
         if (newSession?.user) {
           const status = newSession.user.status;
-          console.log(`User ${newSession.user.email} has status: ${status}`);
           const firstName = newSession.user.name.split(" ")[0];
           // Redirect based on user status using enum values
           switch (status) {

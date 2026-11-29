@@ -27,11 +27,8 @@ export class ReasoningToMessageProcessor implements Processor {
       }
     });
 
-    console.log("IS THINKING MODEL", isThinkingModel);
-
     if (isThinkingModel) {
       // Leave reasoning parts as-is for thinking models
-      console.log("IS THINKING MODEL, RETURNING AS IS");
       return messages;
     }
 
@@ -69,14 +66,12 @@ export class ReasoningToMessageProcessor implements Processor {
         );
 
         // Insert the formatted reasoning as a text part at the start
-        console.log("NORMALISED: ", formattedReasoning);
         msg.content.parts.unshift({
           type: "text",
           text: formattedReasoning,
         });
       }
     }
-    console.log("NOT THINKING MODEL, RETURNING NORMALISED");
     return messages;
   }
 }
