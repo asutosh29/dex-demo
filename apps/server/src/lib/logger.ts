@@ -6,6 +6,7 @@ import pino, {
 import pretty from "pino-pretty";
 import { PinoLogger } from "@mastra/loggers";
 import { env } from "~/lib/env";
+import { logContextFields } from "~/lib/log-context";
 
 /**
  * Server logging.
@@ -17,8 +18,9 @@ import { env } from "~/lib/env";
  *            never with secret values.
  * - `debug`: agent / MCP tool invocations and other diagnostic detail.
  *
- * Inside a request, use the request-scoped logger (`c.get("logger")`) so the
- * line carries the request ID. Never log request or response bodies.
+ * Every line written while handling a request (by these loggers, Mastra's
+ * included) carries the request ID, and the user ID once auth resolves it.
+ * Inside a route, use `c.get("logger")`. Never log request or response bodies.
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -70,6 +72,7 @@ function redactDeep(value: unknown, seen: WeakSet<object>): unknown {
 function sharedOptions(level: LogLevel, environment: Environment) {
   return {
     level,
+    mixin: logContextFields,
     formatters: {
       // Replace pid/hostname with the service base fields.
       bindings: (bindings: pino.Bindings) => ({
@@ -118,11 +121,12 @@ export function createMastraLogger({
   level,
   environment,
 }: Omit<CreateLoggerOptions, "destination">) {
-  const { formatters } = sharedOptions(level, environment);
+  const { formatters, mixin } = sharedOptions(level, environment);
   return new PinoLogger({
     name: "mastra",
     level,
     formatters,
+    mixin,
     prettyPrint: environment === "development",
   });
 }

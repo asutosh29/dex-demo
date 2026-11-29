@@ -1,5 +1,6 @@
 import { Context, Next } from "hono";
 import { validateMcpApiKey } from "~/lib/mcp-auth";
+import { setLogUserId } from "~/lib/log-context";
 import type { ApiKeyActor } from "~/services/rbac";
 
 export type McpContext = {
@@ -47,6 +48,7 @@ export const mcpAuthMiddleware = async (c: Context, next: Next) => {
 
   // Attach actor to context
   c.set("actor", actor);
+  setLogUserId(actor.userId);
 
   await next();
 };

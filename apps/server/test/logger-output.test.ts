@@ -5,17 +5,16 @@ import { describe, expect, it } from "vitest";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function emitLogs(env: Record<string, string | undefined>) {
-  return execFileSync(
-    path.join(root, "node_modules/.bin/tsx"),
-    ["test/fixtures/emit-logs.ts"],
-    {
-      cwd: root,
-      // eslint-disable-next-line no-restricted-properties -- child inherits the test env
-      env: { ...process.env, LOG_LEVEL: undefined, ...env },
-      encoding: "utf8",
-    },
-  );
+function emitLogs(
+  env: Record<string, string | undefined>,
+  fixture = "test/fixtures/emit-logs.ts",
+) {
+  return execFileSync(path.join(root, "node_modules/.bin/tsx"), [fixture], {
+    cwd: root,
+    // eslint-disable-next-line no-restricted-properties -- child inherits the test env
+    env: { ...process.env, LOG_LEVEL: undefined, ...env },
+    encoding: "utf8",
+  });
 }
 
 describe("logger output by environment", () => {
@@ -53,5 +52,25 @@ describe("logger output by environment", () => {
   it("honours LOG_LEVEL", () => {
     const out = emitLogs({ NODE_ENV: "production", LOG_LEVEL: "warn" });
     expect(out.trim()).toBe("");
+  });
+
+  it("puts the request ID on app and Mastra lines written during a request", () => {
+    const out = emitLogs(
+      { NODE_ENV: "production" },
+      "test/fixtures/emit-request-logs.ts",
+    );
+    const lines = out
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+
+    // The two loggers write through separate streams, so order is not fixed.
+    expect(lines.map((l) => l.msg).sort()).toEqual([
+      "app line in request",
+      "mastra line in request",
+    ]);
+    for (const line of lines) {
+      expect(line).toMatchObject({ requestId: "req-fixture" });
+    }
   });
 });

@@ -189,6 +189,7 @@ describe("chat endpoint driven by a mock model", () => {
 
       expect(status).toBe(200);
       expect(captured.join("\n")).toContain("request completed");
+      expect(captured.join("\n")).toContain(`"userId":"${user.id}"`);
       expect(captured.join("\n")).not.toContain(sessionToken!);
     } finally {
       for (const spy of spies) spy.mockRestore();

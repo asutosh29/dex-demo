@@ -12,6 +12,7 @@ import { mastra } from "~/mastra";
 import type { Logger } from "pino";
 import { logger as defaultLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
+import { setLogUserId } from "~/lib/log-context";
 
 export interface CreateAppOptions {
   /** Root logger for request logging (tests inject a capturing logger). */
@@ -71,6 +72,7 @@ export async function createApp({
     requestContext.set("userContext", authContext?.user);
     requestContext.set("userName", authContext?.user?.name);
     requestContext.set("userId", authContext?.user?.id);
+    setLogUserId(authContext?.user?.id);
 
     c.get("logger").debug(
       { provider: body.data.provider, model: body.data.model },

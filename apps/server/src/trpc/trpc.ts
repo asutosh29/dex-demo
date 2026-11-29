@@ -1,11 +1,13 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import { auth } from "~/lib/auth";
+import { setLogUserId } from "~/lib/log-context";
 
 export async function createContext(opts: FetchCreateContextFnOptions) {
   const session = await auth.api.getSession({
     headers: opts.req.headers,
   });
+  setLogUserId(session?.user.id);
 
   return {
     session,

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { createApp } from "~/app";
 import { createLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
+import { createMcpApiKey, createSignedInUser } from "./helpers/auth";
 
 function captureLogger() {
   const lines: Record<string, unknown>[] = [];
@@ -101,5 +102,77 @@ describe("request access log", () => {
     const work = lines.find((l) => l.msg === "doing work");
     expect(work).toMatchObject({ requestId: "req-7" });
     expect(accessLines(lines)[0]).toMatchObject({ requestId: "req-7" });
+  });
+
+  it("puts the request ID on logs written through the root logger during the request", async () => {
+    const { logger, lines } = captureLogger();
+    const app = new Hono();
+    app.use("*", ...requestLogging(logger));
+    app.get("/work", async (c) => {
+      await Promise.resolve();
+      logger.info("root logger work");
+      return c.text("ok");
+    });
+
+    await app.fetch(
+      new Request("http://localhost/work", {
+        headers: { "X-Request-Id": "req-8" },
+      }),
+    );
+
+    expect(lines.find((l) => l.msg === "root logger work")).toMatchObject({
+      requestId: "req-8",
+    });
+    logger.info("outside any request");
+    expect(
+      lines.find((l) => l.msg === "outside any request"),
+    ).not.toHaveProperty("requestId");
+  });
+
+  it("includes the user ID on an authenticated tRPC request's access line", async () => {
+    const { logger, lines } = captureLogger();
+    const app = await createApp({ logger });
+    const { user, headers } = await createSignedInUser();
+
+    const res = await app.fetch(
+      new Request("http://localhost/api/trpc/collections.getUserCollections", {
+        headers,
+      }),
+    );
+    expect(res.status).toBe(200);
+
+    const access = accessLines(lines);
+    expect(access).toHaveLength(1);
+    expect(access[0]).toMatchObject({ status: 200, userId: user.id });
+  });
+
+  it("includes the key owner's user ID on an authenticated /mcp request's access line", async () => {
+    const { logger, lines } = captureLogger();
+    const app = await createApp({ logger });
+    const { user } = await createSignedInUser();
+    const { key } = await createMcpApiKey(user.id);
+
+    const res = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "X-API-Key": key,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "test_echo", arguments: { message: "hi" } },
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    await res.text();
+
+    const access = accessLines(lines);
+    expect(access).toHaveLength(1);
+    expect(access[0]).toMatchObject({ status: 200, userId: user.id });
   });
 });
