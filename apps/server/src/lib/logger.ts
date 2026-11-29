@@ -5,6 +5,7 @@ import pino, {
 } from "pino";
 import pretty from "pino-pretty";
 import { PinoLogger } from "@mastra/loggers";
+import { env } from "~/lib/env";
 
 /**
  * Server logging.
@@ -125,3 +126,9 @@ export function createMastraLogger({
     prettyPrint: environment === "development",
   });
 }
+
+/** The server's root logger. Prefer `c.get("logger")` inside requests. */
+export const logger = createLogger({
+  level: env.LOG_LEVEL,
+  environment: env.NODE_ENV,
+});

@@ -9,13 +9,24 @@ import { env } from "./lib/env";
 import { waitlistService } from "~/services/waitlist.service";
 import { HonoBindings, HonoVariables, MastraServer } from "@mastra/hono";
 import { mastra } from "~/mastra";
+import type { Logger } from "pino";
+import { logger as defaultLogger } from "~/lib/logger";
+import { requestLogging } from "~/lib/request-logger";
+
+export interface CreateAppOptions {
+  /** Root logger for request logging (tests inject a capturing logger). */
+  logger?: Logger;
+}
 
 /**
  * Builds the fully configured Hono app (Mastra, tRPC, auth, MCP and plain
  * routes) without listening. Tests call `app.fetch` on the result directly.
  */
-export async function createApp() {
+export async function createApp({
+  logger = defaultLogger,
+}: CreateAppOptions = {}) {
   const app = new Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>();
+  app.use("*", ...requestLogging(logger));
   const mastraServer = new MastraServer({ app, mastra, prefix: "/mastra" });
   mastraServer.registerContextMiddleware();
   /*
@@ -37,18 +48,6 @@ export async function createApp() {
   );
 
   app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
-
-  app.use("*", async (c, next) => {
-    // Logs the request body and other incoming data
-    console.log("Request URL:", c.req.url);
-    console.log("Requst Header:", c.req.raw.headers);
-    // clones if json type and logs it
-    if (c.req.header("Content-Type")?.includes("application/json")) {
-      const body = await c.req.json();
-      console.log("Request Body:", body);
-    }
-    await next();
-  });
 
   // tRPC endpoint
   app.use(
