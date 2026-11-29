@@ -17,7 +17,8 @@
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": []
+      "outputs": [],
+      "env": ["TEST_DATABASE_ADMIN_URL"]
     },
     "dev": {
       "cache": false,

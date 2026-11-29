@@ -1,0 +1,79 @@
+import { generateText } from "ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveModel } from "./model-resolver";
+
+interface CapturedRequest {
+  url: string;
+  authorization: string | null;
+  body: { model?: string };
+}
+
+/** Stubs fetch with a minimal Chat Completions reply and records each request. */
+function stubChatCompletions(): CapturedRequest[] {
+  const requests: CapturedRequest[] = [];
+  vi.stubGlobal(
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      requests.push({
+        url: input instanceof Request ? input.url : input.toString(),
+        authorization: headers.get("authorization"),
+        body: JSON.parse(String(init?.body ?? "{}")),
+      });
+      return Response.json({
+        id: "chatcmpl-1",
+        object: "chat.completion",
+        created: 0,
+        model: "openai/gpt-4o",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "hello" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      });
+    },
+  );
+  return requests;
+}
+
+describe("resolveModel (openrouter)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("calls OpenRouter's Chat Completions endpoint with the user's key", async () => {
+    const requests = stubChatCompletions();
+
+    const { text } = await generateText({
+      model: resolveModel("openrouter", "openai/gpt-4o", "sk-or-user"),
+      prompt: "hi",
+    });
+
+    expect(text).toBe("hello");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      authorization: "Bearer sk-or-user",
+      body: { model: "openai/gpt-4o" },
+    });
+  });
+
+  it("resolves ids with and without the openrouter/ prefix identically", async () => {
+    const requests = stubChatCompletions();
+
+    for (const id of ["openrouter/openai/gpt-4o", "openai/gpt-4o"]) {
+      await generateText({
+        model: resolveModel("openrouter", id, "k"),
+        prompt: "hi",
+      });
+    }
+
+    expect(requests.map((r) => r.body.model)).toEqual([
+      "openai/gpt-4o",
+      "openai/gpt-4o",
+    ]);
+  });
+});

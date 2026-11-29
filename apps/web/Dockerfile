@@ -6,8 +6,11 @@
 FROM node:22-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
 WORKDIR /app
+# Install the pnpm version pinned in package.json#packageManager before any
+# pnpm command runs; otherwise corepack falls back to the latest release.
+COPY package.json ./
+RUN corepack enable && corepack install
 
 # ==========================================
 # Stage 2: Pruner - Create pruned monorepo

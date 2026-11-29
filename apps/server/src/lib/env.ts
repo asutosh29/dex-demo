@@ -26,7 +26,12 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string(),
 
     // AI provider keys BYOK
-    AI_KEY_ENCRYPTION_SECRET: z.string().length(64),
+    AI_KEY_ENCRYPTION_SECRET: z
+      .string()
+      .regex(
+        /^[0-9a-fA-F]{64}$/,
+        "must be exactly 64 hexadecimal characters (32 bytes), e.g. generate with `openssl rand -hex 32`",
+      ),
 
     // waitlist, only required if waitlist is enabled
     // NOTE: Zod's default primitives coercion should not be used for booleans, since every string gets coerced to true.
@@ -41,6 +46,12 @@ export const env = createEnv({
 
     // Port, which defaults to 8787
     PORT: z.coerce.number().default(8787),
+
+    // logging; LOG_LEVEL defaults to debug in development, info otherwise
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).optional(),
   },
 
   createFinalSchema: (shape) => {
@@ -62,7 +73,12 @@ export const env = createEnv({
           return z.NEVER;
         }
       }
-      return env;
+      return {
+        ...env,
+        LOG_LEVEL:
+          env.LOG_LEVEL ??
+          (env.NODE_ENV === "development" ? "debug" : ("info" as const)),
+      };
     });
   },
 
