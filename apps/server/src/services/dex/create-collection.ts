@@ -22,12 +22,9 @@ export function createCollectionTool(text: {
   };
 }
 
-const inputSchema = createCollectionTool({
-  description: "",
-  parentIdDescription: "",
-}).inputSchema;
-
-export type CreateCollectionInput = z.infer<typeof inputSchema>;
+export type CreateCollectionInput = z.infer<
+  ReturnType<typeof createCollectionTool>["inputSchema"]
+>;
 
 /**
  * Creates a root collection owned by the actor's user, or a sub-collection
