@@ -29,8 +29,8 @@ describe("Mastra without an admin password", () => {
 
   it("still serves /chat", async () => {
     const app = await createApp();
-    const { user, headers } = await signedInUserWithKey(app);
-    const { status, body } = await sendChat(app, headers, user.id, "hi");
+    const { headers } = await signedInUserWithKey(app);
+    const { status, body } = await sendChat(app, headers, "hi");
     expect(status).toBe(200);
     expect(body).toContain("hello from the mock");
   });

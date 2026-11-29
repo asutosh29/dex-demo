@@ -40,20 +40,14 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
           const { selectedModel, modelProvider } = latestStateRef.current;
           console.log("modelProvider", modelProvider);
           console.log("selectedModel", selectedModel);
-          // NOTE: whatever is passed in the send message goes through here.
-          // What goes to the chat is plan and simple json
-          // Use the middleware on /chat/* to intercept and inject into request context in the backend!
+          // The server accepts exactly these fields; the acting user comes
+          // from the session cookie.
           return {
             body: {
               messages: [messages[messages.length - 1]],
-              memory: {
-                thread: body?.threadId,
-                resource: body?.userId,
-              },
-              data: {
-                provider: modelProvider,
-                model: selectedModel,
-              },
+              threadId: body?.threadId,
+              provider: modelProvider,
+              model: selectedModel,
             },
           };
         },

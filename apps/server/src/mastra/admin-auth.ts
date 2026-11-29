@@ -15,13 +15,13 @@ function matches(token: string, password: string) {
 
 /**
  * Mastra `server.auth` config: every built-in route under `/mastra` requires
- * the admin password as a bearer token. `/chat` is public to Mastra; it does
- * its own session auth. With no password configured, no token is accepted.
+ * the admin password as a bearer token. Routes outside `/mastra` (such as
+ * `/chat`, which does its own session auth) are not covered. With no
+ * password configured, no token is accepted.
  */
 export function createMastraAdminAuth(password: string | undefined) {
   return {
     protected: ["/mastra", "/mastra/*"],
-    public: ["/chat"],
     authenticateToken: async (token: string): Promise<MastraAdmin | null> =>
       password && token && matches(token, password) ? MASTRA_ADMIN : null,
     authorize: async (_path: string, _method: string, user: unknown) =>

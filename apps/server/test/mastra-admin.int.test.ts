@@ -97,8 +97,8 @@ describe("Mastra built-in routes with an admin password", () => {
 
   it("leaves /chat reachable without an admin token", async () => {
     const app = await createApp();
-    const { user, headers } = await signedInUserWithKey(app);
-    const { status, body } = await sendChat(app, headers, user.id, "hi");
+    const { headers } = await signedInUserWithKey(app);
+    const { status, body } = await sendChat(app, headers, "hi");
     expect(status).toBe(200);
     expect(body).toContain("hello from the mock");
   });
