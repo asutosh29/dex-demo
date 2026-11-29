@@ -1,12 +1,13 @@
-// TODO: Move to shared workspace library in the future
-export type ModelProvider =
-  | "groq"
-  | "openai"
-  | "anthropic"
-  | "google"
-  | "openrouter";
+export const AI_PROVIDERS = [
+  "openai",
+  "anthropic",
+  "groq",
+  "openrouter",
+  "google",
+] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
 export type Model = {
-  provider: ModelProvider;
+  provider: AiProvider;
   id: string;
   name: string;
   modelId: string;

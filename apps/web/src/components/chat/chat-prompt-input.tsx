@@ -12,7 +12,7 @@ import {
   PromptInputTextarea,
   PromptInputTools,
 } from "@repo/ui/components/ai-elements/prompt-input";
-import { SUPPORTED_MODELS } from "~/lib/models";
+import { SUPPORTED_MODELS } from "@repo/server/models";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useChatContext } from "../providers/chat-context";
 import { Button } from "@repo/ui/components/ui/button";

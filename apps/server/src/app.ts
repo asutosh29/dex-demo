@@ -11,7 +11,7 @@ import { mastra } from "~/mastra";
 import type { Logger } from "pino";
 import { logger as defaultLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
-import { setLogUserId } from "~/lib/log-context";
+import { mountChat } from "~/chat";
 
 export interface CreateAppOptions {
   /** Root logger for request logging (tests inject a capturing logger). */
@@ -44,27 +44,7 @@ export async function createApp({
     }),
   );
 
-  app.use("/chat/*", async (c, next) => {
-    const requestContext = c.get("requestContext");
-    const body = await c.req.json();
-    requestContext.set("model", body.data.model);
-    requestContext.set("provider", body.data.provider);
-
-    // Uses better auth to get the userId and makes it available in the context
-    const authContext = await auth.api.getSession({
-      headers: c.req.raw.headers,
-    });
-    requestContext.set("userContext", authContext?.user);
-    requestContext.set("userName", authContext?.user?.name);
-    requestContext.set("userId", authContext?.user?.id);
-    setLogUserId(authContext?.user?.id);
-
-    c.get("logger").debug(
-      { provider: body.data.provider, model: body.data.model },
-      "chat request",
-    );
-    await next();
-  });
+  mountChat(app);
 
   mastraServer.registerCustomApiRoutes();
   await mastraServer.registerRoutes();
