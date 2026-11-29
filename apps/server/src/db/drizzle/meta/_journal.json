@@ -85,6 +85,20 @@
       "when": 1776432163143,
       "tag": "0011_public_flatman",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1776432163144,
+      "tag": "0012_ai_provider_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795954887302,
+      "tag": "0013_schema_drift_fixes",
+      "breakpoints": true
     }
   ]
 }
