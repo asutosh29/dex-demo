@@ -6,6 +6,7 @@ import { createMastraLogger } from "~/lib/logger";
 import { MastraEditor } from "@mastra/editor";
 import { chatRoute } from "@mastra/ai-sdk";
 import { createObservability } from "./observability";
+import { createMastraAdminAuth } from "./admin-auth";
 
 export const mastra = new Mastra({
   agents: { dexAgent },
@@ -19,6 +20,7 @@ export const mastra = new Mastra({
     },
   }),
   server: {
+    auth: createMastraAdminAuth(env.MASTRA_ADMIN_PASSWORD),
     apiRoutes: [
       chatRoute({
         version: "v6",

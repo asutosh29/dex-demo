@@ -27,3 +27,30 @@ describe("AI_KEY_ENCRYPTION_SECRET", () => {
     errors.mockRestore();
   });
 });
+
+describe("MASTRA_DEV", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function loadEnvWith(vars: Record<string, string>) {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
+    return import("~/lib/env");
+  }
+
+  it("fails validation in production", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(
+      loadEnvWith({ NODE_ENV: "production", MASTRA_DEV: "true" }),
+    ).rejects.toThrow("Invalid environment variables");
+    expect(JSON.stringify(errors.mock.calls)).toMatch(/MASTRA_DEV/);
+    errors.mockRestore();
+  });
+
+  it("is allowed outside production", async () => {
+    const { env } = await loadEnvWith({
+      NODE_ENV: "development",
+      MASTRA_DEV: "true",
+    });
+    expect(env.NODE_ENV).toBe("development");
+  });
+});

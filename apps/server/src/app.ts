@@ -47,7 +47,9 @@ export async function createApp({
   mountChat(app);
 
   mastraServer.registerCustomApiRoutes();
-  await mastraServer.registerRoutes();
+  // Mastra's built-in API is admin-only; without an admin password it is not
+  // served at all.
+  if (env.MASTRA_ADMIN_PASSWORD) await mastraServer.registerRoutes();
 
   app.get("/", (c) => {
     return c.text("Hello Hono!");
