@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import { trpcServer } from "@hono/trpc-server";
 import { auth } from "~/lib/auth";
-import { trustedOrigins } from "./lib/constants";
+import { appCors } from "./lib/cors";
 import { appRouter, createContext } from "~/trpc";
 import { mcpServer } from "~/mcp/server";
 import { env } from "./lib/env";
@@ -32,23 +31,7 @@ export async function createApp({
   app.use("*", ...requestLogging(logger));
   const mastraServer = new MastraServer({ app, mastra, prefix: "/mastra" });
   mastraServer.registerContextMiddleware();
-  /*
-   ** Headers
-   * x-mastra-dev-playground: Sent by Mastra Studio to enable dev playground
-   */
-  app.use(
-    "*",
-    cors({
-      origin: trustedOrigins,
-      allowHeaders: [
-        "Content-Type",
-        "Authorization",
-        "X-API-Key",
-        "x-mastra-dev-playground",
-      ],
-      credentials: true,
-    }),
-  );
+  app.use("*", appCors);
 
   app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 

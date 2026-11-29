@@ -23,7 +23,12 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.ts", "test/**/*.test.ts"],
-          exclude: ["**/*.int.test.ts", "**/node_modules/**"],
+          exclude: [
+            "**/*.int.test.ts",
+            "**/node_modules/**",
+            // Runs on node:test via the test:observability script, not vitest.
+            "src/mastra/observability.test.ts",
+          ],
         },
       },
       {
