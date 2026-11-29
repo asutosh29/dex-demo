@@ -1,3 +1,4 @@
+import { AI_PROVIDERS, type AiProvider } from "@repo/server/models";
 import { useEffect, useState, type ChangeEvent } from "react";
 import {
   Dialog,
@@ -22,7 +23,15 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
 
 type AiKey = RouterOutputs["aiKeys"]["list"][number];
-type Provider = "openai" | "anthropic" | "groq" | "openrouter" | "google";
+type Provider = AiProvider;
+
+const PROVIDER_LABELS: Record<Provider, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  groq: "Groq",
+  openrouter: "OpenRouter",
+  google: "Google Gemini",
+};
 
 interface ModelKeysDialogProps {
   open: boolean;
@@ -134,11 +143,11 @@ export function ModelKeysDialog({
                 <SelectValue placeholder="Select a provider" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="openai">OpenAI</SelectItem>
-                <SelectItem value="anthropic">Anthropic</SelectItem>
-                <SelectItem value="groq">Groq</SelectItem>
-                <SelectItem value="openrouter">OpenRouter</SelectItem>
-                <SelectItem value="google">Google Gemini</SelectItem>
+                {AI_PROVIDERS.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {PROVIDER_LABELS[p]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
