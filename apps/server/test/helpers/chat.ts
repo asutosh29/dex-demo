@@ -21,29 +21,38 @@ export async function signedInUserWithKey(
   return { user, headers };
 }
 
-/** Sends one user message to the chat endpoint, shaped like the web client. */
-export async function sendChat(
-  app: App,
-  headers: Headers,
-  userId: string,
-  text: string,
-) {
+/** A single user message in the AI SDK v6 UI message shape. */
+export function userMessage(text: string) {
+  return { id: randomUUID(), role: "user", parts: [{ type: "text", text }] };
+}
+
+/** Posts a raw body (object, or a string sent as-is) to the chat endpoint. */
+export async function postChat(app: App, headers: Headers, body: unknown) {
   const h = new Headers(headers);
   h.set("Content-Type", "application/json");
   const res = await app.fetch(
     new Request("http://localhost/chat", {
       method: "POST",
       headers: h,
-      body: JSON.stringify({
-        messages: [
-          { id: randomUUID(), role: "user", parts: [{ type: "text", text }] },
-        ],
-        memory: { thread: randomUUID(), resource: userId },
-        data: { provider: CHAT_PROVIDER, model: CHAT_MODEL },
-      }),
+      body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
   return { status: res.status, body: await res.text() };
+}
+
+/** Sends one user message to the chat endpoint, shaped like the web client. */
+export async function sendChat(
+  app: App,
+  headers: Headers,
+  text: string,
+  { threadId = randomUUID() }: { threadId?: string } = {},
+) {
+  return postChat(app, headers, {
+    messages: [userMessage(text)],
+    threadId,
+    provider: CHAT_PROVIDER,
+    model: CHAT_MODEL,
+  });
 }
 
 type StreamChunk = {
