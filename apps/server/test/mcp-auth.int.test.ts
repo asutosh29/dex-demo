@@ -22,6 +22,15 @@ const echo = (apiKey?: string) => {
 
 type McpError = { error: { message: string } };
 
+/** Reads the JSON-RPC message from a JSON or single-event SSE response. */
+async function rpcMessage(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (text.startsWith("{")) return JSON.parse(text);
+  const data = text.split("\n").find((line) => line.startsWith("data:"));
+  if (!data) throw new Error(`No JSON-RPC message in response: ${text}`);
+  return JSON.parse(data.slice("data:".length));
+}
+
 describe("MCP API-key auth", () => {
   it("rejects a request without X-API-Key", async () => {
     const app = await createApp();
@@ -49,12 +58,15 @@ describe("MCP API-key auth", () => {
       const { key } = await createMcpApiKey(user.id, { mode });
 
       const res = await app.fetch(echo(key));
-      // Past the auth middleware: no 401 and none of its error messages.
-      // TODO(#7): the debug middleware in app.ts consumes JSON request bodies,
-      // so the MCP transport currently answers -32700. Once #7 removes it,
-      // assert a 200 `tools/call` result with `actorMode: mode` instead.
-      expect(res.status).not.toBe(401);
-      expect(await res.text()).not.toMatch(/X-API-Key|Invalid or expired/);
+      expect(res.status).toBe(200);
+      const message = (await rpcMessage(res)) as {
+        result: { content: { text: string }[] };
+      };
+      expect(JSON.parse(message.result.content[0].text)).toMatchObject({
+        echoedMessage: "hi",
+        actorType: "api_key",
+        actorMode: mode,
+      });
     },
   );
 });
