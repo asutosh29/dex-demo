@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
+import { MASTRA_API_PREFIX } from "~/constants/routes";
 
 export const MASTRA_ADMIN = { id: "mastra-admin", role: "admin" } as const;
 type MastraAdmin = typeof MASTRA_ADMIN;
@@ -22,7 +23,7 @@ function matches(token: string, password: string) {
  */
 export function createMastraAdminAuth(password: string | undefined) {
   return {
-    protected: ["/mastra", "/mastra/*"],
+    protected: [MASTRA_API_PREFIX, `${MASTRA_API_PREFIX}/*`],
     authenticateToken: async (token: string): Promise<MastraAdmin | null> =>
       password && token && matches(token, password) ? MASTRA_ADMIN : null,
     authorize: async (_path: string, _method: string, user: unknown) =>

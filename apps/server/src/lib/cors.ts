@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
+import { MASTRA_API_PREFIX } from "~/constants/routes";
 import { trustedOrigins } from "./constants";
 import { env } from "./env";
 
@@ -35,7 +36,7 @@ const studioCors = cors({
 });
 
 const isMastraPath = (path: string) =>
-  path === "/mastra" || path.startsWith("/mastra/");
+  path === MASTRA_API_PREFIX || path.startsWith(`${MASTRA_API_PREFIX}/`);
 
 export const appCors: MiddlewareHandler = (c, next) =>
   isMastraPath(c.req.path) ? studioCors(c, next) : credentialedCors(c, next);

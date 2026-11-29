@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Hono } from "hono";
 import type { HonoBindings, HonoVariables } from "@mastra/hono";
 import { handleChatStream } from "@mastra/ai-sdk";
@@ -7,14 +6,12 @@ import {
   MASTRA_THREAD_ID_KEY,
   RequestContext,
 } from "@mastra/core/request-context";
-import { TRPCError } from "@trpc/server";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
-import { AI_PROVIDERS, SUPPORTED_MODELS } from "~/constants/models";
-import { aiKeyService } from "~/services/ai-key.service";
-import { threadService } from "~/services/thread.service";
+import { AI_PROVIDERS } from "~/constants/models";
+import { ChatRequestError, chatService } from "~/services/chat.service";
 
 type ChatApp = Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>;
 
@@ -68,26 +65,11 @@ export function mountChat(app: ChatApp) {
     }
     const { messages, threadId, provider, model } = parsed.data;
 
-    const supported = SUPPORTED_MODELS.some(
-      (m) => m.provider === provider && m.id === model,
-    );
-    if (!supported) return c.json({ error: "Unsupported model" }, 400);
-
-    if (!(await aiKeyService.hasKey(user.id, provider))) {
-      return c.json(
-        { error: `No API key stored for provider "${provider}"` },
-        400,
-      );
-    }
-
     try {
-      await threadService.openOrCreate(user.id, threadId);
+      await chatService.prepare(user.id, { threadId, provider, model });
     } catch (error) {
-      if (
-        error instanceof TRPCError &&
-        (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED")
-      ) {
-        return c.json({ error: "Thread not found" }, 404);
+      if (error instanceof ChatRequestError) {
+        return c.json({ error: error.message }, error.status);
       }
       throw error;
     }
@@ -108,11 +90,7 @@ export function mountChat(app: ChatApp) {
       agentId: DEX_AGENT_ID,
       version: "v6",
       params: {
-        // Stored messages always get server-generated IDs.
-        messages: messages.map((m) => ({
-          ...m,
-          id: randomUUID(),
-        })) as UIMessage[],
+        messages: chatService.withServerIds(messages) as UIMessage[],
         memory: { thread: threadId, resource: user.id },
         requestContext,
         abortSignal: c.req.raw.signal,

@@ -13,6 +13,7 @@ import { logger as defaultLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
 import { mountChat } from "~/chat";
 import { rejectQueryToken } from "~/mastra/admin-auth";
+import { MASTRA_API_PREFIX } from "~/constants/routes";
 
 export interface CreateAppOptions {
   /** Root logger for request logging (tests inject a capturing logger). */
@@ -30,11 +31,15 @@ export async function createApp({
 }: CreateAppOptions = {}): Promise<App> {
   const app: App = new Hono();
   app.use("*", ...requestLogging(logger));
-  const mastraServer = new MastraServer({ app, mastra, prefix: "/mastra" });
+  const mastraServer = new MastraServer({
+    app,
+    mastra,
+    prefix: MASTRA_API_PREFIX,
+  });
   mastraServer.registerContextMiddleware();
   app.use("*", appCors);
-  app.use("/mastra", rejectQueryToken);
-  app.use("/mastra/*", rejectQueryToken);
+  app.use(MASTRA_API_PREFIX, rejectQueryToken);
+  app.use(`${MASTRA_API_PREFIX}/*`, rejectQueryToken);
 
   app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 

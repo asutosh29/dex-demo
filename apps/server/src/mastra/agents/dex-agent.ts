@@ -8,7 +8,7 @@ import { aiKeyService } from "~/services/ai-key.service";
 import { resolveModel, DEFAULT_MODEL } from "~/lib/model-resolver";
 import {
   AI_PROVIDERS,
-  SUPPORTED_MODELS,
+  isSupportedModel,
   type AiProvider,
 } from "~/constants/models";
 import { ReasoningToMessageProcessor } from "../processors/normalise-reasoning";
@@ -56,11 +56,7 @@ export const dexAgent = new Agent({
       return DEFAULT_MODEL;
     }
 
-    const isSupported = SUPPORTED_MODELS.some(
-      (m) => m.provider === provider && m.id === modelId,
-    );
-
-    if (!isSupported) {
+    if (!isSupportedModel(provider, modelId)) {
       logger?.warn(
         `Requested unsupported model: ${modelId} from provider: ${provider}`,
       );

@@ -199,3 +199,8 @@ export const SUPPORTED_MODELS: Model[] = [
     description: "Solid, highly reliable previous iterations.",
   },
 ];
+
+/** Whether `id` is a catalogue model served by `provider`. */
+export function isSupportedModel(provider: AiProvider, id: string) {
+  return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);
+}
