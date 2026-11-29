@@ -9,7 +9,7 @@ import { chatRoute } from "@mastra/ai-sdk";
 export const mastra = new Mastra({
   agents: { dexAgent },
   storage: new PostgresStore({
-    id: "pg-storage-test",
+    id: "dex-storage",
     connectionString: env.DB_URL,
   }),
   server: {
