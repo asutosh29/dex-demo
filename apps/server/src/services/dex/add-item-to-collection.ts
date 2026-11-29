@@ -2,7 +2,8 @@ import { z } from "zod";
 import { resolveCollection } from "~/services/collection/resolve";
 import { itemService } from "~/services/item.service";
 import { Action, can } from "~/services/rbac";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { denyOutsideScope, type OperationActor } from "./actor";
+import { itemView } from "./item-view";
 import { fail, ok } from "./result";
 
 export const addItemToCollectionTool = {
@@ -32,8 +33,14 @@ export async function addItemToCollection(
 ) {
   if (actor.type === "api_key") {
     const { rootId } = await resolveCollection(collectionId);
-    const inScope = collectionScopeIds(actor)?.includes(rootId) ?? false;
-    if (!inScope || !can(actor, Action.ITEM_ADD, rootId)) {
+    const denied = denyOutsideScope(
+      actor,
+      rootId,
+      "Permission denied: You don't have access to this collection",
+      { collectionId },
+    );
+    if (denied) return denied;
+    if (!can(actor, Action.ITEM_ADD, rootId)) {
       return fail(
         "Permission denied: You don't have access to this collection",
         { collectionId },
@@ -52,12 +59,6 @@ export async function addItemToCollection(
 
   return ok({
     success: true,
-    item: {
-      id: item.id,
-      title: item.title,
-      url: item.url,
-      tldr: item.tldr,
-      tags: item.tags,
-    },
+    item: itemView(item),
   });
 }

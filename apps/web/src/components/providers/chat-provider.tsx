@@ -9,7 +9,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
   );
-  const [modelProvider, setAiProvider] = useState<AiProvider>(
+  const [modelProvider, setModelProvider] = useState<AiProvider>(
     () =>
       (localStorage.getItem("dex-model-provider") as AiProvider) ||
       SUPPORTED_MODELS[0].provider,
@@ -78,7 +78,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
         (model) => model.id === selectedModel,
       );
       if (model) {
-        setAiProvider(model.provider);
+        setModelProvider(model.provider);
       }
 
       prevModelRef.current = selectedModel;

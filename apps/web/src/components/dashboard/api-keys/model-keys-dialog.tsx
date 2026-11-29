@@ -23,9 +23,8 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
 
 type AiKey = RouterOutputs["aiKeys"]["list"][number];
-type Provider = AiProvider;
 
-const PROVIDER_LABELS: Record<Provider, string> = {
+const PROVIDER_LABELS: Record<AiProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
   groq: "Groq",
@@ -47,7 +46,7 @@ export function ModelKeysDialog({
 }: ModelKeysDialogProps) {
   const isUpdating = !!editingKey;
 
-  const [provider, setProvider] = useState<Provider>("openai");
+  const [provider, setProvider] = useState<AiProvider>("openai");
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -84,7 +83,7 @@ export function ModelKeysDialog({
   useEffect(() => {
     if (open) {
       if (editingKey) {
-        setProvider(editingKey.provider as Provider);
+        setProvider(editingKey.provider as AiProvider);
         setLabel(editingKey.label || "");
         setKey(""); // Keys cannot be retrieved securely, remain blank
       } else {
@@ -136,7 +135,7 @@ export function ModelKeysDialog({
             <Label htmlFor="provider">Provider</Label>
             <Select
               disabled={isUpdating || storeMutation.isPending}
-              onValueChange={(val: Provider) => setProvider(val)}
+              onValueChange={(val: AiProvider) => setProvider(val)}
               value={provider}
             >
               <SelectTrigger id="provider">

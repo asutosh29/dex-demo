@@ -6,12 +6,19 @@ import {
 import { getMcpContext } from "../context";
 import { toMcpResult } from "./result";
 
+const tool = createCollectionTool({
+  description:
+    "Create a new collection. Pass parentId to create a sub-collection under an existing root (one level of nesting only).",
+  parentIdDescription:
+    "Optional parent collection id. When provided, creates a sub-collection.",
+});
+
 export function registerCreateCollection(server: McpServer) {
   server.registerTool(
-    createCollectionTool.name,
+    tool.name,
     {
-      description: createCollectionTool.description,
-      inputSchema: createCollectionTool.inputSchema,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
     },
     async (input) =>
       toMcpResult(await createCollection(getMcpContext().actor, input)),

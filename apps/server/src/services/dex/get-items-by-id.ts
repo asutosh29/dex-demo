@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { itemService } from "~/services/item.service";
 import { collectionScopeIds, type OperationActor } from "./actor";
+import { itemView } from "./item-view";
 import { fail, ok } from "./result";
 
 export const getItemsByIdTool = {
@@ -38,13 +39,7 @@ export async function getItemsById(
     return ok({
       success: true,
       resultCount: items.length,
-      items: items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        url: item.url,
-        tldr: item.tldr,
-        tags: item.tags,
-      })),
+      items: items.map(itemView),
     });
   } catch (error) {
     return fail(

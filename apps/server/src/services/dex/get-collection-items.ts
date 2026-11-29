@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { collectionService } from "~/services/collection.service";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { denyOutsideScope, type OperationActor } from "./actor";
+import { itemView } from "./item-view";
 import { fail, ok } from "./result";
 
 export const getCollectionItemsTool = {
@@ -43,12 +44,12 @@ export async function getCollectionItems(
   actor: OperationActor,
   { collectionId, limit, cursor }: GetCollectionItemsInput,
 ) {
-  const scope = collectionScopeIds(actor);
-  if (scope && !scope.includes(collectionId)) {
-    return fail("Permission denied: You don't have access to this collection", {
-      collectionId,
-    });
-  }
+  const denied = denyOutsideScope(
+    actor,
+    collectionId,
+    "Permission denied: You don't have access to this collection",
+  );
+  if (denied) return denied;
 
   try {
     const collection = await collectionService.getCollection(
@@ -66,13 +67,7 @@ export async function getCollectionItems(
         title: collection.title,
         role: collection.role,
         resultCount: collection.items.length,
-        items: collection.items.map((item) => ({
-          id: item.id,
-          title: item.title,
-          url: item.url,
-          tldr: item.tldr,
-          tags: item.tags,
-        })),
+        items: collection.items.map(itemView),
       },
     });
   } catch (error) {

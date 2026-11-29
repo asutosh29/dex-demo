@@ -1,27 +1,33 @@
 import { z } from "zod";
 import { collectionService } from "~/services/collection.service";
 import { Action, can } from "~/services/rbac";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { denyOutsideScope, type OperationActor } from "./actor";
 import { fail, ok } from "./result";
 
-export const createCollectionTool = {
-  name: "create_collection",
-  description:
-    "Create a new collection. Pass parentId to create a sub-collection under an existing root (one level of nesting only).",
-  inputSchema: z.object({
-    title: z.string().min(1).describe("Title of the new collection"),
-    parentId: z
-      .string()
-      .optional()
-      .describe(
-        "Optional parent collection id. When provided, creates a sub-collection exactly one level deep under the specified parent collection.",
-      ),
-  }),
-};
+/**
+ * Each surface (agent, MCP) supplies its own model-visible description and
+ * `parentId` text through this factory; the operation itself is shared.
+ */
+export function createCollectionTool(text: {
+  description: string;
+  parentIdDescription: string;
+}) {
+  return {
+    name: "create_collection",
+    description: text.description,
+    inputSchema: z.object({
+      title: z.string().min(1).describe("Title of the new collection"),
+      parentId: z.string().optional().describe(text.parentIdDescription),
+    }),
+  };
+}
 
-export type CreateCollectionInput = z.infer<
-  typeof createCollectionTool.inputSchema
->;
+const inputSchema = createCollectionTool({
+  description: "",
+  parentIdDescription: "",
+}).inputSchema;
+
+export type CreateCollectionInput = z.infer<typeof inputSchema>;
 
 /**
  * Creates a root collection owned by the actor's user, or a sub-collection
@@ -39,11 +45,14 @@ export async function createCollection(
         "Permission denied: You don't have permission to create collections",
       );
     }
-    if (parentId && !collectionScopeIds(actor)?.includes(parentId)) {
-      return fail(
+    if (parentId) {
+      const denied = denyOutsideScope(
+        actor,
+        parentId,
         "Permission denied: You don't have access to the parent collection",
         { parentId },
       );
+      if (denied) return denied;
     }
   }
 
