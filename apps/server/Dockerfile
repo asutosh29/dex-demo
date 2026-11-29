@@ -55,6 +55,9 @@ RUN addgroup --system --gid 1001 nodejs && \
 
 WORKDIR /app
 
+# JSON logs at info level (see src/lib/logger.ts)
+ENV NODE_ENV=production
+
 # Copy workspace structure for proper module resolution
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json

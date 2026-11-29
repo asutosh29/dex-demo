@@ -2,7 +2,7 @@ import { Mastra } from "@mastra/core";
 import { dexAgent } from "./agents/dex-agent";
 import { env } from "~/lib/env";
 import { PostgresStore } from "@mastra/pg";
-import { PinoLogger } from "@mastra/loggers";
+import { createMastraLogger } from "~/lib/logger";
 import { MastraEditor } from "@mastra/editor";
 import { chatRoute } from "@mastra/ai-sdk";
 
@@ -26,9 +26,9 @@ export const mastra = new Mastra({
       }),
     ],
   },
-  logger: new PinoLogger({
-    name: "Mastra",
-    level: "info",
+  logger: createMastraLogger({
+    level: env.LOG_LEVEL,
+    environment: env.NODE_ENV,
   }),
   editor: new MastraEditor(),
 });
