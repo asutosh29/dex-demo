@@ -17,8 +17,6 @@ export default defineConfig({
   },
   test: {
     env: { ...testEnv, NODE_ENV: "test" },
-    // The unit project has no tests yet; later tickets add them.
-    passWithNoTests: true,
     projects: [
       {
         extends: true,
