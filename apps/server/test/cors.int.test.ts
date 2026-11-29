@@ -24,7 +24,7 @@ describe("CORS", () => {
     expect(res.headers.get("access-control-allow-origin")).not.toBe(STUDIO);
   });
 
-  it("allows the Studio origin on /mastra without credentials", async () => {
+  it("allows the Studio origin on /mastra with credentials (Studio always sends them)", async () => {
     const app = await createApp();
     const res = await app.fetch(
       preflight(
@@ -34,7 +34,7 @@ describe("CORS", () => {
       ),
     );
     expect(res.headers.get("access-control-allow-origin")).toBe(STUDIO);
-    expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    expect(res.headers.get("access-control-allow-credentials")).toBe("true");
     expect(
       res.headers.get("access-control-allow-headers")?.toLowerCase(),
     ).toContain("authorization");
