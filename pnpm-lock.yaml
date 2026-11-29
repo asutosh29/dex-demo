@@ -185,6 +185,9 @@ importers:
       '@types/pg':
         specifier: ^8.16.0
         version: 8.20.0
+      ai:
+        specifier: ^6.0.168
+        version: 6.0.168(zod@4.3.6)
       drizzle-kit:
         specifier: ^0.31.8
         version: 0.31.10
@@ -212,6 +215,9 @@ importers:
       typescript-eslint:
         specifier: ^8.54.0
         version: 8.58.2(eslint@9.39.4(jiti@2.6.1))(typescript@5.9.3)
+      vitest:
+        specifier: ^4.1.4
+        version: 4.1.4(@opentelemetry/api@1.9.0)(@types/node@24.12.2)(jsdom@28.1.0(@noble/hashes@2.2.0))(vite@8.0.8(@types/node@24.12.2)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.3))
 
   apps/web:
     dependencies:
@@ -12494,7 +12500,6 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 8.0.8(@types/node@24.12.2)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.3)
-    optional: true
 
   '@vitest/pretty-format@4.1.4':
     dependencies:
@@ -17899,7 +17904,6 @@ snapshots:
       jsdom: 28.1.0(@noble/hashes@2.2.0)
     transitivePeerDependencies:
       - msw
-    optional: true
 
   void-elements@3.1.0: {}
 
