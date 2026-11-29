@@ -101,7 +101,3 @@ The frontend imports the `AppRouter` type from `@repo/server/trpc` to get end-to
 - **Pre-commit hook:** Prettier via Husky + lint-staged
 - **PR CI:** Build → type-check → test (Node 22, pnpm 10.28.1)
 - **Deploy:** Server as Docker image to DigitalOcean registry; web as static Vite build
-
-## Specs and issues
-
-- **No user stories.** When writing a spec, PRD or issue (including via the `to-spec` / `to-tickets` skills), leave out the "User Stories" section even if the template asks for one. Keep the problem statement, solution, implementation decisions, testing decisions, out of scope and notes.
