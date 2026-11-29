@@ -5,6 +5,10 @@ import { z } from "zod";
 // DO NOT use this flag in development/prod, had to use it for migrating db schema automatically to supabase in github workflow.
 const skipValidation = process.env.SKIP_ENV_VALIDATION === "true";
 
+/** Treats a blank `VAR=` as unset, so an optional var can be cleared in .env. */
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === "" ? undefined : v), schema);
+
 export const env = createEnv({
   skipValidation,
   server: {
@@ -14,10 +18,10 @@ export const env = createEnv({
 
     BACKEND_URL: z.url(),
     FRONTEND_URL: z.url(),
-    MASTRA_STUDIO_URL: z.url().optional(), /// mastra studio for testing agents.
+    MASTRA_STUDIO_URL: blankAsUnset(z.url().optional()), /// mastra studio for testing agents.
     // Bearer token for Mastra's built-in API under /mastra/*. When unset, the
     // built-in routes are not registered.
-    MASTRA_ADMIN_PASSWORD: z.string().min(32).optional(),
+    MASTRA_ADMIN_PASSWORD: blankAsUnset(z.string().min(32).optional()),
     // Mastra's dev mode; not allowed in production.
     MASTRA_DEV: z.string().optional(),
 
@@ -95,6 +99,4 @@ export const env = createEnv({
   },
 
   runtimeEnv: process.env,
-  // A blank `VAR=` counts as unset, so optional vars can be cleared in .env.
-  emptyStringAsUndefined: true,
 });
