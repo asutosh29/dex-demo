@@ -25,7 +25,12 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string(),
 
     // AI provider keys BYOK
-    AI_KEY_ENCRYPTION_SECRET: z.string().length(64),
+    AI_KEY_ENCRYPTION_SECRET: z
+      .string()
+      .regex(
+        /^[0-9a-fA-F]{64}$/,
+        "must be exactly 64 hexadecimal characters (32 bytes), e.g. generate with `openssl rand -hex 32`",
+      ),
 
     // waitlist, only required if waitlist is enabled
     // NOTE: Zod's default primitives coercion should not be used for booleans, since every string gets coerced to true.
