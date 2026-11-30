@@ -26,7 +26,6 @@ export function CollectionCreatorInline({
     },
     onError: (error) => {
       console.error(error);
-      toast.error("Failed to create collection. Please try again.");
     },
   });
 

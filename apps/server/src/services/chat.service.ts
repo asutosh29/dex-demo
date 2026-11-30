@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { TRPCError } from "@trpc/server";
 import { isSupportedModel, type AiProvider } from "~/constants/models";
 import { aiKeyService } from "~/services/ai-key.service";
+import { isDomainError } from "~/services/errors";
 import { threadService } from "~/services/thread.service";
 
 /** A chat request the user may not make; `status` is the HTTP status. */
@@ -42,10 +42,7 @@ export class ChatService {
     try {
       await threadService.openOrCreate(userId, threadId);
     } catch (error) {
-      if (
-        error instanceof TRPCError &&
-        (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED")
-      ) {
+      if (isDomainError(error, "THREAD_NOT_FOUND")) {
         throw new ChatRequestError(404, "Thread not found");
       }
       throw error;

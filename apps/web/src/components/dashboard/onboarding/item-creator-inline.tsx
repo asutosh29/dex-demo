@@ -30,7 +30,6 @@ export function ItemCreatorInline({
     },
     onError: (error) => {
       console.error(error);
-      toast.error("Failed to add item. Please check the URL and try again.");
     },
   });
 
