@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { collectionService } from "~/services/collection.service";
-import { denyOutsideScope, type OperationActor } from "./actor";
+import { canAccessCollection } from "./access";
+import type { OperationActor } from "./actor";
 import { itemView } from "./item-view";
 import { fail, ok } from "./result";
 
@@ -36,20 +37,21 @@ export type GetCollectionItemsInput = z.infer<
 const DEFAULT_LIMIT = 25;
 
 /**
- * One page of a collection's items. Membership is checked by the collection
- * service. API keys are further limited to the root collections in their
- * scope, compared by id as given (so a sub-collection id is denied).
+ * One page of a collection's items. The collection, a root or a
+ * sub-collection, must be one the actor can see: its root is one they're a
+ * member of and, for an API key, in the key's scope.
  */
 export async function getCollectionItems(
   actor: OperationActor,
   { collectionId, limit, cursor }: GetCollectionItemsInput,
 ) {
-  const denied = denyOutsideScope(
-    actor,
-    collectionId,
-    "Permission denied: You don't have access to this collection",
-  );
-  if (denied) return denied;
+  if (!(await canAccessCollection(actor, collectionId))) {
+    return actor.type === "api_key"
+      ? fail("Permission denied: You don't have access to this collection", {
+          collectionId,
+        })
+      : fail("Collection not found or access denied");
+  }
 
   try {
     const collection = await collectionService.getCollection(

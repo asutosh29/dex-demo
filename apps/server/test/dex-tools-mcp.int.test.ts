@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApp, type App } from "~/app";
 import { createMcpApiKey, createSignedInUser } from "./helpers/auth";
+import { shareCollection } from "./helpers/collections";
 import { callMcpTool } from "./helpers/mcp";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
 
@@ -218,14 +219,64 @@ describe("MCP Dex tools", () => {
       );
     });
 
-    it("denies a sub-collection id even for a full_access key (current behaviour)", async () => {
+    it("returns a sub-collection's items for keys covering its root", async () => {
       const app = await createApp();
       const s = await seedUser(app);
-      const { full } = await keysFor(s.user.id, []);
+      const { full, specific } = await keysFor(s.user.id, [s.alpha.id]);
+
+      for (const key of [full, specific]) {
+        const { isError, body } = await callMcpTool<{
+          collection: { id: string; items: ToolItem[] };
+        }>(app, key, "get_collection_items", { collectionId: s.alphaChild.id });
+
+        expect(isError).toBe(false);
+        expect(body.collection.id).toBe(s.alphaChild.id);
+        expect(ids(body.collection.items)).toEqual([s.childItem.id]);
+      }
+    });
+
+    it("returns a shared root's sub-collection items to a member's key", async () => {
+      const app = await createApp();
+      const s = await seedUser(app);
+      const member = await createSignedInUser();
+      await shareCollection(app, s.headers, member, s.alpha.id);
+      const { key } = await createMcpApiKey(member.user.id, {
+        mode: "collection_specific",
+        collectionIds: [s.alpha.id],
+      });
+
+      const child = await callMcpTool<{
+        collection: { role: string; items: ToolItem[] };
+      }>(app, key, "get_collection_items", { collectionId: s.alphaChild.id });
+      expect(child.isError).toBe(false);
+      expect(child.body.collection.role).toBe("member");
+      expect(ids(child.body.collection.items)).toEqual([s.childItem.id]);
+
+      const byId = await callMcpTool<{ items: ToolItem[] }>(
+        app,
+        key,
+        "get_items_by_id",
+        {
+          itemIds: [s.childItem, s.betaItem, s.foreignItem].map((i) => i.id),
+        },
+      );
+      expect(ids(byId.body.items)).toEqual([s.childItem.id]);
+
+      const beta = await callMcpTool(app, key, "get_collection_items", {
+        collectionId: s.beta.id,
+      });
+      expect(beta.isError).toBe(true);
+      expect(beta.body).toEqual({ error: DENIED, collectionId: s.beta.id });
+    });
+
+    it("denies a sub-collection whose root is outside a collection_specific key", async () => {
+      const app = await createApp();
+      const s = await seedUser(app);
+      const { specific } = await keysFor(s.user.id, [s.beta.id]);
 
       const { isError, body } = await callMcpTool(
         app,
-        full,
+        specific,
         "get_collection_items",
         { collectionId: s.alphaChild.id },
       );
@@ -262,7 +313,7 @@ describe("MCP Dex tools", () => {
   });
 
   describe("get_items_by_id", () => {
-    it("returns only items in the key's root collections", async () => {
+    it("returns items in the key's roots and their sub-collections, never others", async () => {
       const app = await createApp();
       const s = await seedUser(app);
       const { full, specific } = await keysFor(s.user.id, [s.alpha.id]);
@@ -276,9 +327,17 @@ describe("MCP Dex tools", () => {
         items: ToolItem[];
       }>(app, full, "get_items_by_id", { itemIds: all });
       expect(fullRes.isError).toBe(false);
-      // Known gap: items in sub-collections are not found (fixed in phase 4).
-      expect(ids(fullRes.body.items)).toEqual(ids([s.alphaItem, s.betaItem]));
-      expect(fullRes.body.resultCount).toBe(2);
+      expect(ids(fullRes.body.items)).toEqual(
+        ids([s.alphaItem, s.childItem, s.betaItem]),
+      );
+      expect(fullRes.body.resultCount).toBe(3);
+      expect(fullRes.body.items.find((i) => i.id === s.childItem.id)).toEqual({
+        id: s.childItem.id,
+        title: "quantum knitting",
+        url: "https://example.com/quantum-knitting",
+        tldr: "Summary of quantum knitting",
+        tags: ["test"],
+      });
       expect(fullRes.body.items.find((i) => i.id === s.alphaItem.id)).toEqual({
         id: s.alphaItem.id,
         title: "quantum gardening",
@@ -293,12 +352,14 @@ describe("MCP Dex tools", () => {
         "get_items_by_id",
         { itemIds: all },
       );
-      expect(ids(specificRes.body.items)).toEqual([s.alphaItem.id]);
+      expect(ids(specificRes.body.items)).toEqual(
+        ids([s.alphaItem, s.childItem]),
+      );
     });
   });
 
   describe("search_items", () => {
-    it("searches only the key's root collections", async () => {
+    it("searches the key's roots and their sub-collections, never others", async () => {
       const app = await createApp();
       const s = await seedUser(app);
       const { full, specific } = await keysFor(s.user.id, [s.alpha.id]);
@@ -310,9 +371,10 @@ describe("MCP Dex tools", () => {
       }>(app, full, "search_items", { query: "quantum" });
       expect(fullRes.isError).toBe(false);
       expect(fullRes.body.query).toBe("quantum");
-      // Sub-collection items fall outside the root-id scope today.
-      expect(ids(fullRes.body.items)).toEqual(ids([s.alphaItem, s.betaItem]));
-      expect(fullRes.body.resultCount).toBe(2);
+      expect(ids(fullRes.body.items)).toEqual(
+        ids([s.alphaItem, s.childItem, s.betaItem]),
+      );
+      expect(fullRes.body.resultCount).toBe(3);
       expect(fullRes.body.items.find((i) => i.id === s.betaItem.id)).toEqual({
         id: s.betaItem.id,
         title: "quantum baking",
@@ -326,7 +388,97 @@ describe("MCP Dex tools", () => {
         "search_items",
         { query: "quantum" },
       );
-      expect(ids(specificRes.body.items)).toEqual([s.alphaItem.id]);
+      expect(ids(specificRes.body.items)).toEqual(
+        ids([s.alphaItem, s.childItem]),
+      );
+    });
+
+    it("finds items other members added to a shared root and its sub-collections", async () => {
+      const app = await createApp();
+      const s = await seedUser(app);
+      const member = await createSignedInUser();
+      await shareCollection(app, s.headers, member, s.alpha.id);
+      const memberRootItem = await trpcMutation<Item>(
+        app,
+        member.headers,
+        "items.create",
+        {
+          url: "https://example.com/quantum-weaving",
+          collectionId: s.alpha.id,
+        },
+      );
+      const memberChildItem = await trpcMutation<Item>(
+        app,
+        member.headers,
+        "items.create",
+        {
+          url: "https://example.com/quantum-pottery",
+          collectionId: s.alphaChild.id,
+        },
+      );
+
+      const owner = await keysFor(s.user.id, [s.alpha.id]);
+      for (const key of [owner.full, owner.specific]) {
+        const { isError, body } = await callMcpTool<{ items: ToolItem[] }>(
+          app,
+          key,
+          "search_items",
+          { query: "weaving OR pottery" },
+        );
+        expect(isError).toBe(false);
+        expect(ids(body.items)).toEqual(ids([memberRootItem, memberChildItem]));
+      }
+
+      // The member sees the owner's items in the shared root and its
+      // sub-collection, but not the owner's unshared root or a stranger's.
+      const { key: memberKey } = await createMcpApiKey(member.user.id, {
+        mode: "full_access",
+      });
+      const { body } = await callMcpTool<{ items: ToolItem[] }>(
+        app,
+        memberKey,
+        "search_items",
+        { query: "quantum" },
+      );
+      expect(ids(body.items)).toEqual(
+        ids([s.alphaItem, s.childItem, memberRootItem, memberChildItem]),
+      );
+    });
+
+    it("stops finding a shared root's items once the member leaves, even their own", async () => {
+      const app = await createApp();
+      const s = await seedUser(app);
+      const member = await createSignedInUser();
+      await shareCollection(app, s.headers, member, s.alpha.id);
+      await trpcMutation(app, member.headers, "items.create", {
+        url: "https://example.com/quantum-weaving",
+        collectionId: s.alpha.id,
+      });
+      const { key } = await createMcpApiKey(member.user.id, {
+        mode: "collection_specific",
+        collectionIds: [s.alpha.id],
+      });
+
+      await trpcMutation(
+        app,
+        member.headers,
+        "collectionAccess.leaveCollection",
+        {
+          collectionId: s.alpha.id,
+        },
+      );
+
+      const { isError, body } = await callMcpTool<{ items: ToolItem[] }>(
+        app,
+        key,
+        "search_items",
+        { query: "quantum" },
+      );
+      expect(isError).toBe(false);
+      expect(body.items).toEqual([]);
+
+      const listed = await callMcpTool(app, key, "view_collections");
+      expect(listed.body).toEqual({ collections: [] });
     });
   });
 
