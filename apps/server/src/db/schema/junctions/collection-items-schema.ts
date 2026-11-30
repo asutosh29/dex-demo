@@ -1,4 +1,10 @@
-import { pgTable, text, primaryKey, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  primaryKey,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { collectionsTable } from "../collection-schema";
 import { itemsTable } from "../item-schema";
@@ -12,6 +18,8 @@ export const collectionItemsTable = pgTable(
     itemId: text("item_id")
       .notNull()
       .references(() => itemsTable.id, { onDelete: "cascade" }),
+    /** When the item was put in this collection; orders the agent tools' item lists. */
+    addedAt: timestamp().defaultNow().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.collectionId, table.itemId] }),

@@ -31,7 +31,7 @@ function accessibleRootIds(actor: OperationActor) {
 }
 
 /** Condition on `collectionsTable`: an accessible root or sub-collection. */
-function collectionIsAccessible(actor: OperationActor): SQL {
+export function collectionIsAccessible(actor: OperationActor): SQL {
   const roots = accessibleRootIds(actor);
   return or(
     inArray(collectionsTable.id, roots),

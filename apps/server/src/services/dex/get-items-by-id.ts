@@ -4,7 +4,7 @@ import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
-import { itemView } from "./item-view";
+import { placedItemViews } from "./item-view";
 import { fail, ok } from "./result";
 
 export const getItemsByIdTool = {
@@ -25,8 +25,10 @@ export const getItemsByIdTool = {
 export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 
 /**
- * The requested items the actor can see: those in a root they're a member
- * of or one of its sub-collections, limited to an API key's scope.
+ * The requested items the actor can see (those in a root they're a member
+ * of or one of its sub-collections, limited to an API key's scope), in the
+ * order asked for, each with its `placements`. IDs it can't return, missing
+ * or not visible alike, are listed in `notFound`.
  */
 export async function getItemsById(
   actor: OperationActor,
@@ -37,10 +39,14 @@ export async function getItemsById(
       .select()
       .from(itemsTable)
       .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+    const found = new Map(items.map((item) => [item.id, item]));
+    const requested = [...new Set(itemIds)];
+    const ordered = requested.flatMap((id) => found.get(id) ?? []);
     return ok({
       success: true,
-      resultCount: items.length,
-      items: items.map(itemView),
+      resultCount: ordered.length,
+      items: await placedItemViews(actor, ordered),
+      notFound: requested.filter((id) => !found.has(id)),
     });
   } catch (error) {
     return fail(
