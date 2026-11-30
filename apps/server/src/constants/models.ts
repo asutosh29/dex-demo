@@ -204,3 +204,10 @@ export const SUPPORTED_MODELS: Model[] = [
 export function isSupportedModel(provider: AiProvider, id: string) {
   return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);
 }
+
+/** Whether catalogue model `id` under `provider` returns reasoning. Unknown models don't. */
+export function supportsReasoning(provider: AiProvider, id: string) {
+  return SUPPORTED_MODELS.some(
+    (m) => m.provider === provider && m.id === id && m.reasoning === true,
+  );
+}
