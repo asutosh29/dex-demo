@@ -200,6 +200,11 @@ export const SUPPORTED_MODELS: Model[] = [
   },
 ];
 
+/** Whether `provider` is one of the supported AI providers. */
+export function isAiProvider(provider: string): provider is AiProvider {
+  return (AI_PROVIDERS as readonly string[]).includes(provider);
+}
+
 /** Whether `id` is a catalogue model served by `provider`. */
 export function isSupportedModel(provider: AiProvider, id: string) {
   return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);

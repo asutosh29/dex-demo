@@ -10,12 +10,20 @@ const usage = {
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
 
-/** One scripted model step: answer with text, or call a tool. */
+/** One scripted model step: answer with text, call a tool, or fail mid-stream. */
 export type ScriptedStep =
   | { text: string }
-  | { toolCall: { toolName: string; input: unknown; toolCallId?: string } };
+  | { toolCall: { toolName: string; input: unknown; toolCallId?: string } }
+  | { failWith: unknown };
 
 function streamParts(step: ScriptedStep): StreamPart[] {
+  if ("failWith" in step) {
+    return [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Partial answer" },
+      { type: "error", error: step.failWith },
+    ];
+  }
   if ("text" in step) {
     return [
       { type: "text-start", id: "t1" },

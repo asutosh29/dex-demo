@@ -10,8 +10,13 @@ import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
-import { AI_PROVIDERS } from "~/constants/models";
-import { ChatRequestError, chatService } from "~/services/chat.service";
+import { chatService } from "~/services/chat.service";
+import { invalidInput, isDomainError, unauthorized } from "~/services/errors";
+import {
+  INTERNAL_ERROR_MESSAGE,
+  logBoundaryError,
+} from "~/lib/error-reporting";
+import type { Logger } from "pino";
 
 type ChatApp = Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>;
 
@@ -33,8 +38,9 @@ const chatMessageSchema = z.strictObject({
 export const chatRequestSchema = z.strictObject({
   messages: z.array(chatMessageSchema).min(1),
   threadId: z.string().min(1).max(255),
-  provider: z.enum(AI_PROVIDERS),
-  model: z.string().min(1),
+  // Checked against the catalogue by the chat service (MODEL_UNSUPPORTED).
+  provider: z.string().min(1).max(64),
+  model: z.string().min(1).max(255),
 });
 
 /**
@@ -46,33 +52,28 @@ export const chatRequestSchema = z.strictObject({
 export function mountChat(app: ChatApp) {
   app.post("/chat", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: "Unauthorized" }, 401);
+    if (!session) throw unauthorized();
     const { user } = session;
     setLogUserId(user.id);
 
-    let raw: unknown;
-    try {
-      raw = await c.req.json();
-    } catch {
-      return c.json({ error: "Request body must be valid JSON" }, 400);
-    }
+    const raw: unknown = await c.req.json().catch(() => {
+      throw invalidInput("Request body must be valid JSON");
+    });
     const parsed = chatRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json(
-        { error: "Invalid request body", issues: parsed.error.issues },
-        400,
-      );
-    }
-    const { messages, threadId, provider, model } = parsed.data;
+    if (!parsed.success) throw invalidInput("Invalid request body");
+    const {
+      messages,
+      threadId,
+      provider: requestedProvider,
+      model,
+    } = parsed.data;
 
-    try {
-      await chatService.prepare(user.id, { threadId, provider, model });
-    } catch (error) {
-      if (error instanceof ChatRequestError) {
-        return c.json({ error: error.message }, error.status);
-      }
-      throw error;
-    }
+    // Setup failures are domain errors, answered by `app.onError`.
+    const provider = await chatService.prepare(user.id, {
+      threadId,
+      provider: requestedProvider,
+      model,
+    });
 
     const requestContext = new RequestContext();
     requestContext.set("userId", user.id);
@@ -99,7 +100,30 @@ export function mountChat(app: ChatApp) {
       sendSources: true,
       sendStart: true,
       sendFinish: true,
+      onError: streamErrorText(c.get("logger")),
     });
     return createUIMessageStreamResponse({ stream });
   });
+}
+
+/**
+ * Serializes a failure after streaming has started into the stream's error
+ * part: `errorText` is the JSON `{ error: { code, message, details? } }`,
+ * the same body a setup failure is answered with, so clients read both the
+ * same way. Anything that isn't a domain error is sent as a generic
+ * INTERNAL_SERVER_ERROR with no internals.
+ */
+function streamErrorText(logger: Logger) {
+  return (error: unknown): string => {
+    if (isDomainError(error)) {
+      logBoundaryError(logger, error);
+      const { code, message, details } = error;
+      return JSON.stringify({ error: { code, message, details } });
+    }
+    // The agent has already logged the error itself at `error`.
+    logger.debug("chat stream failed");
+    return JSON.stringify({
+      error: { code: "INTERNAL_SERVER_ERROR", message: INTERNAL_ERROR_MESSAGE },
+    });
+  };
 }
