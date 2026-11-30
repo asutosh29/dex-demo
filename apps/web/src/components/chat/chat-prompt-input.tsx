@@ -22,6 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/ui/dialog";
+import { cn } from "@repo/ui/lib/utils";
+import { useKeyDialogStore } from "~/lib/stores/key-dialog-store";
 
 interface ChatPromptInputProps {
   className?: string;
@@ -41,6 +43,12 @@ export function ChatPromptInput({
   const [showApiKeyAlert, setShowApiKeyAlert] = useState(false);
 
   const { data: aiKeys } = trpc.aiKeys.list.useQuery();
+  // Keyless users get a few free prompts on the server-funded free model.
+  const { data: freeAllowance } = trpc.freeAllowance.status.useQuery();
+  const freeOffered = freeAllowance?.offered === true;
+  const freePromptsLeft = freeOffered ? freeAllowance.promptsLeft : 0;
+  const freeExhausted = freeOffered && freePromptsLeft === 0;
+  const usingFree = freeOffered && selectedModel === freeAllowance.model;
   const availableProviders = useMemo(
     () =>
       new Set(
@@ -69,9 +77,23 @@ export function ChatPromptInput({
     }
   }, [aiKeys, availableProviders, selectedModel, setSelectedModel]);
 
-  const isNoModelAvailable = !SUPPORTED_MODELS.some((m) =>
+  const hasKeyedModel = SUPPORTED_MODELS.some((m) =>
     availableProviders.has(m.provider),
   );
+
+  // Without any key, start on the free model while prompts are left.
+  useEffect(() => {
+    if (
+      !hasKeyedModel &&
+      freeAllowance?.offered &&
+      freeAllowance.promptsLeft > 0 &&
+      selectedModel !== freeAllowance.model
+    ) {
+      setSelectedModel(freeAllowance.model);
+    }
+  }, [freeAllowance, hasKeyedModel, selectedModel, setSelectedModel]);
+
+  const isNoModelAvailable = !hasKeyedModel && freePromptsLeft === 0;
   const isGenerating = status === "streaming" || status === "submitted";
 
   const handleModelChange = (model: string) => {
@@ -96,12 +118,47 @@ export function ChatPromptInput({
       if ("blur" in e.target && typeof e.target.blur === "function") {
         e.target.blur();
       }
-      setShowApiKeyAlert(true);
+      if (freeExhausted) useKeyDialogStore.getState().openAny();
+      else setShowApiKeyAlert(true);
     }
   };
 
   return (
     <>
+      {freeExhausted ? (
+        <div
+          role="status"
+          className={cn(
+            className,
+            "mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted px-3 py-2 text-sm",
+          )}
+        >
+          <span>
+            You've used your {freeAllowance.promptLimit} free messages. Add an
+            API key from any supported provider to keep chatting.
+          </span>
+          <Button
+            size="sm"
+            onClick={() => useKeyDialogStore.getState().openAny()}
+          >
+            Add API key
+          </Button>
+        </div>
+      ) : (
+        usingFree &&
+        freePromptsLeft === 1 && (
+          <div
+            role="status"
+            className={cn(
+              className,
+              "mb-2 rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground",
+            )}
+          >
+            This is your last free message. Add your own API key to keep
+            chatting.
+          </div>
+        )
+      )}
       <PromptInput
         onSubmit={() => {
           sendMessage(text);
@@ -126,6 +183,7 @@ export function ChatPromptInput({
           <PromptInputTools>
             <ModelPicker
               aiKeys={aiKeys}
+              freeAllowance={freeAllowance}
               selectedModel={selectedModel}
               onSelect={handleModelChange}
             />

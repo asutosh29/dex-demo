@@ -4,6 +4,8 @@ import type { useChat } from "@ai-sdk/react";
 export type ChatContextType = ReturnType<typeof useChat> & {
   selectedModel: string;
   setSelectedModel: (model: string) => void;
+  /** The assistant message whose run stopped at the agent's step limit. */
+  stepLimitMessageId: string | null;
 };
 
 export const ChatContext = createContext<ChatContextType | undefined>(
