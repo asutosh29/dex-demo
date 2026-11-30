@@ -151,27 +151,44 @@ const NON_OUTPUT_CHUNKS = new Set([
 ]);
 
 /**
- * Passes `stream` through unchanged, calling `onFailure` when it errors
- * (an error chunk, or the stream itself failing) before the model produced
- * any output.
+ * Passes `stream` through unchanged, calling `onFailure` when the run ends
+ * badly before the model produced any output: an error chunk, the stream
+ * itself erroring, or the stream being cancelled (e.g. the client went
+ * away). `onFailure` must be idempotent; several of these can happen.
  */
 function onFailureBeforeOutput<T extends { type: string }>(
   stream: ReadableStream<T>,
   onFailure: () => Promise<void>,
 ): ReadableStream<T> {
+  const reader = stream.getReader();
   let sawOutput = false;
   const failed = async () => {
     if (!sawOutput) await onFailure();
   };
-  return stream.pipeThrough(
-    new TransformStream<T, T>({
-      async transform(chunk, controller) {
-        if (chunk.type === "error") await failed();
-        else if (!NON_OUTPUT_CHUNKS.has(chunk.type)) sawOutput = true;
-        controller.enqueue(chunk);
-      },
-    }),
-  );
+  return new ReadableStream<T>({
+    async pull(controller) {
+      let next: ReadableStreamReadResult<T>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        await failed();
+        controller.error(error);
+        return;
+      }
+      if (next.done) {
+        controller.close();
+        return;
+      }
+      const chunk = next.value;
+      if (chunk.type === "error") await failed();
+      else if (!NON_OUTPUT_CHUNKS.has(chunk.type)) sawOutput = true;
+      controller.enqueue(chunk);
+    },
+    async cancel(reason) {
+      await failed();
+      await reader.cancel(reason);
+    },
+  });
 }
 
 /** Wraps `fn` so it runs at most once; later calls are no-ops. */
