@@ -12,7 +12,7 @@ import type { OperationActor } from "./actor";
 import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
 import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import { emptyPageNote, ok } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -141,6 +141,7 @@ export async function getCollectionItems(
 
   return ok({
     success: true,
+    ...emptyPageNote(page.length),
     pagination: { hasMore, nextCursor },
     collection: {
       id: collection.id,

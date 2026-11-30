@@ -7,7 +7,7 @@ import type { OperationActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
 import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import { emptyPageNote, ok } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -91,6 +91,7 @@ export async function searchItems(
   return ok({
     query,
     resultCount: page.length,
+    ...emptyPageNote(page.length),
     items: await placedItemViews(actor, page),
     pagination: { hasMore, nextCursor },
   });

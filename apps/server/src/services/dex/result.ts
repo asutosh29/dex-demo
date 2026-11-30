@@ -18,6 +18,18 @@ export type OperationResult<T> =
 
 export const ok = <T>(data: T): OperationResult<T> => ({ ok: true, data });
 
+/** What a paginated tool says when a page holds no items. */
+export const NO_MORE_ITEMS = "No more items";
+
+/**
+ * `{ message: "No more items" }` for an empty page (an empty collection, no
+ * matches, or a cursor past the end), else nothing. Not an error.
+ */
+export const emptyPageNote = (
+  pageLength: number,
+): { message?: typeof NO_MORE_ITEMS } =>
+  pageLength === 0 ? { message: NO_MORE_ITEMS } : {};
+
 /**
  * The one wrapper around every Dex tool call, for both surfaces. A domain
  * error becomes `{ error: { code, message } }` with its safe message; a
