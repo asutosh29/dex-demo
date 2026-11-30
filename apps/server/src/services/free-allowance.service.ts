@@ -2,7 +2,11 @@ import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "~/db/client";
 import { env } from "~/lib/env";
 import { freeUsageTable } from "~/db/schema";
-import { FREE_MODEL, FREE_PROMPT_LIMIT } from "~/constants/models";
+import {
+  FREE_MODEL,
+  FREE_PROMPT_LIMIT,
+  FREE_WEB_CALL_LIMIT,
+} from "~/constants/models";
 import { aiKeyService } from "~/services/ai-key.service";
 import { freeAllowanceExhausted } from "~/services/chat/errors";
 
@@ -27,6 +31,28 @@ export class FreeAllowanceService {
       })
       .returning({ promptsUsed: freeUsageTable.promptsUsed });
     if (!taken.length) throw freeAllowanceExhausted();
+  }
+
+  /**
+   * Takes one server-funded web call for the user. One conditional update
+   * on `webCallsUsed < limit`, so parallel tool calls can't exceed the cap.
+   * Returns false when the cap is reached (or the user has no free usage).
+   */
+  async consumeWebCall(userId: string): Promise<boolean> {
+    const taken = await db
+      .update(freeUsageTable)
+      .set({
+        webCallsUsed: sql`${freeUsageTable.webCallsUsed} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(freeUsageTable.userId, userId),
+          lt(freeUsageTable.webCallsUsed, FREE_WEB_CALL_LIMIT),
+        ),
+      )
+      .returning({ webCallsUsed: freeUsageTable.webCallsUsed });
+    return taken.length > 0;
   }
 
   /** Gives back a prompt taken for a run that failed before any output. */
