@@ -530,7 +530,7 @@ describe("Dex tool errors via MCP and the agent", () => {
     it("return a generic error with no internals, logged once per call", async () => {
       const app = await createApp();
       const s = await seed(app);
-      vi.spyOn(itemService, "createItem").mockRejectedValue(
+      vi.spyOn(itemService, "enrichUrl").mockRejectedValue(
         new Error("connection to db-internal:5432 reset"),
       );
       const errorLog = vi.spyOn(logger, "error");

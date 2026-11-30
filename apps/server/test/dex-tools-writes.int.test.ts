@@ -353,3 +353,51 @@ describe.each(["mcp", "agent"] as const)("Dex write tools via %s", (via) => {
     });
   });
 });
+
+describe("add_item_to_collection under concurrency", () => {
+  let blocked: string[];
+  beforeAll(() => {
+    blocked = blockExternalFetch();
+  });
+  afterEach(() => {
+    expect(blocked, "no external request may be attempted").toEqual([]);
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("parallel adds of the same URL create one item", async () => {
+    const app = await createApp();
+    const s = await seed(app);
+    const url = "https://example.com/quantum-racing";
+    const targets = [s.alpha.id, s.alphaChild.id, s.beta.id, s.alpha.id];
+
+    const results = await Promise.all(
+      targets.map((collectionId) =>
+        callMcpTool<AddResult>(app, s.key, "add_item_to_collection", {
+          collectionId,
+          url,
+        }),
+      ),
+    );
+
+    for (const { isError } of results) expect(isError).toBe(false);
+    const itemIds = new Set(results.map(({ body }) => body.item.id));
+    expect(itemIds.size).toBe(1);
+    expect(
+      results.filter(({ body }) => !body.alreadyExisted),
+      "exactly one call creates the item",
+    ).toHaveLength(1);
+
+    const { body: found } = await callMcpTool<{ items: PlacedItem[] }>(
+      app,
+      s.key,
+      "search_items",
+      { query: "quantum racing" },
+    );
+    expect(found.items).toHaveLength(1);
+    expect(found.items[0].placements.map((p) => p.id).sort()).toEqual(
+      [s.alpha.id, s.alphaChild.id, s.beta.id].sort(),
+    );
+  });
+});

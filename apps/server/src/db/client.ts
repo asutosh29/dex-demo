@@ -9,3 +9,6 @@ import { env } from "~/lib/env";
 
 const client = postgres(env.DB_URL, { prepare: false });
 export const db = drizzle({ client, schema, casing: "snake_case" });
+
+/** The handle a `db.transaction` callback receives. */
+export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

@@ -1,4 +1,4 @@
-import { db } from "~/db/client";
+import { db, type DbTransaction } from "~/db/client";
 import {
   collectionItemsTable,
   collectionsTable,
@@ -15,6 +15,17 @@ import { getActor, assertCan, Action } from "./rbac";
 import { resolveCollection } from "./collection/resolve";
 import { logger } from "~/lib/logger";
 
+type Item = typeof itemsTable.$inferSelect;
+
+/** What enrichment works out for a URL: everything an item stores but it. */
+export type ItemContent = Pick<
+  Item,
+  "title" | "image" | "favicon" | "tldr" | "tags"
+>;
+
+/** A collection to place a new item in, with its root (touched on insert). */
+export type ItemPlacement = { collectionId: string; rootId: string };
+
 export class ItemService {
   /**
    * Create a new item
@@ -25,7 +36,7 @@ export class ItemService {
       url: string;
       collectionId?: string;
     },
-  ) {
+  ): Promise<Item> {
     // Normalize URL: ensure it starts with https:// or http://
     let normalizedUrl = data.url.trim();
     if (
@@ -41,16 +52,30 @@ export class ItemService {
       assertCan(actor, Action.ITEM_ADD);
     }
 
+    const content = await this.enrichUrl(normalizedUrl);
+    const placement = data.collectionId
+      ? {
+          collectionId: data.collectionId,
+          rootId: (await resolveCollection(data.collectionId)).rootId,
+        }
+      : undefined;
+
+    return await db.transaction((tx) =>
+      this.insertItem(tx, userId, normalizedUrl, content, placement),
+    );
+  }
+
+  /**
+   * Fetches the page at `url` and has the tagger work out its title,
+   * summary and tags. Reads only; nothing is written.
+   */
+  async enrichUrl(url: string): Promise<ItemContent> {
     const [ogp, oembed] = await Promise.all([
-      extractOpenGraphData(normalizedUrl),
-      getOembedData(normalizedUrl),
+      extractOpenGraphData(url),
+      getOembedData(url),
     ]);
 
-    const parsedData = await parseHtmlContent(
-      normalizedUrl,
-      oembed,
-      ogp.description,
-    );
+    const parsedData = await parseHtmlContent(url, oembed, ogp.description);
 
     let result;
     if (!oembed?.title && !ogp.title) {
@@ -82,47 +107,44 @@ export class ItemService {
     }
 
     const { title: agentTitle, tldr, tags } = agentData as AgentResponse;
-    const title = oembed?.title || ogp.title || agentTitle;
-    const image = ((oembed?.thumbnail_url || ogp.image) as string) || null;
-    const favicon = ogp.favicon;
+    return {
+      title: (oembed?.title || ogp.title || agentTitle)!,
+      image: ((oembed?.thumbnail_url || ogp.image) as string) || null,
+      favicon: ogp.favicon ?? null,
+      tldr,
+      tags,
+    };
+  }
 
-    const res = await db.transaction(async (tx) => {
-      // Create item
-      const [item] = await tx
-        .insert(itemsTable)
-        .values({
-          title: title!,
-          image,
-          favicon,
-          url: normalizedUrl,
-          tldr,
-          tags,
-          creatorId: userId,
-        })
-        .returning();
+  /**
+   * Inserts an item for `url` within `tx` and, with `placement`, adds it to
+   * that collection and touches the root's updatedAt so top-level sorting
+   * reflects activity in children. No permission checks: callers do those.
+   */
+  async insertItem(
+    tx: DbTransaction,
+    userId: string,
+    url: string,
+    content: ItemContent,
+    placement?: ItemPlacement,
+  ): Promise<Item> {
+    const [item] = await tx
+      .insert(itemsTable)
+      .values({ ...content, url, creatorId: userId })
+      .returning();
 
-      // If collectionId is provided, add item to collection and touch the
-      // root's updatedAt so top-level sorting reflects activity in children.
-      if (data.collectionId) {
-        const rootId = (await resolveCollection(data.collectionId)).rootId;
+    if (placement) {
+      await tx.insert(collectionItemsTable).values({
+        collectionId: placement.collectionId,
+        itemId: item.id,
+      });
+      await tx
+        .update(collectionsTable)
+        .set({ updatedAt: new Date() })
+        .where(eq(collectionsTable.id, placement.rootId));
+    }
 
-        await tx.insert(collectionItemsTable).values({
-          collectionId: data.collectionId,
-          itemId: item.id,
-        });
-
-        await tx
-          .update(collectionsTable)
-          .set({
-            updatedAt: new Date(),
-          })
-          .where(eq(collectionsTable.id, rootId));
-      }
-
-      return item;
-    });
-
-    return res;
+    return item;
   }
 
   /**
