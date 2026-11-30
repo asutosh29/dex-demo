@@ -72,6 +72,16 @@ function streamChunks(body: string): StreamChunk[] {
 }
 
 /**
+ * The streamed error parts, with each `errorText` parsed as the
+ * `{ code, message }` the chat endpoint sends.
+ */
+export function streamErrors(body: string) {
+  return streamChunks(body)
+    .filter((c) => c.type === "error")
+    .map((c) => JSON.parse(c.errorText!) as { code: string; message: string });
+}
+
+/**
  * Returns the output the agent streamed for the tool call `toolCallId`
  * (the mock model's default is "call-1"). Fails if the tool errored.
  */

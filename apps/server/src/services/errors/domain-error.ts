@@ -2,6 +2,8 @@ import type { SharedErrorDetails } from "./shared";
 import type { RbacErrorDetails } from "~/services/rbac/errors";
 import type { CollectionErrorDetails } from "~/services/collection/errors";
 import type { WaitlistErrorDetails } from "~/services/waitlist.service";
+import type { ThreadErrorDetails } from "~/services/thread/errors";
+import type { ChatErrorDetails } from "~/services/chat/errors";
 
 /**
  * What sort of failure an error is. Each transport boundary maps a kind to
@@ -24,7 +26,9 @@ export type ErrorKind =
 export type DomainErrorDetails = SharedErrorDetails &
   RbacErrorDetails &
   CollectionErrorDetails &
-  WaitlistErrorDetails;
+  WaitlistErrorDetails &
+  ThreadErrorDetails &
+  ChatErrorDetails;
 
 export type DomainErrorCode = keyof DomainErrorDetails;
 

@@ -13,6 +13,7 @@ import {
 } from "~/constants/models";
 import { StripReasoningProcessor } from "../processors/strip-reasoning";
 import { webFetch } from "../tools/web-fetch-tool";
+import { modelUnsupported } from "~/services/chat/errors";
 
 /*
  ** Request Context Schema
@@ -56,26 +57,15 @@ export const dexAgent = new Agent({
       return DEFAULT_MODEL;
     }
 
+    // A user's request never falls back to the server-funded default model:
+    // key and model problems are domain errors the chat boundary reports.
     if (!isSupportedModel(provider, modelId)) {
-      logger?.warn(
-        `Requested unsupported model: ${modelId} from provider: ${provider}`,
-      );
-      return DEFAULT_MODEL;
+      throw modelUnsupported(provider, modelId);
     }
-
-    try {
-      const apiKey = await aiKeyService.getDecryptedKey(userId, provider);
-      const model = resolveModel(provider, modelId, apiKey);
-      logger?.info("Resolved model", { provider, modelId });
-      return model;
-    } catch (e) {
-      logger?.error(
-        "Failed to resolve dynamic model for user, using default model.",
-        e,
-      );
-      // TODO:ADD Strict Logic and custom stream if keys are invalid...
-      return DEFAULT_MODEL; // fallback if no key stored
-    }
+    const apiKey = await aiKeyService.getDecryptedKey(userId, provider);
+    const model = resolveModel(provider, modelId, apiKey);
+    logger?.info("Resolved model", { provider, modelId });
+    return model;
   },
 
   tools: { webSearch, webFetch, ...agentService.getTools() },
