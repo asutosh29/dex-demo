@@ -11,7 +11,7 @@ import {
 } from "react";
 import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
-import { toast } from "@repo/ui/components/ui/sonner";
+import { handleGlobalError } from "~/lib/global-error-handler";
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
@@ -68,7 +68,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     experimental_throttle: 400,
     onError: (error) => {
       console.log("error", error);
-      toast.error(error.message);
+      handleGlobalError(error);
     },
   });
 

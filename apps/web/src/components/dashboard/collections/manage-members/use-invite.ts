@@ -106,7 +106,7 @@ export function useInvite() {
         setSelectedUsers((prev) => prev.filter((u) => failedIds.has(u.id)));
       }
     } catch {
-      toast.error("Something went wrong. Please try again.");
+      // The global error handler shows the failure.
     }
 
     setIsSending(false);
