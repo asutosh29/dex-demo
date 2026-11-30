@@ -1,30 +1,9 @@
-import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createApp } from "~/app";
-import { createLogger } from "~/lib/logger";
 import { requestLogging } from "~/lib/request-logger";
 import { createMcpApiKey, createSignedInUser } from "./helpers/auth";
-
-function captureLogger() {
-  const lines: Record<string, unknown>[] = [];
-  const raw: string[] = [];
-  const destination = new Writable({
-    write(chunk, _enc, cb) {
-      for (const line of chunk.toString().split("\n").filter(Boolean)) {
-        raw.push(line);
-        lines.push(JSON.parse(line));
-      }
-      cb();
-    },
-  });
-  const logger = createLogger({
-    level: "debug",
-    environment: "test",
-    destination,
-  });
-  return { logger, lines, raw };
-}
+import { captureLogger } from "./helpers/logs";
 
 const accessLines = (lines: Record<string, unknown>[]) =>
   lines.filter((l) => l.msg === "request completed");

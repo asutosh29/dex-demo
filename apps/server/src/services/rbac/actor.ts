@@ -4,6 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { RolePermissions, ApiKeyPermissions } from "./permissions";
 import type { Actor, ApiKeyActor, Action, Role, ApiKeyMode } from "./types";
 import { resolveCollection } from "~/services/collection/resolve";
+import { collectionNotFound } from "~/services/collection/errors";
+import { forbidden } from "./errors";
 
 /** Build API key actor with appropriate permissions */
 export function createApiKeyActor(
@@ -45,7 +47,8 @@ export function createApiKeyActor(
 
 /**
  * Get actor for a collection. Sub-collections inherit their root's membership —
- * resolution is transparent to callers.
+ * resolution is transparent to callers. A collection the user isn't a member
+ * of is `COLLECTION_NOT_FOUND`, the same as a missing one.
  */
 export async function getActor(
   userId: string,
@@ -60,9 +63,7 @@ export async function getActor(
     ),
   });
 
-  if (!userCollection) {
-    throw new Error("Collection not found or access denied");
-  }
+  if (!userCollection) throw collectionNotFound(collectionId);
 
   return {
     type: "user",
@@ -114,13 +115,14 @@ export async function canAsync(
   return can(actor, action, rootId);
 }
 
+/** Throws `FORBIDDEN` unless the actor may perform `action`. */
 export function assertCan(
   actor: Actor,
   action: Action,
   collectionId?: string,
 ): void {
   if (!can(actor, action, collectionId)) {
-    throw new Error(`Forbidden: missing permission ${action}`);
+    throw forbidden(action);
   }
 }
 
@@ -130,6 +132,6 @@ export async function assertCanAsync(
   collectionId?: string,
 ): Promise<void> {
   if (!(await canAsync(actor, action, collectionId))) {
-    throw new Error(`Forbidden: missing permission ${action}`);
+    throw forbidden(action);
   }
 }

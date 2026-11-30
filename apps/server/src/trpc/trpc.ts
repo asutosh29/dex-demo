@@ -1,7 +1,9 @@
-import { initTRPC, TRPCError } from "@trpc/server";
+import { initTRPC } from "@trpc/server";
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
+import { unauthorized } from "~/services/errors";
+import { formatError, toTRPCError } from "./errors";
 
 export type Context = {
   session: typeof auth.$Infer.Session | null;
@@ -24,21 +26,23 @@ export async function createContext(
   };
 }
 
-const t = initTRPC.context<Context>().create();
+const t = initTRPC.context<Context>().create({ errorFormatter: formatError });
+
+/** Maps domain errors thrown anywhere below it to their kind's tRPC code. */
+const domainErrors = t.middleware(async ({ next }) => {
+  const result = await next();
+  if (!result.ok) throw toTRPCError(result.error);
+  return result;
+});
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+export const publicProcedure = t.procedure.use(domainErrors);
 
 // Protected procedure that requires authentication
-export const protectedProcedure = t.procedure.use(async (opts) => {
+export const protectedProcedure = publicProcedure.use(async (opts) => {
   const { ctx } = opts;
 
-  if (!ctx.session || !ctx.user) {
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: "You must be logged in to access this resource",
-    });
-  }
+  if (!ctx.session || !ctx.user) throw unauthorized();
 
   return opts.next({
     ctx: {
