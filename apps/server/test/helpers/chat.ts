@@ -72,6 +72,18 @@ function streamChunks(body: string): StreamChunk[] {
 }
 
 /**
+ * Returns the error text the agent streamed for the tool call `toolCallId`
+ * (a tool that threw). Fails if the tool didn't error.
+ */
+export function toolError(body: string, toolCallId = "call-1"): string {
+  const error = streamChunks(body).find(
+    (c) => c.toolCallId === toolCallId && c.type === "tool-output-error",
+  );
+  expect(error, `no tool error in stream: ${body}`).toBeDefined();
+  return error!.errorText ?? "";
+}
+
+/**
  * Returns the output the agent streamed for the tool call `toolCallId`
  * (the mock model's default is "call-1"). Fails if the tool errored.
  */

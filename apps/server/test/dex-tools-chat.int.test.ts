@@ -8,7 +8,12 @@ import {
   vi,
 } from "vitest";
 import { createApp, type App } from "~/app";
-import { sendChat, signedInUserWithKey, toolOutput } from "./helpers/chat";
+import {
+  sendChat,
+  signedInUserWithKey,
+  toolError,
+  toolOutput,
+} from "./helpers/chat";
 import { shareCollection } from "./helpers/collections";
 import { blockExternalFetch, scriptedModel } from "./helpers/mock-model";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
@@ -184,6 +189,13 @@ describe("agent Dex tools via /chat", () => {
           url: "https://example.com/quantum-knitting",
           tldr: "Summary of quantum knitting",
           tags: ["test"],
+          placements: [
+            {
+              id: alphaChild.id,
+              name: "Alpha child",
+              parent: { id: alpha.id, name: "Alpha" },
+            },
+          ],
         },
       ]);
     });
@@ -286,6 +298,13 @@ describe("agent Dex tools via /chat", () => {
         url: "https://example.com/quantum-knitting",
         tldr: "Summary of quantum knitting",
         tags: ["test"],
+        placements: [
+          {
+            id: alphaChild.id,
+            name: "Alpha child",
+            parent: { id: alpha.id, name: "Alpha" },
+          },
+        ],
       });
     });
   });
@@ -323,6 +342,14 @@ describe("agent Dex tools via /chat", () => {
         title: "quantum knitting",
         url: "https://example.com/quantum-knitting",
         tldr: "Summary of quantum knitting",
+        tags: ["test"],
+        placements: [
+          {
+            id: alphaChild.id,
+            name: "Alpha child",
+            parent: { id: alpha.id, name: "Alpha" },
+          },
+        ],
       });
     });
 
@@ -368,6 +395,212 @@ describe("agent Dex tools via /chat", () => {
         { query: "quantum" },
       );
       expect(ids(asMember.items)).toEqual(ids([alphaItem, memberItem]));
+    });
+  });
+
+  describe("placements and pagination", () => {
+    type Placement = {
+      id: string;
+      name: string;
+      parent: { id: string; name: string } | null;
+    };
+    type PlacedItem = ToolItem & { placements: Placement[] };
+    type Page = {
+      pagination: { hasMore: boolean; nextCursor: string | null };
+      collection: { items: PlacedItem[] };
+    };
+    const byId = <T extends { id: string }>(list: T[]) =>
+      [...list].sort((a, b) => a.id.localeCompare(b.id));
+
+    /**
+     * Alpha holds `rootItem`; its two sub-collections hold `childItem` and
+     * `child2Item`; `multi` (oldest) is then linked into both
+     * sub-collections, so its latest add makes it the newest.
+     */
+    async function seedPlacements(app: App) {
+      const s = await seed(app);
+      const alphaChild2 = await trpcMutation<Collection>(
+        app,
+        s.signedIn.headers,
+        "collections.create",
+        { title: "Alpha second child", parentId: s.alpha.id },
+      );
+      const multi = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-juggling",
+        s.alpha.id,
+      );
+      const rootItem = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-gardening",
+        s.alpha.id,
+      );
+      const childItem = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-knitting",
+        s.alphaChild.id,
+      );
+      const child2Item = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-baking",
+        alphaChild2.id,
+      );
+      for (const collectionId of [s.alphaChild.id, alphaChild2.id]) {
+        await trpcMutation(app, s.signedIn.headers, "collections.addItem", {
+          collectionId,
+          itemId: multi.id,
+        });
+      }
+      // A stranger's private link to the same item never shows.
+      await trpcMutation(app, s.stranger.headers, "collections.addItem", {
+        collectionId: s.foreign.id,
+        itemId: multi.id,
+      });
+      return { ...s, alphaChild2, multi, rootItem, childItem, child2Item };
+    }
+
+    it("lists each item once with every visible collection holding it", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const alpha = { id: s.alpha.id, name: "Alpha" };
+
+      const output = await runTool<{ items: PlacedItem[] }>(
+        app,
+        s.signedIn,
+        "getItemsById",
+        { itemIds: [s.multi.id, s.rootItem.id] },
+      );
+
+      expect(output.items.map((i) => i.id)).toEqual([
+        s.multi.id,
+        s.rootItem.id,
+      ]);
+      expect(byId(output.items[0].placements)).toEqual(
+        byId([
+          { id: s.alpha.id, name: "Alpha", parent: null },
+          { id: s.alphaChild.id, name: "Alpha child", parent: alpha },
+          { id: s.alphaChild2.id, name: "Alpha second child", parent: alpha },
+        ]),
+      );
+      expect(output.items[1].placements).toEqual([
+        { id: s.alpha.id, name: "Alpha", parent: null },
+      ]);
+    });
+
+    it("pages a root's and its sub-collections' items newest first with no repeats", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const page: Page = await runTool<Page>(
+          app,
+          s.signedIn,
+          "getCollectionItems",
+          { collectionId: s.alpha.id, limit: 2, ...(cursor ? { cursor } : {}) },
+        );
+        seen.push(...page.collection.items.map((i) => i.id));
+        cursor = page.pagination.nextCursor;
+        pages++;
+      } while (cursor && pages < 10);
+
+      expect(pages).toBe(2);
+      expect(seen).toEqual([
+        s.multi.id,
+        s.child2Item.id,
+        s.childItem.id,
+        s.rootItem.id,
+      ]);
+
+      const child = await runTool<Page>(app, s.signedIn, "getCollectionItems", {
+        collectionId: s.alphaChild2.id,
+      });
+      expect(child.collection.items.map((i) => i.id)).toEqual([
+        s.multi.id,
+        s.child2Item.id,
+      ]);
+    });
+
+    it("refuses a cursor issued for another collection", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const first = await runTool<Page>(app, s.signedIn, "getCollectionItems", {
+        collectionId: s.alpha.id,
+        limit: 1,
+      });
+
+      resolver.model = scriptedModel([
+        {
+          toolCall: {
+            toolName: "getCollectionItems",
+            input: {
+              collectionId: s.alphaChild.id,
+              cursor: first.pagination.nextCursor,
+            },
+          },
+        },
+        { text: "Done." },
+      ]);
+      const { status, body } = await sendChat(
+        app,
+        s.signedIn.headers,
+        "Please run getCollectionItems",
+      );
+
+      expect(status).toBe(200);
+      expect(toolError(body)).toMatch(/call again without a cursor/i);
+    });
+
+    it("reports IDs getItemsById couldn't return in notFound", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const strangerItem = await addItem(
+        app,
+        s.stranger.headers,
+        "quantum-stranger",
+        s.foreign.id,
+      );
+
+      const output = await runTool<{ items: PlacedItem[]; notFound: string[] }>(
+        app,
+        s.signedIn,
+        "getItemsById",
+        { itemIds: [strangerItem.id, s.childItem.id] },
+      );
+
+      expect(output.items.map((i) => i.id)).toEqual([s.childItem.id]);
+      expect(output.notFound).toEqual([strangerItem.id]);
+    });
+
+    it("pages search results with limit and cursor", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+
+      const first = await runTool<{
+        items: PlacedItem[];
+        pagination: { hasMore: boolean; nextCursor: string | null };
+      }>(app, s.signedIn, "searchItems", { query: "quantum", limit: 3 });
+      expect(first.items).toHaveLength(3);
+      expect(first.pagination.hasMore).toBe(true);
+
+      const second = await runTool<{
+        items: PlacedItem[];
+        pagination: { hasMore: boolean; nextCursor: string | null };
+      }>(app, s.signedIn, "searchItems", {
+        query: "quantum",
+        limit: 3,
+        cursor: first.pagination.nextCursor,
+      });
+      expect(second.pagination).toEqual({ hasMore: false, nextCursor: null });
+      expect(ids([...first.items, ...second.items])).toEqual(
+        ids([s.multi, s.rootItem, s.childItem, s.child2Item]),
+      );
     });
   });
 
