@@ -1,6 +1,10 @@
-import { generateText } from "ai";
+import { generateText, type LanguageModel } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveModel } from "./model-resolver";
+import { resolveModel as resolveMastraModel } from "./model-resolver";
+
+// resolveModel is typed for Mastra; these tests drive it through the AI SDK.
+const resolveModel = (...args: Parameters<typeof resolveMastraModel>) =>
+  resolveMastraModel(...args) as LanguageModel;
 
 interface CapturedRequest {
   url: string;
