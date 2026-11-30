@@ -65,6 +65,7 @@ export function ModelKeysDialog({
   const storeMutation = trpc.aiKeys.store.useMutation({
     onSuccess: () => {
       utils.aiKeys.list.invalidate();
+      utils.freeAllowance.status.invalidate();
       toast.success(
         isUpdating
           ? "Model key updated successfully"

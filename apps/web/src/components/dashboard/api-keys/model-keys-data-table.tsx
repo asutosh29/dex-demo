@@ -45,6 +45,7 @@ export function ModelKeysDataTable({ data }: ModelKeysDataTableProps) {
   const deleteMutation = trpc.aiKeys.delete.useMutation({
     onSuccess: () => {
       utils.aiKeys.list.invalidate();
+      utils.freeAllowance.status.invalidate();
       toast.success("Model key deleted successfully");
     },
   });

@@ -12,6 +12,7 @@ import {
 import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
 import { handleGlobalError } from "~/lib/global-error-handler";
+import { trpc } from "~/lib/trpc";
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
@@ -63,12 +64,27 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
       }),
     [],
   );
+  const utils = trpc.useUtils();
+  const [stepLimitMessageId, setStepLimitMessageId] = useState<string | null>(
+    null,
+  );
   const chat = useChat({
     transport,
     experimental_throttle: 400,
+    onFinish: ({ message, finishReason, isAbort, isError }) => {
+      // A run that ends still wanting to call tools hit the step limit.
+      setStepLimitMessageId(
+        finishReason === "tool-calls" && !isAbort && !isError
+          ? message.id
+          : null,
+      );
+      // A free prompt was taken (or given back): refresh what's left.
+      void utils.freeAllowance.status.invalidate();
+    },
     onError: (error) => {
       console.log("error", error);
       handleGlobalError(error);
+      void utils.freeAllowance.status.invalidate();
     },
   });
 
@@ -86,6 +102,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     ...chat,
     selectedModel,
     setSelectedModel: handleModelChange,
+    stepLimitMessageId,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

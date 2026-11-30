@@ -53,6 +53,7 @@ export default function Thread() {
     status,
     selectedModel,
     setSelectedModel,
+    stepLimitMessageId,
   } = useChatContext();
 
   const activeThreadIdKey = threadId || "new";
@@ -196,6 +197,12 @@ export default function Thread() {
                     isLastMessage={index === messages.length - 1}
                     isStreaming={isStreaming}
                   />
+                  {message.id === stepLimitMessageId && (
+                    <p className="text-sm text-muted-foreground">
+                      I stopped here because this request needed too many steps.
+                      Try a narrower question.
+                    </p>
+                  )}
                 </MessageContent>
               </Message>
             ))}

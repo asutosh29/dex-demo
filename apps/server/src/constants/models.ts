@@ -14,6 +14,11 @@ export type Model = {
   description: string;
   reasoning?: boolean;
   toolCalling?: boolean;
+  /**
+   * The server-funded free model: offered only to users with no stored key,
+   * for a few lifetime prompts on the server's own provider key.
+   */
+  free?: boolean;
 };
 export const SUPPORTED_MODELS: Model[] = [
   // Groq
@@ -66,6 +71,7 @@ export const SUPPORTED_MODELS: Model[] = [
     description: "OpenAI's flagship open-weight model but smaller",
     reasoning: true,
     toolCalling: true,
+    free: true,
   },
   {
     provider: "groq",
@@ -215,4 +221,15 @@ export function supportsReasoning(provider: AiProvider, id: string) {
   return SUPPORTED_MODELS.some(
     (m) => m.provider === provider && m.id === id && m.reasoning === true,
   );
+}
+
+/** The server-funded free model offered to keyless users. */
+export const FREE_MODEL = SUPPORTED_MODELS.find((m) => m.free)!;
+
+/** Prompts a keyless user may send on the free model, lifetime. */
+export const FREE_PROMPT_LIMIT = 3;
+
+/** Whether `id` under `provider` is the server-funded free model. */
+export function isFreeModel(provider: string, id: string) {
+  return FREE_MODEL.provider === provider && FREE_MODEL.id === id;
 }
