@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { itemService } from "~/services/item.service";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { and, inArray } from "drizzle-orm";
+import { db } from "~/db/client";
+import { itemsTable } from "~/db/schema";
+import { itemIsAccessible } from "./access";
+import type { OperationActor } from "./actor";
 import { itemView } from "./item-view";
 import { fail, ok } from "./result";
 
@@ -22,20 +25,18 @@ export const getItemsByIdTool = {
 export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 
 /**
- * The requested items the actor can reach through their collections, limited
- * to an API key's scope. Known gap, kept on purpose until phase 4: items that
- * live only in a sub-collection are not found.
+ * The requested items the actor can see: those in a root they're a member
+ * of or one of its sub-collections, limited to an API key's scope.
  */
 export async function getItemsById(
   actor: OperationActor,
   { itemIds }: GetItemsByIdInput,
 ) {
   try {
-    const items = await itemService.getItemsByIds(
-      actor.userId,
-      itemIds,
-      collectionScopeIds(actor),
-    );
+    const items = await db
+      .select()
+      .from(itemsTable)
+      .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
     return ok({
       success: true,
       resultCount: items.length,

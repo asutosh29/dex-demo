@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { itemService } from "~/services/item.service";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { and, sql } from "drizzle-orm";
+import { db } from "~/db/client";
+import { itemsTable } from "~/db/schema";
+import { itemIsAccessible } from "./access";
+import type { OperationActor } from "./actor";
 import { ok } from "./result";
 
 export const searchItemsTool = {
@@ -15,18 +18,25 @@ export const searchItemsTool = {
 export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
 
 /**
- * Full-text search over items the actor created. A user searches all of
- * them; an API key only those in the root collections in its scope.
+ * Full-text search over every item the actor can see, whoever added it:
+ * items in roots they're a member of and those roots' sub-collections,
+ * limited to an API key's scope. Best matches first.
  */
 export async function searchItems(
   actor: OperationActor,
   { query }: SearchItemsInput,
 ) {
-  const results = await itemService.searchItems(
-    actor.userId,
-    query,
-    collectionScopeIds(actor),
-  );
+  const tsQuery = sql`websearch_to_tsquery('english', ${query})`;
+  const results = await db
+    .select()
+    .from(itemsTable)
+    .where(
+      and(
+        sql`${itemsTable.searchVector} @@ ${tsQuery}`,
+        itemIsAccessible(actor),
+      ),
+    )
+    .orderBy(sql`ts_rank(${itemsTable.searchVector}, ${tsQuery}) DESC`);
 
   return ok({
     query,

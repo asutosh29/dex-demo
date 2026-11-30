@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { createApp, type App } from "~/app";
 import { sendChat, signedInUserWithKey, toolOutput } from "./helpers/chat";
+import { shareCollection } from "./helpers/collections";
 import { blockExternalFetch, scriptedModel } from "./helpers/mock-model";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
 
@@ -201,8 +202,51 @@ describe("agent Dex tools via /chat", () => {
     });
   });
 
+  describe("shared roots", () => {
+    it("shows a member the root's sub-collection items, never a stranger's", async () => {
+      const app = await createApp();
+      const { signedIn, alpha, alphaChild, stranger, foreign } =
+        await seed(app);
+      const childItem = await addItem(
+        app,
+        signedIn.headers,
+        "quantum-knitting",
+        alphaChild.id,
+      );
+      const foreignItem = await addItem(
+        app,
+        stranger.headers,
+        "quantum-stranger",
+        foreign.id,
+      );
+      const member = await signedInUserWithKey(app);
+      await shareCollection(app, signedIn.headers, member, alpha.id);
+
+      const child = await runTool<{
+        collection: { role: string; items: ToolItem[] };
+      }>(app, member, "getCollectionItems", { collectionId: alphaChild.id });
+      expect(child.collection.role).toBe("member");
+      expect(ids(child.collection.items)).toEqual([childItem.id]);
+
+      const byId = await runTool<{ items: ToolItem[] }>(
+        app,
+        member,
+        "getItemsById",
+        { itemIds: [childItem.id, foreignItem.id] },
+      );
+      expect(ids(byId.items)).toEqual([childItem.id]);
+
+      const denied = await runTool(app, member, "getCollectionItems", {
+        collectionId: foreign.id,
+      });
+      expect(denied).toEqual({
+        error: "Collection not found or access denied",
+      });
+    });
+  });
+
   describe("getItemsById", () => {
-    it("returns the user's items in root collections only", async () => {
+    it("returns the user's items in roots and sub-collections, never a stranger's", async () => {
       const app = await createApp();
       const { signedIn, alpha, alphaChild, stranger, foreign } =
         await seed(app);
@@ -233,25 +277,21 @@ describe("agent Dex tools via /chat", () => {
         itemIds: [alphaItem.id, childItem.id, foreignItem.id],
       });
 
-      // Known gap: items in sub-collections are not found (fixed in phase 4).
-      expect(output).toEqual({
-        success: true,
-        resultCount: 1,
-        items: [
-          {
-            id: alphaItem.id,
-            title: "quantum gardening",
-            url: "https://example.com/quantum-gardening",
-            tldr: "Summary of quantum gardening",
-            tags: ["test"],
-          },
-        ],
+      expect(output.success).toBe(true);
+      expect(output.resultCount).toBe(2);
+      expect(ids(output.items)).toEqual(ids([alphaItem, childItem]));
+      expect(output.items.find((i) => i.id === childItem.id)).toEqual({
+        id: childItem.id,
+        title: "quantum knitting",
+        url: "https://example.com/quantum-knitting",
+        tldr: "Summary of quantum knitting",
+        tags: ["test"],
       });
     });
   });
 
   describe("searchItems", () => {
-    it("searches every item the user created, sub-collections included", async () => {
+    it("searches the user's roots and sub-collections, never a stranger's", async () => {
       const app = await createApp();
       const { signedIn, alpha, alphaChild, stranger, foreign } =
         await seed(app);
@@ -284,6 +324,50 @@ describe("agent Dex tools via /chat", () => {
         url: "https://example.com/quantum-knitting",
         tldr: "Summary of quantum knitting",
       });
+    });
+
+    it("finds items another member added to a shared root and its sub-collections", async () => {
+      const app = await createApp();
+      const { signedIn, alpha, alphaChild, stranger, foreign } =
+        await seed(app);
+      const beta = await trpcMutation<Collection>(
+        app,
+        signedIn.headers,
+        "collections.create",
+        { title: "Beta" },
+      );
+      const alphaItem = await addItem(
+        app,
+        signedIn.headers,
+        "quantum-gardening",
+        alpha.id,
+      );
+      await addItem(app, signedIn.headers, "quantum-baking", beta.id);
+      await addItem(app, stranger.headers, "quantum-stranger", foreign.id);
+      const member = await signedInUserWithKey(app);
+      await shareCollection(app, signedIn.headers, member, alpha.id);
+      const memberItem = await addItem(
+        app,
+        member.headers,
+        "quantum-weaving",
+        alphaChild.id,
+      );
+
+      const owner = await runTool<{ items: ToolItem[] }>(
+        app,
+        signedIn,
+        "searchItems",
+        { query: "weaving" },
+      );
+      expect(ids(owner.items)).toEqual([memberItem.id]);
+
+      const asMember = await runTool<{ items: ToolItem[] }>(
+        app,
+        member,
+        "searchItems",
+        { query: "quantum" },
+      );
+      expect(ids(asMember.items)).toEqual(ids([alphaItem, memberItem]));
     });
   });
 
