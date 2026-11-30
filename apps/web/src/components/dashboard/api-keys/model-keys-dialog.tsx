@@ -21,16 +21,9 @@ import {
 import { Eye, EyeOff, AlertTriangle } from "@repo/ui/icons";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
+import { PROVIDER_LABELS } from "~/lib/ai-providers";
 
 type AiKey = RouterOutputs["aiKeys"]["list"][number];
-
-const PROVIDER_LABELS: Record<AiProvider, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  groq: "Groq",
-  openrouter: "OpenRouter",
-  google: "Google Gemini",
-};
 
 interface ModelKeysDialogProps {
   open: boolean;

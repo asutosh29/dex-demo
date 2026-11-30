@@ -11,7 +11,7 @@ import {
   isSupportedModel,
   type AiProvider,
 } from "~/constants/models";
-import { ReasoningToMessageProcessor } from "../processors/normalise-reasoning";
+import { StripReasoningProcessor } from "../processors/strip-reasoning";
 import { webFetch } from "../tools/web-fetch-tool";
 
 /*
@@ -42,7 +42,7 @@ export const dexAgent = new Agent({
     if (!userName) return DEX_PROMPT;
     return `${DEX_PROMPT}\n\nYou are currently helping ${userName}. Personalize your responses.`;
   },
-  inputProcessors: [new ReasoningToMessageProcessor()],
+  inputProcessors: [new StripReasoningProcessor()],
   model: async ({ requestContext, mastra }) => {
     const provider = requestContext?.get("provider") as AiProvider | undefined;
     const modelId = requestContext?.get("model") as string | undefined;
