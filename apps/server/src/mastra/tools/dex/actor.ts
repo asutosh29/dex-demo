@@ -1,4 +1,5 @@
 import { userActor } from "~/services/dex/actor";
+import { unauthorized } from "~/services/errors";
 
 type ToolContext = {
   requestContext?: { get(key: string): unknown };
@@ -15,6 +16,6 @@ export function actorFromContext(context: unknown) {
   const userId =
     (ctx?.requestContext?.get("userId") as string | undefined) ??
     ctx?.mcp?.extra?.authInfo?.userId;
-  if (!userId) throw new Error("No user context — authentication required");
+  if (!userId) throw unauthorized();
   return userActor(userId);
 }

@@ -4,8 +4,9 @@ import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
+import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
 import { placedItemViews } from "./item-view";
-import { fail, ok } from "./result";
+import { ok } from "./result";
 
 export const getItemsByIdTool = {
   name: "get_items_by_id",
@@ -14,10 +15,8 @@ export const getItemsByIdTool = {
   inputSchema: z.object({
     itemIds: z
       .array(z.string())
-      .min(1)
-      .max(5)
       .describe(
-        "List of item IDs to retrieve. Only provide valid IDs that you have obtained from other tools. Minimum 1 and Maximum 5",
+        `List of item IDs to retrieve: 1 to ${MAX_IDS_PER_CALL} IDs obtained from other tools. Duplicates are ignored.`,
       ),
   }),
 };
@@ -32,25 +31,19 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
  */
 export async function getItemsById(
   actor: OperationActor,
-  { itemIds }: GetItemsByIdInput,
+  input: GetItemsByIdInput,
 ) {
-  try {
-    const items = await db
-      .select()
-      .from(itemsTable)
-      .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
-    const found = new Map(items.map((item) => [item.id, item]));
-    const requested = [...new Set(itemIds)];
-    const ordered = requested.flatMap((id) => found.get(id) ?? []);
-    return ok({
-      success: true,
-      resultCount: ordered.length,
-      items: await placedItemViews(actor, ordered),
-      notFound: requested.filter((id) => !found.has(id)),
-    });
-  } catch (error) {
-    return fail(
-      error instanceof Error ? error.message : "Failed to fetch items by ID",
-    );
-  }
+  const itemIds = checkItemIds("itemIds", input.itemIds);
+  const items = await db
+    .select()
+    .from(itemsTable)
+    .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+  const found = new Map(items.map((item) => [item.id, item]));
+  const ordered = itemIds.flatMap((id) => found.get(id) ?? []);
+  return ok({
+    success: true,
+    resultCount: ordered.length,
+    items: await placedItemViews(actor, ordered),
+    notFound: itemIds.filter((id) => !found.has(id)),
+  });
 }

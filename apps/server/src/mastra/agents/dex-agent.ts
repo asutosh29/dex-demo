@@ -14,6 +14,7 @@ import {
 } from "~/constants/models";
 import { freeModelApiKey } from "~/services/free-allowance.service";
 import { StripReasoningProcessor } from "../processors/strip-reasoning";
+import { RepeatFailureGuardProcessor } from "../processors/repeat-failure-guard";
 import { webFetch } from "../tools/web-fetch-tool";
 import { modelUnsupported } from "~/services/chat/errors";
 
@@ -51,7 +52,10 @@ export const dexAgent = new Agent({
     if (!userName) return DEX_PROMPT;
     return `${DEX_PROMPT}\n\nYou are currently helping ${userName}. Personalize your responses.`;
   },
-  inputProcessors: [new StripReasoningProcessor()],
+  inputProcessors: [
+    new StripReasoningProcessor(),
+    new RepeatFailureGuardProcessor(),
+  ],
   model: async ({ requestContext, mastra }) => {
     const provider = requestContext?.get("provider") as AiProvider | undefined;
     const modelId = requestContext?.get("model") as string | undefined;
