@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { db } from "~/db/client";
 import { collectionsTable } from "~/db/schema";
+import { collectionNotFound } from "./errors";
 
 export type ResolvedCollection = {
   id: string;
@@ -21,6 +22,7 @@ export function withCollectionResolverCache<T>(
   return cacheStorage.run(new Map(), fn);
 }
 
+/** Resolves a collection's root; a missing one is `COLLECTION_NOT_FOUND`. */
 export async function resolveCollection(
   id: string,
 ): Promise<ResolvedCollection> {
@@ -37,9 +39,7 @@ export async function resolveCollection(
     .where(eq(collectionsTable.id, id))
     .limit(1);
 
-  if (row.length === 0) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Collection not found" });
-  }
+  if (row.length === 0) throw collectionNotFound(id);
 
   const resolved: ResolvedCollection = {
     id: row[0].id,

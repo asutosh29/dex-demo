@@ -23,6 +23,7 @@ import { TRPCError } from "@trpc/server";
 import { getActor, assertCan, Action } from "./rbac";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
+import { collectionNotFound } from "./collection/errors";
 
 type DeleteCollectionOptions = {
   preserveItems?: boolean;
@@ -183,7 +184,7 @@ export class CollectionService {
     });
 
     if (!membership) {
-      throw new Error("Collection not found or access denied");
+      throw collectionNotFound(collectionId);
     }
 
     // Build base query conditions
@@ -202,7 +203,7 @@ export class CollectionService {
     });
 
     if (!collection) {
-      throw new Error("Collection not found or access denied");
+      throw collectionNotFound(collectionId);
     }
 
     const rawItemsQuery = db

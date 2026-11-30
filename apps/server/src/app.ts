@@ -5,7 +5,10 @@ import { appCors } from "./lib/cors";
 import { appRouter, createContext } from "~/trpc";
 import { mcpServer } from "~/mcp/server";
 import { env } from "./lib/env";
-import { waitlistService } from "~/services/waitlist.service";
+import {
+  parseApprovalEvents,
+  waitlistService,
+} from "~/services/waitlist.service";
 import { HonoBindings, HonoVariables, MastraServer } from "@mastra/hono";
 import { mastra } from "~/mastra";
 import type { Logger } from "pino";
@@ -14,6 +17,9 @@ import { requestLogging } from "~/lib/request-logger";
 import { mountChat } from "~/chat";
 import { rejectQueryToken } from "~/mastra/admin-auth";
 import { MASTRA_API_PREFIX } from "~/constants/routes";
+import { logTRPCError } from "~/trpc/errors";
+import { handleHttpError } from "~/lib/http-errors";
+import { invalidInput, unauthorized } from "~/services/errors";
 
 export interface CreateAppOptions {
   /** Root logger for request logging (tests inject a capturing logger). */
@@ -30,6 +36,7 @@ export async function createApp({
   logger = defaultLogger,
 }: CreateAppOptions = {}): Promise<App> {
   const app: App = new Hono();
+  app.onError(handleHttpError(logger));
   app.use("*", ...requestLogging(logger));
   const mastraServer = new MastraServer({
     app,
@@ -49,6 +56,7 @@ export async function createApp({
     trpcServer({
       router: appRouter,
       createContext,
+      onError: logTRPCError(logger),
     }),
   );
 
@@ -70,33 +78,19 @@ export async function createApp({
   // MCP endpoint
   app.route("/mcp", mcpServer);
 
-  // waitlist approval endpoint
+  // waitlist approval endpoint (Grist webhook); failures go through onError
   app.post("/waitlist/approve", async (c) => {
-    const authorizationHeader = c.req.header("Authorization");
-    if (authorizationHeader !== env.GRIST_AUTH_TOKEN)
-      return c.json({ error: "Unauthorized" }, 401);
-
-    try {
-      const approveEvents = await c.req.json();
-      const result = await waitlistService.processApprovals(approveEvents);
-      return c.json(result);
-    } catch (error) {
-      c.get("logger").error(
-        { err: error },
-        "error processing waitlist approvals",
-      );
-      const message =
-        error instanceof Error ? error.message : "Internal Server Error";
-
-      if (message.includes("not found")) {
-        return c.json({ error: message }, 404);
-      }
-      if (message.includes("required")) {
-        return c.json({ error: message }, 400);
-      }
-
-      return c.json({ error: message }, 500);
+    const token = env.GRIST_AUTH_TOKEN;
+    if (!token || c.req.header("Authorization") !== token) {
+      throw unauthorized("Invalid webhook token");
     }
+    const body = await c.req.json().catch(() => {
+      throw invalidInput("Request body must be valid JSON");
+    });
+    const result = await waitlistService.processApprovals(
+      parseApprovalEvents(body),
+    );
+    return c.json(result);
   });
 
   return app;
