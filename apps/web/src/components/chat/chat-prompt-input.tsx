@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, useEffect, useMemo } from "react";
+import { useState, type ChangeEvent, useEffect, useMemo, useRef } from "react";
 import {
   PromptInput,
   PromptInputBody,
@@ -16,7 +16,8 @@ import { SUPPORTED_MODELS } from "@repo/server/models";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useChatContext } from "../providers/chat-context";
 import { Button } from "@repo/ui/components/ui/button";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "@repo/ui/components/ui/sonner";
 import { CircleDashed, Square } from "lucide-react";
 import {
   Dialog,
@@ -36,7 +37,11 @@ export function ChatPromptInput({
   sendMessage,
 }: ChatPromptInputProps) {
   const [text, setText] = useState("");
-  const { selectedModel, setSelectedModel, status, stop } = useChatContext();
+  const { selectedModel, setSelectedModel, status, stop, messages } =
+    useChatContext();
+  const { threadId } = useParams<{ threadId: string }>();
+  // Threads already warned about a prompt-cache reset (once per thread)
+  const cacheNoticeShown = useRef(new Set<string>());
   const [showApiKeyAlert, setShowApiKeyAlert] = useState(false);
 
   const { data: aiKeys } = trpc.aiKeys.list.useQuery();
@@ -79,6 +84,22 @@ export function ChatPromptInput({
   const isNoModelAvailable = availableModels.length === 0;
   const isGenerating = status === "streaming" || status === "submitted";
 
+  const handleModelChange = (model: string) => {
+    const key = threadId ?? "new";
+    const hasReplies = messages.some((m) => m.role === "assistant");
+    if (
+      model !== selectedModel &&
+      hasReplies &&
+      !cacheNoticeShown.current.has(key)
+    ) {
+      cacheNoticeShown.current.add(key);
+      toast.info(
+        "Switching models resets the provider's prompt cache. The next replies may be slower and cost more.",
+      );
+    }
+    setSelectedModel(model);
+  };
+
   const handleTextareaInteraction = (e: React.SyntheticEvent) => {
     if (isNoModelAvailable) {
       e.preventDefault();
@@ -115,7 +136,7 @@ export function ChatPromptInput({
           <PromptInputTools>
             <PromptInputSelect
               value={selectedModel}
-              onValueChange={setSelectedModel}
+              onValueChange={handleModelChange}
             >
               <PromptInputSelectTrigger>
                 <PromptInputSelectValue />
