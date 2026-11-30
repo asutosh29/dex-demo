@@ -110,12 +110,8 @@ export function CollectionAccessManager({
       utils.apiKeys.list.invalidate();
       toast.success("Collection access updated successfully");
       onOpenChange(false);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to update collection access";
-      toast.error(message);
+    } catch {
+      // The global error handler shows the failure.
     } finally {
       setIsApplying(false);
     }

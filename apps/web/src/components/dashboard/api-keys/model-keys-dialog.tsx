@@ -30,13 +30,17 @@ interface ModelKeysDialogProps {
   onOpenChange: (open: boolean) => void;
   // If editingKey is provided, we are in update mode
   editingKey?: AiKey | null;
+  // Provider preselected when adding a key (e.g. the one missing a key)
+  defaultProvider?: AiProvider | null;
 }
 
 export function ModelKeysDialog({
   open,
   onOpenChange,
   editingKey,
+  defaultProvider,
 }: ModelKeysDialogProps) {
+  const newKeyProvider = defaultProvider ?? "openai";
   const isUpdating = !!editingKey;
 
   const [provider, setProvider] = useState<AiProvider>("openai");
@@ -68,19 +72,20 @@ export function ModelKeysDialog({
       );
       handleClose();
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to save model key");
-    },
   });
 
   // Reset the form each time the dialog opens (or switches key), during
   // render rather than in an effect.
-  const formKey = open ? (editingKey?.provider ?? "new") : null;
+  const formKey = open
+    ? (editingKey?.provider ?? `new:${newKeyProvider}`)
+    : null;
   const [lastFormKey, setLastFormKey] = useState<string | null>(null);
   if (formKey !== lastFormKey) {
     setLastFormKey(formKey);
     if (open) {
-      setProvider(editingKey ? (editingKey.provider as AiProvider) : "openai");
+      setProvider(
+        editingKey ? (editingKey.provider as AiProvider) : newKeyProvider,
+      );
       setLabel(editingKey?.label || "");
       setKey(""); // Keys cannot be retrieved securely, remain blank
       setShowKey(false);

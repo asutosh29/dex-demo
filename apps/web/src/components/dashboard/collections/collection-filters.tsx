@@ -17,7 +17,6 @@ import { cn } from "@repo/ui/lib/utils";
 import { useCollection } from "./collection-context";
 import { useViewModeStore } from "~/lib/stores/view-mode-store";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
-import { toast } from "@repo/ui/components/ui/sonner";
 
 type SubCollection = RouterOutputs["collections"]["getSubCollections"][number];
 
@@ -182,9 +181,6 @@ const SubCollectionsView = () => {
       },
       onError: (error) => {
         console.error("Failed to create sub-collection:", error);
-        toast.error("Failed to create sub-collection. Please try again.", {
-          description: error.message,
-        });
       },
     });
 

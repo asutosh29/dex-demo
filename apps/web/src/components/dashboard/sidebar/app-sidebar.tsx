@@ -247,9 +247,6 @@ const ThreadMenuItem = memo(function ThreadMenuItem({
         utils.threads.list.invalidate();
         toast.success("Thread renamed");
       },
-      onError: (err) => {
-        toast.error(err.message || "Failed to rename thread");
-      },
     });
 
   const { mutate: deleteThread, isPending: isDeleting } =
@@ -260,9 +257,6 @@ const ThreadMenuItem = memo(function ThreadMenuItem({
           navigate("/chat", { replace: true });
         }
         toast.success("Thread deleted");
-      },
-      onError: (err) => {
-        toast.error(err.message || "Failed to delete thread");
       },
     });
 

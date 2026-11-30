@@ -127,8 +127,7 @@ export function DndProvider({ children }: { children: React.ReactNode }) {
         (active.data.current.sourceCollectionId as string | undefined) ??
         (active.data.current.collectionId as string | undefined);
       const viewCollectionId = active.data.current.viewCollectionId as
-        | string
-        | undefined;
+        string | undefined;
       // Read collection ID from droppable data — IDs may be namespaced (e.g. "sidebar:xyz")
       const toCollectionId = over.data.current?.collection?.id as string;
 
@@ -181,11 +180,8 @@ export function DndProvider({ children }: { children: React.ReactNode }) {
               isMoving ? "Error moving item:" : "Error copying item:",
               error,
             );
+            // The global error handler shows the failure.
             toast.dismiss(loadingToast);
-            toast.error(
-              error?.message ??
-                `Failed to ${isMoving ? "move" : "copy"} item. Please try again.`,
-            );
           },
         },
       );
