@@ -3,11 +3,6 @@ import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
-  PromptInputSelect,
-  PromptInputSelectContent,
-  PromptInputSelectItem,
-  PromptInputSelectTrigger,
-  PromptInputSelectValue,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -15,6 +10,7 @@ import {
 import { SUPPORTED_MODELS } from "@repo/server/models";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useChatContext } from "../providers/chat-context";
+import { ModelPicker } from "./model-picker";
 import { Button } from "@repo/ui/components/ui/button";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "@repo/ui/components/ui/sonner";
@@ -73,15 +69,9 @@ export function ChatPromptInput({
     }
   }, [aiKeys, availableProviders, selectedModel, setSelectedModel]);
 
-  const availableModels = SUPPORTED_MODELS.filter((m) =>
+  const isNoModelAvailable = !SUPPORTED_MODELS.some((m) =>
     availableProviders.has(m.provider),
   );
-  const unavailableModels = SUPPORTED_MODELS.filter(
-    (m) => !availableProviders.has(m.provider),
-  );
-  const sortedModels = [...availableModels, ...unavailableModels];
-
-  const isNoModelAvailable = availableModels.length === 0;
   const isGenerating = status === "streaming" || status === "submitted";
 
   const handleModelChange = (model: string) => {
@@ -134,34 +124,11 @@ export function ChatPromptInput({
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
-            <PromptInputSelect
-              value={selectedModel}
-              onValueChange={handleModelChange}
-            >
-              <PromptInputSelectTrigger>
-                <PromptInputSelectValue />
-              </PromptInputSelectTrigger>
-              <PromptInputSelectContent>
-                {sortedModels.map((m) => {
-                  const isAvailable = availableProviders.has(m.provider);
-                  return (
-                    <PromptInputSelectItem
-                      key={m.id}
-                      value={m.id}
-                      disabled={!isAvailable}
-                      className={!isAvailable ? "opacity-50" : ""}
-                    >
-                      <span>{m.name}</span>
-                      {!isAvailable && (
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          (Requires Key)
-                        </span>
-                      )}
-                    </PromptInputSelectItem>
-                  );
-                })}
-              </PromptInputSelectContent>
-            </PromptInputSelect>
+            <ModelPicker
+              aiKeys={aiKeys}
+              selectedModel={selectedModel}
+              onSelect={handleModelChange}
+            />
           </PromptInputTools>
 
           <PromptInputSubmit
