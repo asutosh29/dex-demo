@@ -1,10 +1,9 @@
 import { createTool } from "@mastra/core/tools";
-import { payloadOf } from "~/services/dex/result";
 import {
   createCollection as createCollectionOperation,
   createCollectionTool,
 } from "~/services/dex/create-collection";
-import { actorFromContext } from "./actor";
+import { runAgentTool } from "./run";
 
 const tool = createCollectionTool({
   description:
@@ -18,7 +17,7 @@ export const createCollection = createTool({
   description: tool.description,
   inputSchema: tool.inputSchema,
   execute: async (input, context) =>
-    payloadOf(
-      await createCollectionOperation(actorFromContext(context), input),
+    runAgentTool(tool.name, context, (actor) =>
+      createCollectionOperation(actor, input),
     ),
 });

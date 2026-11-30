@@ -7,6 +7,7 @@ import {
   userCollectionsTable,
 } from "~/db/schema";
 import { collectionScopeIds, type OperationActor } from "./actor";
+import { noAccessibleCollection } from "./errors";
 
 /*
  * The one access rule for agent and MCP tools: the actor sees a collection
@@ -98,4 +99,17 @@ export function itemIsAccessible(actor: OperationActor): SQL {
         ),
       ),
   );
+}
+
+/**
+ * Throws `COLLECTION_NOT_FOUND` unless the actor can see `collectionId`; a
+ * missing collection and an inaccessible one get the same answer.
+ */
+export async function assertCanAccessCollection(
+  actor: OperationActor,
+  collectionId: string,
+): Promise<void> {
+  if (!(await canAccessCollection(actor, collectionId))) {
+    throw noAccessibleCollection(collectionId);
+  }
 }

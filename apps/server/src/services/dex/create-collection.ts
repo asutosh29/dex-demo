@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { collectionService } from "~/services/collection.service";
-import { Action, can } from "~/services/rbac";
-import { denyOutsideScope, type OperationActor } from "./actor";
-import { fail, ok } from "./result";
+import { Action, can, getActor } from "~/services/rbac";
+import { assertCanAccessCollection } from "./access";
+import type { OperationActor } from "./actor";
+import { toolForbidden } from "./errors";
+import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
+import { ok } from "./result";
 
 /**
  * Each surface (agent, MCP) supplies its own model-visible description and
@@ -16,7 +19,11 @@ export function createCollectionTool(text: {
     name: "create_collection",
     description: text.description,
     inputSchema: z.object({
-      title: z.string().min(1).describe("Title of the new collection"),
+      title: z
+        .string()
+        .describe(
+          `Title of the new collection: non-blank, at most ${MAX_TITLE_LENGTH} characters`,
+        ),
       parentId: z.string().optional().describe(text.parentIdDescription),
     }),
   };
@@ -28,28 +35,35 @@ export type CreateCollectionInput = z.infer<
 
 /**
  * Creates a root collection owned by the actor's user, or a sub-collection
- * under `parentId`. The collection service checks the user's role on the
- * parent. API keys need `collection:create` (full_access only) and, for a
- * sub-collection, the parent among their user's collections.
+ * under `parentId`, which must be a collection the actor can see and whose
+ * root their role lets them update. API keys need `collection:create`
+ * (full_access only).
  */
 export async function createCollection(
   actor: OperationActor,
-  { title, parentId }: CreateCollectionInput,
+  input: CreateCollectionInput,
 ) {
-  if (actor.type === "api_key") {
-    if (!can(actor, Action.COLLECTION_CREATE)) {
-      return fail(
-        "Permission denied: You don't have permission to create collections",
+  const title = checkTitle("title", input.title);
+  const parentId =
+    input.parentId === undefined
+      ? undefined
+      : checkCollectionId("parentId", input.parentId);
+
+  if (actor.type === "api_key" && !can(actor, Action.COLLECTION_CREATE)) {
+    throw toolForbidden(
+      Action.COLLECTION_CREATE,
+      "This API key is limited to specific collections, so it can't create collections. Tell the user to create it in Dex or use a full-access key.",
+    );
+  }
+
+  if (parentId) {
+    await assertCanAccessCollection(actor, parentId);
+    const member = await getActor(actor.userId, parentId);
+    if (!can(member, Action.COLLECTION_UPDATE)) {
+      throw toolForbidden(
+        Action.COLLECTION_UPDATE,
+        `Your role in collection ${parentId} doesn't allow creating sub-collections there. Tell the user; an owner or admin of that collection can create it.`,
       );
-    }
-    if (parentId) {
-      const denied = denyOutsideScope(
-        actor,
-        parentId,
-        "Permission denied: You don't have access to the parent collection",
-        { parentId },
-      );
-      if (denied) return denied;
     }
   }
 

@@ -50,6 +50,14 @@ type ToolItem = {
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id).sort();
 
+/** A missing collection and an inaccessible one get the same refusal. */
+const notFound = (collectionId: string) => ({
+  error: {
+    code: "COLLECTION_NOT_FOUND",
+    message: `No collection ${collectionId} you can access. Call view_collections to list yours.`,
+  },
+});
+
 const addItem = (
   app: App,
   headers: Headers,
@@ -196,9 +204,7 @@ describe("agent Dex tools via /chat", () => {
         collectionId: foreign.id,
       });
 
-      expect(output).toEqual({
-        error: "Collection not found or access denied",
-      });
+      expect(output).toEqual(notFound(foreign.id));
     });
   });
 
@@ -239,9 +245,7 @@ describe("agent Dex tools via /chat", () => {
       const denied = await runTool(app, member, "getCollectionItems", {
         collectionId: foreign.id,
       });
-      expect(denied).toEqual({
-        error: "Collection not found or access denied",
-      });
+      expect(denied).toEqual(notFound(foreign.id));
     });
   });
 

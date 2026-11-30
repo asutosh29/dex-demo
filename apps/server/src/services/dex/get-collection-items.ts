@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { collectionService } from "~/services/collection.service";
-import { canAccessCollection } from "./access";
+import { assertCanAccessCollection } from "./access";
 import type { OperationActor } from "./actor";
+import { checkBounds, checkCollectionId } from "./input";
 import { itemView } from "./item-view";
-import { fail, ok } from "./result";
+import { ok } from "./result";
+
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 50;
 
 export const getCollectionItemsTool = {
   name: "get_collection_items",
@@ -12,14 +16,14 @@ export const getCollectionItemsTool = {
   inputSchema: z.object({
     collectionId: z
       .string()
-      .describe("ID of the collection to fetch items from"),
+      .describe(
+        "ID of the collection to fetch items from, as returned by view_collections",
+      ),
     limit: z
       .number()
-      .min(1)
-      .max(50)
       .optional()
       .describe(
-        "Number of items to fetch. Min: 1, Max: 50. Recommended: 10-25.",
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Recommended: 10-25.`,
       ),
     cursor: z
       .uuid()
@@ -34,8 +38,6 @@ export type GetCollectionItemsInput = z.infer<
   typeof getCollectionItemsTool.inputSchema
 >;
 
-const DEFAULT_LIMIT = 25;
-
 /**
  * One page of a collection's items. The collection, a root or a
  * sub-collection, must be one the actor can see: its root is one they're a
@@ -43,40 +45,28 @@ const DEFAULT_LIMIT = 25;
  */
 export async function getCollectionItems(
   actor: OperationActor,
-  { collectionId, limit, cursor }: GetCollectionItemsInput,
+  input: GetCollectionItemsInput,
 ) {
-  if (!(await canAccessCollection(actor, collectionId))) {
-    return actor.type === "api_key"
-      ? fail("Permission denied: You don't have access to this collection", {
-          collectionId,
-        })
-      : fail("Collection not found or access denied");
-  }
+  const collectionId = checkCollectionId("collectionId", input.collectionId);
+  const limit = checkBounds("limit", input.limit, 1, MAX_LIMIT);
+  await assertCanAccessCollection(actor, collectionId);
 
-  try {
-    const collection = await collectionService.getCollection(
-      collectionId,
-      actor.userId,
-      limit || DEFAULT_LIMIT,
-      cursor,
-    );
+  const collection = await collectionService.getCollection(
+    collectionId,
+    actor.userId,
+    limit ?? DEFAULT_LIMIT,
+    input.cursor,
+  );
 
-    return ok({
-      success: true,
-      pagination: collection.pagination,
-      collection: {
-        id: collection.id,
-        title: collection.title,
-        role: collection.role,
-        resultCount: collection.items.length,
-        items: collection.items.map(itemView),
-      },
-    });
-  } catch (error) {
-    return fail(
-      error instanceof Error
-        ? error.message
-        : "Failed to fetch collection items",
-    );
-  }
+  return ok({
+    success: true,
+    pagination: collection.pagination,
+    collection: {
+      id: collection.id,
+      title: collection.title,
+      role: collection.role,
+      resultCount: collection.items.length,
+      items: collection.items.map(itemView),
+    },
+  });
 }

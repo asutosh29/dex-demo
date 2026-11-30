@@ -28,7 +28,13 @@ type ToolItem = {
   tags?: string[];
 };
 
-const DENIED = "Permission denied: You don't have access to this collection";
+/** A missing collection and an inaccessible one get the same refusal. */
+const notFound = (collectionId: string) => ({
+  error: {
+    code: "COLLECTION_NOT_FOUND",
+    message: `No collection ${collectionId} you can access. Call view_collections to list yours.`,
+  },
+});
 
 /**
  * A user who owns root collections "Alpha" (with sub-collection "Alpha
@@ -266,7 +272,7 @@ describe("MCP Dex tools", () => {
         collectionId: s.beta.id,
       });
       expect(beta.isError).toBe(true);
-      expect(beta.body).toEqual({ error: DENIED, collectionId: s.beta.id });
+      expect(beta.body).toEqual(notFound(s.beta.id));
     });
 
     it("denies a sub-collection whose root is outside a collection_specific key", async () => {
@@ -282,7 +288,7 @@ describe("MCP Dex tools", () => {
       );
 
       expect(isError).toBe(true);
-      expect(body).toEqual({ error: DENIED, collectionId: s.alphaChild.id });
+      expect(body).toEqual(notFound(s.alphaChild.id));
     });
 
     it("denies collections outside the key's scope", async () => {
@@ -294,16 +300,13 @@ describe("MCP Dex tools", () => {
         collectionId: s.foreign.id,
       });
       expect(foreign.isError).toBe(true);
-      expect(foreign.body).toEqual({
-        error: DENIED,
-        collectionId: s.foreign.id,
-      });
+      expect(foreign.body).toEqual(notFound(s.foreign.id));
 
       const beta = await callMcpTool(app, specific, "get_collection_items", {
         collectionId: s.beta.id,
       });
       expect(beta.isError).toBe(true);
-      expect(beta.body).toEqual({ error: DENIED, collectionId: s.beta.id });
+      expect(beta.body).toEqual(notFound(s.beta.id));
 
       const alpha = await callMcpTool(app, specific, "get_collection_items", {
         collectionId: s.alpha.id,
@@ -538,7 +541,7 @@ describe("MCP Dex tools", () => {
         url: "https://example.com/quantum-rowing",
       });
       expect(beta.isError).toBe(true);
-      expect(beta.body).toEqual({ error: DENIED, collectionId: s.beta.id });
+      expect(beta.body).toEqual(notFound(s.beta.id));
     });
 
     it("denies a stranger's collection and fails for an unknown one", async () => {
@@ -551,17 +554,16 @@ describe("MCP Dex tools", () => {
         url: "https://example.com/quantum-rowing",
       });
       expect(foreign.isError).toBe(true);
-      expect(foreign.body).toEqual({
-        error: DENIED,
-        collectionId: s.foreign.id,
-      });
+      expect(foreign.body).toEqual(notFound(s.foreign.id));
 
       const unknown = await callMcpTool(app, full, "add_item_to_collection", {
         collectionId: "00000000-0000-0000-0000-000000000000",
         url: "https://example.com/quantum-rowing",
       });
       expect(unknown.isError).toBe(true);
-      expect(unknown.text).toMatch(/Collection not found/);
+      expect(unknown.body).toEqual(
+        notFound("00000000-0000-0000-0000-000000000000"),
+      );
     });
   });
 
@@ -614,11 +616,7 @@ describe("MCP Dex tools", () => {
       );
 
       expect(isError).toBe(true);
-      expect(body).toEqual({
-        error:
-          "Permission denied: You don't have access to the parent collection",
-        parentId: s.foreign.id,
-      });
+      expect(body).toEqual(notFound(s.foreign.id));
     });
 
     it("denies a collection_specific key", async () => {
@@ -635,8 +633,11 @@ describe("MCP Dex tools", () => {
 
       expect(isError).toBe(true);
       expect(body).toEqual({
-        error:
-          "Permission denied: You don't have permission to create collections",
+        error: {
+          code: "FORBIDDEN",
+          message:
+            "This API key is limited to specific collections, so it can't create collections. Tell the user to create it in Dex or use a full-access key.",
+        },
       });
     });
   });

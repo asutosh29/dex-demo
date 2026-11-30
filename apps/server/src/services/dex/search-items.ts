@@ -4,6 +4,7 @@ import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
+import { checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { ok } from "./result";
 
 export const searchItemsTool = {
@@ -11,7 +12,11 @@ export const searchItemsTool = {
   description:
     "Search through all your saved items using full-text search. Returns matching items with title, URL, and other metadata.",
   inputSchema: z.object({
-    query: z.string().min(1).describe("Search query to find items"),
+    query: z
+      .string()
+      .describe(
+        `Search query to find items: non-blank, at most ${MAX_QUERY_LENGTH} characters`,
+      ),
   }),
 };
 
@@ -24,8 +29,9 @@ export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
  */
 export async function searchItems(
   actor: OperationActor,
-  { query }: SearchItemsInput,
+  input: SearchItemsInput,
 ) {
+  const query = checkQuery("query", input.query);
   const tsQuery = sql`websearch_to_tsquery('english', ${query})`;
   const results = await db
     .select()

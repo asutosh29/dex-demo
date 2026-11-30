@@ -4,8 +4,9 @@ import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
+import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
 import { itemView } from "./item-view";
-import { fail, ok } from "./result";
+import { ok } from "./result";
 
 export const getItemsByIdTool = {
   name: "get_items_by_id",
@@ -14,10 +15,8 @@ export const getItemsByIdTool = {
   inputSchema: z.object({
     itemIds: z
       .array(z.string())
-      .min(1)
-      .max(5)
       .describe(
-        "List of item IDs to retrieve. Only provide valid IDs that you have obtained from other tools. Minimum 1 and Maximum 5",
+        `List of item IDs to retrieve: 1 to ${MAX_IDS_PER_CALL} IDs obtained from other tools. Duplicates are ignored.`,
       ),
   }),
 };
@@ -30,21 +29,16 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
  */
 export async function getItemsById(
   actor: OperationActor,
-  { itemIds }: GetItemsByIdInput,
+  input: GetItemsByIdInput,
 ) {
-  try {
-    const items = await db
-      .select()
-      .from(itemsTable)
-      .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
-    return ok({
-      success: true,
-      resultCount: items.length,
-      items: items.map(itemView),
-    });
-  } catch (error) {
-    return fail(
-      error instanceof Error ? error.message : "Failed to fetch items by ID",
-    );
-  }
+  const itemIds = checkItemIds("itemIds", input.itemIds);
+  const items = await db
+    .select()
+    .from(itemsTable)
+    .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+  return ok({
+    success: true,
+    resultCount: items.length,
+    items: items.map(itemView),
+  });
 }
