@@ -4,7 +4,7 @@ import {
   addItemToCollectionTool,
 } from "~/services/dex/add-item-to-collection";
 import { getMcpContext } from "../context";
-import { toMcpResult } from "./result";
+import { runMcpTool } from "./result";
 
 export function registerAddItemToCollection(server: McpServer) {
   server.registerTool(
@@ -14,6 +14,8 @@ export function registerAddItemToCollection(server: McpServer) {
       inputSchema: addItemToCollectionTool.inputSchema,
     },
     async (input) =>
-      toMcpResult(await addItemToCollection(getMcpContext().actor, input)),
+      runMcpTool(addItemToCollectionTool.name, () =>
+        addItemToCollection(getMcpContext().actor, input),
+      ),
   );
 }

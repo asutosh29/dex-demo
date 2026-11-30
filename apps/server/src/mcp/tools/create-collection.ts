@@ -4,7 +4,7 @@ import {
   createCollectionTool,
 } from "~/services/dex/create-collection";
 import { getMcpContext } from "../context";
-import { toMcpResult } from "./result";
+import { runMcpTool } from "./result";
 
 const tool = createCollectionTool({
   description:
@@ -21,6 +21,8 @@ export function registerCreateCollection(server: McpServer) {
       inputSchema: tool.inputSchema,
     },
     async (input) =>
-      toMcpResult(await createCollection(getMcpContext().actor, input)),
+      runMcpTool(tool.name, () =>
+        createCollection(getMcpContext().actor, input),
+      ),
   );
 }

@@ -5,21 +5,29 @@ import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
+import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { placedItemViews } from "./item-view";
 import { ok } from "./result";
+
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 50;
 
 export const searchItemsTool = {
   name: "search_items",
   description:
     "Search through all items you can access using full-text search, best matches first. Returns one page of matching items, each with `placements` listing the collections it sits in.",
   inputSchema: z.object({
-    query: z.string().min(1).describe("Search query to find items"),
+    query: z
+      .string()
+      .describe(
+        `Search query to find items: non-blank, at most ${MAX_QUERY_LENGTH} characters`,
+      ),
     limit: z
       .number()
-      .min(1)
-      .max(50)
       .optional()
-      .describe("Number of items to fetch. Min: 1, Max: 50. Default: 25."),
+      .describe(
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Default: ${DEFAULT_LIMIT}.`,
+      ),
     cursor: z
       .string()
       .optional()
@@ -31,8 +39,6 @@ export const searchItemsTool = {
 
 export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
 
-const DEFAULT_LIMIT = 25;
-
 /**
  * Full-text search over every item the actor can see, whoever added it:
  * items in roots they're a member of and those roots' sub-collections,
@@ -40,9 +46,14 @@ const DEFAULT_LIMIT = 25;
  */
 export async function searchItems(
   actor: OperationActor,
-  { query, limit = DEFAULT_LIMIT, cursor }: SearchItemsInput,
+  input: SearchItemsInput,
 ) {
-  const after = cursor ? decodeSearchCursor(cursor, query) : undefined;
+  const query = checkQuery("query", input.query);
+  const limit =
+    checkBounds("limit", input.limit, 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
+  const after = input.cursor
+    ? decodeSearchCursor(input.cursor, query)
+    : undefined;
 
   const tsQuery = sql`websearch_to_tsquery('english', ${query})`;
   const rank = sql`ts_rank(${itemsTable.searchVector}, ${tsQuery})`;

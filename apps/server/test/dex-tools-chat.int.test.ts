@@ -8,12 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createApp, type App } from "~/app";
-import {
-  sendChat,
-  signedInUserWithKey,
-  toolError,
-  toolOutput,
-} from "./helpers/chat";
+import { sendChat, signedInUserWithKey, toolOutput } from "./helpers/chat";
 import { shareCollection } from "./helpers/collections";
 import { blockExternalFetch, scriptedModel } from "./helpers/mock-model";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
@@ -54,6 +49,14 @@ type ToolItem = {
 };
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id).sort();
+
+/** A missing collection and an inaccessible one get the same refusal. */
+const notFound = (collectionId: string) => ({
+  error: {
+    code: "COLLECTION_NOT_FOUND",
+    message: `No collection ${collectionId} you can access. Call view_collections to list yours.`,
+  },
+});
 
 const addItem = (
   app: App,
@@ -208,9 +211,7 @@ describe("agent Dex tools via /chat", () => {
         collectionId: foreign.id,
       });
 
-      expect(output).toEqual({
-        error: "Collection not found or access denied",
-      });
+      expect(output).toEqual(notFound(foreign.id));
     });
   });
 
@@ -251,9 +252,7 @@ describe("agent Dex tools via /chat", () => {
       const denied = await runTool(app, member, "getCollectionItems", {
         collectionId: foreign.id,
       });
-      expect(denied).toEqual({
-        error: "Collection not found or access denied",
-      });
+      expect(denied).toEqual(notFound(foreign.id));
     });
   });
 
@@ -554,7 +553,13 @@ describe("agent Dex tools via /chat", () => {
       );
 
       expect(status).toBe(200);
-      expect(toolError(body)).toMatch(/call again without a cursor/i);
+      expect(toolOutput(body)).toEqual({
+        error: {
+          code: "INVALID_INPUT",
+          message:
+            "This cursor isn't valid for this request. Call again without a cursor to start from the first page.",
+        },
+      });
     });
 
     it("reports IDs getItemsById couldn't return in notFound", async () => {
