@@ -1,4 +1,5 @@
 import type { AiProvider } from "~/constants/models";
+import type { MastraModelConfig } from "@mastra/core/llm";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGroq } from "@ai-sdk/groq";
@@ -6,9 +7,12 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 
 export const DEFAULT_MODEL = "groq/llama-3.3-70b-versatile";
 
-// Return types are inferred per provider (their SDKs return different model
-// versions); `satisfies` keeps every provider covered with the same signature.
-const PROVIDERS = {
+// Provider SDKs return different model spec versions (V2/V3); Mastra's
+// `MastraModelConfig` covers both and keeps the declaration emit portable.
+const PROVIDERS: Record<
+  AiProvider,
+  (id: string, opts: { apiKey: string }) => MastraModelConfig
+> = {
   openai: (id: string, opts: { apiKey: string }) =>
     createOpenAI({ apiKey: opts.apiKey })(id),
   anthropic: (id: string, opts: { apiKey: string }) =>
@@ -24,16 +28,13 @@ const PROVIDERS = {
     }).chat(id),
   google: (id: string, opts: { apiKey: string }) =>
     createGoogleGenerativeAI({ apiKey: opts.apiKey })(id),
-} satisfies Record<
-  AiProvider,
-  (id: string, opts: { apiKey: string }) => unknown
->;
+};
 
 export function resolveModel(
   provider: AiProvider,
   modelId: string,
   apiKey: string,
-) {
+): MastraModelConfig {
   const factory = PROVIDERS[provider];
   if (!factory) throw new Error(`Unsupported provider: ${provider}`);
 
