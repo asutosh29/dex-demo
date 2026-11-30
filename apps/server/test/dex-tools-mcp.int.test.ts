@@ -882,12 +882,14 @@ describe("MCP Dex tools", () => {
       expect(isError).toBe(false);
       expect(body).toEqual({
         success: true,
+        alreadyExisted: false,
         item: {
           id: expect.any(String),
           title: "quantum sailing",
           url: "https://example.com/quantum-sailing",
           tldr: "Summary of quantum sailing",
           tags: ["test"],
+          placements: [{ id: s.alpha.id, name: "Alpha", parent: null }],
         },
       });
       const alpha = await trpcQuery<{ items: Item[] }>(

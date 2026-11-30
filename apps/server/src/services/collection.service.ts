@@ -23,7 +23,7 @@ import { TRPCError } from "@trpc/server";
 import { getActor, assertCan, Action } from "./rbac";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
-import { collectionNotFound } from "./collection/errors";
+import { collectionNotFound, nestingTooDeep } from "./collection/errors";
 
 type DeleteCollectionOptions = {
   preserveItems?: boolean;
@@ -40,10 +40,7 @@ export class CollectionService {
     if (parentId) {
       const parent = await resolveCollection(parentId);
       if (!parent.isRoot) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Cannot nest sub-collections more than one level deep",
-        });
+        throw nestingTooDeep(parent.id, parent.rootId);
       }
 
       const actor = await getActor(userId, parent.id);
