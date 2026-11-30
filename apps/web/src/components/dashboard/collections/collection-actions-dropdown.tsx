@@ -60,9 +60,6 @@ export function CollectionActionsDropdown({
         },
         onError: (error) => {
           console.error(error);
-          toast.error(
-            error.message || "Failed to leave collection. Please try again.",
-          );
           setLeaveDialogOpen(false);
         },
       },
@@ -87,9 +84,6 @@ export function CollectionActionsDropdown({
         },
         onError: (error) => {
           console.error(error);
-          toast.error(
-            error.message || "Failed to delete collection. Please try again.",
-          );
         },
       },
     );

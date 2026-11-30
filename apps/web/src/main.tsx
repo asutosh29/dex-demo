@@ -8,6 +8,7 @@ import { ThemeProvider } from "~/components/providers/theme-provider";
 import { Toaster } from "@repo/ui/components/ui/sonner";
 import { TooltipProvider } from "@repo/ui/components/ui/tooltip";
 import { ChatProvider } from "./components/providers/chat-provider.tsx";
+import { GlobalModelKeysDialog } from "~/components/dashboard/api-keys/global-model-keys-dialog";
 
 if (import.meta.env.DEV) {
   scan({
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")!).render(
         <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
           <TooltipProvider>
             <App />
+            <GlobalModelKeysDialog />
             <Toaster />
           </TooltipProvider>
         </ThemeProvider>
