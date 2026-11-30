@@ -68,6 +68,8 @@ export function InboxProvider({ children }: InboxProviderProps) {
       refetchInterval: 30000, // Poll every 30 seconds for notifs
       staleTime: 15000,
       refetchOnWindowFocus: true,
+      // Background polling: a failed poll shouldn't toast every 30 seconds.
+      meta: { skipGlobalError: true },
     },
   );
 
@@ -85,18 +87,12 @@ export function InboxProvider({ children }: InboxProviderProps) {
       utils.notifications.getUnifiedFeed.invalidate();
       utils.notifications.getUnreadCount.invalidate();
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to mark as read");
-    },
   });
 
   const markAllAsReadMutation = trpc.notifications.markAllAsRead.useMutation({
     onSuccess: () => {
       utils.notifications.getUnifiedFeed.invalidate();
       utils.notifications.getUnreadCount.invalidate();
-    },
-    onError: (error) => {
-      toast.error(error.message || "Failed to mark notifications as read");
     },
   });
 
@@ -112,13 +108,12 @@ export function InboxProvider({ children }: InboxProviderProps) {
       utils.collections.getUserCollections.invalidate();
       toast.success("Invitation accepted!");
     },
-    onError: (error) => {
+    onError: () => {
       setState((s) => ({
         ...s,
         pendingInvitationId: null,
         pendingAction: null,
       }));
-      toast.error(error.message || "Failed to accept invitation");
     },
   });
 
@@ -133,13 +128,12 @@ export function InboxProvider({ children }: InboxProviderProps) {
       utils.notifications.getUnreadCount.invalidate();
       toast.success("Invitation declined");
     },
-    onError: (error) => {
+    onError: () => {
       setState((s) => ({
         ...s,
         pendingInvitationId: null,
         pendingAction: null,
       }));
-      toast.error(error.message || "Failed to reject invitation");
     },
   });
 

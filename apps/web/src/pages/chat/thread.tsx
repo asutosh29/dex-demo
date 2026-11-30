@@ -5,12 +5,13 @@ import {
 } from "@repo/ui/components/ai-elements/conversation";
 
 import { useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
 import { ChatPromptInput } from "~/components/chat/chat-prompt-input";
 import { toAISdkV5Messages } from "@mastra/ai-sdk/ui";
 import { MessageParts } from "~/components/chat/message-parts";
+import { ThreadNotFound } from "~/components/chat/thread-not-found";
 import {
   Message,
   MessageContent,
@@ -20,6 +21,7 @@ import { useChatContext } from "~/components/providers/chat-context";
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { data: session } = authClient.useSession();
   const userName = session?.user?.name?.split(" ")[0] ?? "there";
 
@@ -28,10 +30,21 @@ export default function Thread() {
   // Track which threadId we've already loaded history for (apply only once)
   const historyLoadedFor = useRef<string | null>(null);
 
-  const { data: historyData } = trpc.threads.getHistory.useQuery(
-    { threadId: threadId! },
-    { enabled: !!threadId },
-  );
+  // A thread we just started exists only once its first message is sent,
+  // so its history isn't fetched (it would be THREAD_NOT_FOUND until then).
+  const startedHere =
+    (location.state as { startedHere?: boolean } | null)?.startedHere === true;
+  const { data: historyData, error: historyError } =
+    trpc.threads.getHistory.useQuery(
+      { threadId: threadId! },
+      {
+        enabled: !!threadId && !startedHere,
+        retry: (failureCount, error) =>
+          error.data?.code !== "THREAD_NOT_FOUND" && failureCount < 3,
+        meta: { skipGlobalError: true },
+      },
+    );
+  const threadNotFound = historyError?.data?.code === "THREAD_NOT_FOUND";
 
   const {
     messages,
@@ -120,11 +133,22 @@ export default function Thread() {
         { text },
         { body: { threadId: newId, userId: session?.user?.id } },
       );
-      navigate(`/chat/${newId}`, { replace: true });
+      navigate(`/chat/${newId}`, {
+        replace: true,
+        state: { startedHere: true },
+      });
     } else {
       sendMessage({ text }, { body: { threadId, userId: session?.user?.id } });
     }
   };
+
+  if (threadNotFound) {
+    return (
+      <div className="flex flex-col h-[calc(100svh-3.5rem)]">
+        <ThreadNotFound />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-[calc(100svh-3.5rem)]">

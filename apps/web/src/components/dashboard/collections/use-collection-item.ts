@@ -50,9 +50,6 @@ export function useCollectionItem({
       });
       toast.success("Item deleted successfully");
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to delete item");
-    },
   });
 
   const handleDelete = (e: React.MouseEvent) => {

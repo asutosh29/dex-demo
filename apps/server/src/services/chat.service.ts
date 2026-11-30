@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { TRPCError } from "@trpc/server";
 import {
   isAiProvider,
   isSupportedModel,
@@ -7,7 +6,6 @@ import {
 } from "~/constants/models";
 import { aiKeyService } from "~/services/ai-key.service";
 import { threadService } from "~/services/thread.service";
-import { threadNotFound } from "~/services/thread/errors";
 import { aiKeyMissing, modelUnsupported } from "~/services/chat/errors";
 
 export class ChatService {
@@ -31,17 +29,7 @@ export class ChatService {
     if (!(await aiKeyService.hasKey(userId, provider))) {
       throw aiKeyMissing(provider);
     }
-    try {
-      await threadService.openOrCreate(userId, threadId);
-    } catch (error) {
-      if (
-        error instanceof TRPCError &&
-        (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED")
-      ) {
-        throw threadNotFound(threadId);
-      }
-      throw error;
-    }
+    await threadService.openOrCreate(userId, threadId);
     return provider;
   }
 

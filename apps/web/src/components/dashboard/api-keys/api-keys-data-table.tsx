@@ -74,9 +74,6 @@ export function ApiKeysDataTable({ data }: ApiKeysDataTableProps) {
       utils.apiKeys.list.invalidate();
       toast.success("API key deleted successfully");
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to delete API key");
-    },
   });
 
   const handleDelete = (apiKey: ApiKey) => {

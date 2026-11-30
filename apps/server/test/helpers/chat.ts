@@ -72,13 +72,13 @@ function streamChunks(body: string): StreamChunk[] {
 }
 
 /**
- * The streamed error parts, with each `errorText` parsed as the
- * `{ code, message }` the chat endpoint sends.
+ * The streamed error parts, with each `errorText` parsed as JSON (the chat
+ * endpoint sends `{ error: { code, message, details? } }`).
  */
-export function streamErrors(body: string) {
+export function streamErrors(body: string): unknown[] {
   return streamChunks(body)
     .filter((c) => c.type === "error")
-    .map((c) => JSON.parse(c.errorText!) as { code: string; message: string });
+    .map((c) => JSON.parse(c.errorText!));
 }
 
 /**

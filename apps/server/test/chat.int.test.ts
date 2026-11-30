@@ -571,7 +571,12 @@ describe("chat endpoint driven by a mock model", () => {
 
       expect(status).toBe(200);
       expect(streamErrors(body)).toEqual([
-        { code: "INTERNAL_SERVER_ERROR", message: "Internal server error" },
+        {
+          error: {
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Internal server error",
+          },
+        },
       ]);
       expect(body).not.toContain("gsk_internal_secret");
       // Logged once, by the agent, with the details kept server-side.
@@ -591,8 +596,15 @@ describe("chat endpoint driven by a mock model", () => {
       const { status, body } = await sendChat(app, headers, "Hi!");
 
       expect(status).toBe(200);
+      // The same envelope as a refused request, so clients read both alike.
       expect(streamErrors(body)).toEqual([
-        { code: "AI_KEY_MISSING", message: expect.any(String) },
+        {
+          error: {
+            code: "AI_KEY_MISSING",
+            message: expect.any(String),
+            details: { provider: CHAT_PROVIDER },
+          },
+        },
       ]);
     });
 

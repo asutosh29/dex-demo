@@ -108,21 +108,22 @@ export function mountChat(app: ChatApp) {
 
 /**
  * Serializes a failure after streaming has started into the stream's error
- * part: `errorText` is the JSON `{ code, message }`, the same shape as a
- * setup failure's `error`. Anything that isn't a domain error is sent as a
- * generic INTERNAL_SERVER_ERROR with no internals.
+ * part: `errorText` is the JSON `{ error: { code, message, details? } }`,
+ * the same body a setup failure is answered with, so clients read both the
+ * same way. Anything that isn't a domain error is sent as a generic
+ * INTERNAL_SERVER_ERROR with no internals.
  */
 function streamErrorText(logger: Logger) {
   return (error: unknown): string => {
     if (isDomainError(error)) {
       logBoundaryError(logger, error);
-      return JSON.stringify({ code: error.code, message: error.message });
+      const { code, message, details } = error;
+      return JSON.stringify({ error: { code, message, details } });
     }
     // The agent has already logged the error itself at `error`.
     logger.debug("chat stream failed");
     return JSON.stringify({
-      code: "INTERNAL_SERVER_ERROR",
-      message: INTERNAL_ERROR_MESSAGE,
+      error: { code: "INTERNAL_SERVER_ERROR", message: INTERNAL_ERROR_MESSAGE },
     });
   };
 }
