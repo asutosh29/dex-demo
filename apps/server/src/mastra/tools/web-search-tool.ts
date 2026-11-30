@@ -2,6 +2,11 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { tavily } from "@tavily/core";
 import { env } from "~/lib/env";
+import { takeFreeWebCall } from "./free-web-call";
+
+const toolError = z.object({
+  error: z.object({ code: z.string(), message: z.string() }),
+});
 
 export const webSearch = createTool({
   id: "web-search",
@@ -10,15 +15,20 @@ export const webSearch = createTool({
   inputSchema: z.object({
     query: z.string().min(1).max(50).describe("The search query"),
   }),
-  outputSchema: z.array(
-    z.object({
-      title: z.string().nullable(),
-      url: z.string(),
-      content: z.string(),
-      publishedDate: z.string().optional(),
-    }),
-  ),
-  execute: async (inputData) => {
+  outputSchema: z.union([
+    toolError,
+    z.array(
+      z.object({
+        title: z.string().nullable(),
+        url: z.string(),
+        content: z.string(),
+        publishedDate: z.string().optional(),
+      }),
+    ),
+  ]),
+  execute: async (inputData, context) => {
+    const refused = await takeFreeWebCall(context);
+    if (refused) return refused;
     const tvly = tavily({ apiKey: env.TAVILY_API_KEY });
     const results = await tvly.search(inputData.query);
 
