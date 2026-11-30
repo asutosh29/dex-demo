@@ -93,7 +93,10 @@ export function PasteUrlDialog() {
   );
 
   const utils = trpc.useUtils();
-  const { mutateAsync: createItem } = trpc.items.create.useMutation();
+  // The toast.promise below shows the failure.
+  const { mutateAsync: createItem } = trpc.items.create.useMutation({
+    meta: { skipGlobalError: true },
+  });
   const { data: userCollections } = useUserCollections();
 
   const parentCollection = collection?.parentId

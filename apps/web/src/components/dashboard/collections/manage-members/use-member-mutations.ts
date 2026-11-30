@@ -16,9 +16,6 @@ export function useMemberMutations() {
         actions.invalidateMembers();
         toast.success("Promoted member to admin");
       },
-      onError: (error) => {
-        toast.error(error.message);
-      },
     });
 
   const demoteMutation = trpc.collectionAccess.demoteAdminToMember.useMutation({
@@ -26,18 +23,12 @@ export function useMemberMutations() {
       actions.invalidateMembers();
       toast.success("Demoted member");
     },
-    onError: (error) => {
-      toast.error(error.message);
-    },
   });
 
   const removeMutation = trpc.collectionAccess.removeMember.useMutation({
     onSuccess: () => {
       actions.invalidateMembers();
       toast.success("Removed member from collection");
-    },
-    onError: (error) => {
-      toast.error(error.message);
     },
   });
 
@@ -47,18 +38,12 @@ export function useMemberMutations() {
       utils.collections.get.invalidate({ id: collectionId });
       toast.success("Transferred ownership");
     },
-    onError: (error) => {
-      toast.error(error.message);
-    },
   });
 
   const leaveMutation = trpc.collectionAccess.leaveCollection.useMutation({
     onSuccess: () => {
       utils.collections.getUserCollections.invalidate();
       toast.success("Left collection");
-    },
-    onError: (error) => {
-      toast.error(error.message);
     },
   });
 

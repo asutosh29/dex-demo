@@ -47,9 +47,6 @@ export function ModelKeysDataTable({ data }: ModelKeysDataTableProps) {
       utils.aiKeys.list.invalidate();
       toast.success("Model key deleted successfully");
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to delete model key");
-    },
   });
 
   const handleDelete = (apiKey: AiKey) => {
