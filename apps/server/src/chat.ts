@@ -11,6 +11,7 @@ import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { chatService } from "~/services/chat.service";
+import { freeAllowanceService } from "~/services/free-allowance.service";
 import { invalidInput, isDomainError, unauthorized } from "~/services/errors";
 import {
   INTERNAL_ERROR_MESSAGE,
@@ -69,7 +70,7 @@ export function mountChat(app: ChatApp) {
     } = parsed.data;
 
     // Setup failures are domain errors, answered by `app.onError`.
-    const provider = await chatService.prepare(user.id, {
+    const { provider, freeTier } = await chatService.prepare(user.id, {
       threadId,
       provider: requestedProvider,
       model,
@@ -81,10 +82,16 @@ export function mountChat(app: ChatApp) {
     requestContext.set("userContext", user);
     requestContext.set("provider", provider);
     requestContext.set("model", model);
+    requestContext.set("freeTier", freeTier);
     requestContext.set(MASTRA_RESOURCE_ID_KEY, user.id);
     requestContext.set(MASTRA_THREAD_ID_KEY, threadId);
 
-    c.get("logger").debug({ provider, model }, "chat request");
+    c.get("logger").debug({ provider, model, freeTier }, "chat request");
+
+    // A free prompt is given back when the run fails before any output.
+    const refund = freeTier
+      ? once(() => freeAllowanceService.refundPrompt(user.id))
+      : undefined;
 
     const stream = await handleChatStream({
       mastra: c.get("mastra"),
@@ -101,8 +108,13 @@ export function mountChat(app: ChatApp) {
       sendStart: true,
       sendFinish: true,
       onError: streamErrorText(c.get("logger")),
+    }).catch(async (error: unknown) => {
+      await refund?.();
+      throw error;
     });
-    return createUIMessageStreamResponse({ stream });
+    return createUIMessageStreamResponse({
+      stream: refund ? onFailureBeforeOutput(stream, refund) : stream,
+    });
   });
 }
 
@@ -125,5 +137,49 @@ function streamErrorText(logger: Logger) {
     return JSON.stringify({
       error: { code: "INTERNAL_SERVER_ERROR", message: INTERNAL_ERROR_MESSAGE },
     });
+  };
+}
+
+/** Chunks that carry no model output: stream framing and the error itself. */
+const NON_OUTPUT_CHUNKS = new Set([
+  "start",
+  "start-step",
+  "finish-step",
+  "finish",
+  "message-metadata",
+  "error",
+]);
+
+/**
+ * Passes `stream` through unchanged, calling `onFailure` when it errors
+ * (an error chunk, or the stream itself failing) before the model produced
+ * any output.
+ */
+function onFailureBeforeOutput<T extends { type: string }>(
+  stream: ReadableStream<T>,
+  onFailure: () => Promise<void>,
+): ReadableStream<T> {
+  let sawOutput = false;
+  const failed = async () => {
+    if (!sawOutput) await onFailure();
+  };
+  return stream.pipeThrough(
+    new TransformStream<T, T>({
+      async transform(chunk, controller) {
+        if (chunk.type === "error") await failed();
+        else if (!NON_OUTPUT_CHUNKS.has(chunk.type)) sawOutput = true;
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+}
+
+/** Wraps `fn` so it runs at most once; later calls are no-ops. */
+function once(fn: () => Promise<void>): () => Promise<void> {
+  let called = false;
+  return async () => {
+    if (called) return;
+    called = true;
+    await fn();
   };
 }

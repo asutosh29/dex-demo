@@ -8,9 +8,11 @@ import { aiKeyService } from "~/services/ai-key.service";
 import { resolveModel, DEFAULT_MODEL } from "~/lib/model-resolver";
 import {
   AI_PROVIDERS,
+  isFreeModel,
   isSupportedModel,
   type AiProvider,
 } from "~/constants/models";
+import { freeModelApiKey } from "~/services/free-allowance.service";
 import { StripReasoningProcessor } from "../processors/strip-reasoning";
 import { webFetch } from "../tools/web-fetch-tool";
 import { modelUnsupported } from "~/services/chat/errors";
@@ -30,6 +32,12 @@ export const dexRequestContextSchema = z.object({
     .string()
     .describe("The specific model ID to request from the provider"),
   userId: z.string().describe("The unique Better-Auth ID of the user"),
+  freeTier: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set by the chat route when the run uses a keyless user's free prompt",
+    ),
 });
 
 export const dexAgent = new Agent({
@@ -62,7 +70,13 @@ export const dexAgent = new Agent({
     if (!isSupportedModel(provider, modelId)) {
       throw modelUnsupported(provider, modelId);
     }
-    const apiKey = await aiKeyService.getDecryptedKey(userId, provider);
+    // Only the chat route sets `freeTier`, after taking a free prompt; the
+    // client can't supply request context.
+    const freeTier = requestContext?.get("freeTier") === true;
+    const apiKey =
+      freeTier && isFreeModel(provider, modelId)
+        ? freeModelApiKey()
+        : await aiKeyService.getDecryptedKey(userId, provider);
     const model = resolveModel(provider, modelId, apiKey);
     logger?.info("Resolved model", { provider, modelId });
     return model;

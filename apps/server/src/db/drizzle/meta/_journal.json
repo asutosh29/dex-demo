@@ -106,6 +106,13 @@
       "when": 1796033639058,
       "tag": "0014_collection_items_added_at",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796034760755,
+      "tag": "0015_free_usage",
+      "breakpoints": true
     }
   ]
 }

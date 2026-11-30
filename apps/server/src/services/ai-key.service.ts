@@ -131,6 +131,17 @@ export class AiKeyService {
 
     return result.length > 0;
   }
+
+  /** Whether the user has a stored key for any provider. */
+  async hasAnyKey(userId: string): Promise<boolean> {
+    const result = await db
+      .select({ id: aiProviderKeysTable.id })
+      .from(aiProviderKeysTable)
+      .where(eq(aiProviderKeysTable.userId, userId))
+      .limit(1);
+
+    return result.length > 0;
+  }
 }
 
 export const aiKeyService = new AiKeyService();
