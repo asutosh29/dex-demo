@@ -623,12 +623,14 @@ describe("agent Dex tools via /chat", () => {
 
       expect(output).toEqual({
         success: true,
+        alreadyExisted: false,
         item: {
           id: expect.any(String),
           title: "quantum sailing",
           url: "https://example.com/quantum-sailing",
           tldr: "Summary of quantum sailing",
           tags: ["test"],
+          placements: [{ id: alpha.id, name: "Alpha", parent: null }],
         },
       });
       const collection = await trpcQuery<{ items: Item[] }>(

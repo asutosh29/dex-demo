@@ -1,3 +1,4 @@
+import { nestingTooDeep } from "~/services/collection/errors";
 import { DomainError } from "~/services/errors";
 import type { Action } from "~/services/rbac";
 
@@ -16,6 +17,17 @@ export const noAccessibleCollection = (collectionId: string) =>
     "COLLECTION_NOT_FOUND",
     `No collection ${collectionId} you can access. Call view_collections to list yours.`,
     { details: { collectionId } },
+  );
+
+/** `parentId` is a sub-collection; names its root, which the caller can see. */
+export const nestingTooDeepUnder = (
+  parentId: string,
+  root: { id: string; title: string },
+) =>
+  nestingTooDeep(
+    parentId,
+    root.id,
+    `Collection ${parentId} is already a sub-collection, and collections nest only one level deep. To create a sibling, use its root "${root.title}" (${root.id}) as parentId; or ask the user where it should go.`,
   );
 
 /** The caller can see the collection but may not do this there. */

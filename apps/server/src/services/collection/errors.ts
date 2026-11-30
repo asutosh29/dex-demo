@@ -3,6 +3,8 @@ import { DomainError } from "~/services/errors/domain-error";
 export type CollectionErrorDetails = {
   /** Missing or not accessible to the caller; the two are never told apart. */
   COLLECTION_NOT_FOUND: { collectionId: string };
+  /** `collectionId` is a sub-collection, so it can't hold sub-collections. */
+  NESTING_TOO_DEEP: { collectionId: string; rootId: string };
 };
 
 export type CollectionErrorCode = keyof CollectionErrorDetails;
@@ -14,3 +16,16 @@ export const collectionNotFound = (collectionId: string) =>
     "Collection not found or access denied",
     { details: { collectionId } },
   );
+
+/**
+ * Creating under a sub-collection. `message` lets a caller (e.g. the Dex
+ * tools) say what to do next in its own words.
+ */
+export const nestingTooDeep = (
+  collectionId: string,
+  rootId: string,
+  message = "Cannot nest sub-collections more than one level deep",
+) =>
+  new DomainError("invalid", "NESTING_TOO_DEEP", message, {
+    details: { collectionId, rootId },
+  });

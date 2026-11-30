@@ -1,9 +1,17 @@
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { db } from "~/db/client";
+import { collectionsTable } from "~/db/schema";
+import { resolveCollection } from "~/services/collection/resolve";
 import { collectionService } from "~/services/collection.service";
 import { Action, can, getActor } from "~/services/rbac";
-import { assertCanAccessCollection } from "./access";
+import { assertCanAccessCollection, collectionIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
-import { toolForbidden } from "./errors";
+import {
+  nestingTooDeepUnder,
+  noAccessibleCollection,
+  toolForbidden,
+} from "./errors";
 import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
 import { ok } from "./result";
 
@@ -58,6 +66,10 @@ export async function createCollection(
 
   if (parentId) {
     await assertCanAccessCollection(actor, parentId);
+    const parent = await resolveCollection(parentId);
+    if (!parent.isRoot) {
+      throw nestingTooDeepUnder(parentId, await collectionTitle(parent.rootId));
+    }
     const member = await getActor(actor.userId, parentId);
     if (!can(member, Action.COLLECTION_UPDATE)) {
       throw toolForbidden(
@@ -67,6 +79,7 @@ export async function createCollection(
     }
   }
 
+  const namesake = await visibleNamesake(actor, title, parentId ?? null);
   const collection = await collectionService.createCollection(
     actor.userId,
     title,
@@ -80,5 +93,44 @@ export async function createCollection(
       title: collection.title,
       parentId: collection.parentId,
     },
+    ...(namesake && {
+      warning: `You already have a collection titled "${namesake.title}" (${namesake.id}) here. A second one was created anyway; tell the user in case they meant the existing one.`,
+    }),
   });
+}
+
+async function collectionTitle(id: string) {
+  const [row] = await db
+    .select({ id: collectionsTable.id, title: collectionsTable.title })
+    .from(collectionsTable)
+    .where(eq(collectionsTable.id, id))
+    .limit(1);
+  if (!row) throw noAccessibleCollection(id);
+  return row;
+}
+
+/**
+ * The oldest collection the actor can see under the same parent (or among
+ * their roots) whose title matches, ignoring case and outer spaces.
+ */
+async function visibleNamesake(
+  actor: OperationActor,
+  title: string,
+  parentId: string | null,
+) {
+  const [row] = await db
+    .select({ id: collectionsTable.id, title: collectionsTable.title })
+    .from(collectionsTable)
+    .where(
+      and(
+        parentId === null
+          ? isNull(collectionsTable.parentId)
+          : eq(collectionsTable.parentId, parentId),
+        sql`lower(trim(${collectionsTable.title})) = lower(${title})`,
+        collectionIsAccessible(actor),
+      ),
+    )
+    .orderBy(asc(collectionsTable.id))
+    .limit(1);
+  return row;
 }
