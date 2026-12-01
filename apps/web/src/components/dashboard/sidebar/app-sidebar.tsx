@@ -97,6 +97,8 @@ const SubCollectionSidebarItem = memo(function SubCollectionSidebarItem({
       onSuccess: () => {
         setIsEditing(false);
         utils.collections.getSubCollections.invalidate({ parentId });
+        // Item cards show their sub-collection's title from the parent's items.
+        utils.collections.get.invalidate({ id: parentId });
         toast.success("Sub-collection renamed");
       },
       onError: () => toast.error("Couldn't rename sub-collection"),
