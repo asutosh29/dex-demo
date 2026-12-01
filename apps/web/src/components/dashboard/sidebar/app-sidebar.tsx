@@ -29,6 +29,7 @@ import {
   Trash2,
   Check,
   X,
+  ArrowLeft,
 } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -37,6 +38,7 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { AddCollectionDialogTrigger } from "./add-collection-dialog";
 import { NavUser } from "./nav-user";
+import { SettingsNav } from "~/components/settings/settings-nav";
 import { MemberAvatarGroup } from "../collections/manage-members/member-avatar-group";
 import {
   DropdownMenu,
@@ -483,6 +485,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
+  const isSettings = pathname.startsWith("/settings");
   const activeTab = pathname.startsWith("/chat") ? "chats" : "collections";
   const threadId = pathname.startsWith("/chat/")
     ? pathname.split("/chat/")[1]
@@ -531,19 +534,41 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </Link>
           </SidebarMenuItem>
         </SidebarMenu>
-        <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="w-full">
-            <TabsTrigger value="collections" className="flex-1">
-              Collections
-            </TabsTrigger>
-            <TabsTrigger value="chats" className="flex-1">
-              Chats
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {isSettings ? (
+          <Tabs value="settings" className="animate-in fade-in-0 duration-200">
+            <TabsList className="w-full">
+              <TabsTrigger value="settings" className="relative flex-1" asChild>
+                <Link to="/dashboard" aria-label="Back to dashboard">
+                  <ArrowLeft className="absolute left-2.5 size-4" />
+                  Settings
+                </Link>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : (
+          <Tabs
+            value={activeTab}
+            onValueChange={handleTabChange}
+            className="animate-in fade-in-0 duration-200"
+          >
+            <TabsList className="w-full">
+              <TabsTrigger value="collections" className="flex-1">
+                Collections
+              </TabsTrigger>
+              <TabsTrigger value="chats" className="flex-1">
+                Chats
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
       </SidebarHeader>
-      <SidebarContent>
-        {activeTab === "chats" ? (
+      <SidebarContent
+        key={isSettings ? "settings" : activeTab}
+        className="animate-in fade-in-0 slide-in-from-left-2 duration-200"
+      >
+        {isSettings ? (
+          <SettingsNav />
+        ) : activeTab === "chats" ? (
           <ChatHistoryList currentThreadId={threadId} />
         ) : (
           <CollectionsList

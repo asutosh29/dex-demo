@@ -8,6 +8,7 @@ import {
 } from "@repo/ui/components/ui/breadcrumb";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useCollectionQuery } from "~/lib/hooks/use-collection-query";
+import { SETTINGS_SECTIONS } from "~/components/settings/settings-nav";
 
 const CollectionBreadcrumbContent = () => {
   const { collectionId } = useParams();
@@ -61,14 +62,40 @@ const ChatBreadcrumbContent = () => {
   );
 };
 
+const SettingsBreadcrumbContent = () => {
+  const { pathname } = useLocation();
+  const section = SETTINGS_SECTIONS.find((s) => s.to === pathname);
+
+  return (
+    <>
+      <BreadcrumbItem>
+        <BreadcrumbLink asChild>
+          <Link to="/settings">Settings</Link>
+        </BreadcrumbLink>
+      </BreadcrumbItem>
+      {section && (
+        <>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbPage>{section.label}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </>
+      )}
+    </>
+  );
+};
+
 export const CollectionBreadcrumbs = () => {
   const { pathname } = useLocation();
   const isChatRoute = pathname.startsWith("/chat");
+  const isSettingsRoute = pathname.startsWith("/settings");
 
   return (
     <Breadcrumb>
       <BreadcrumbList>
-        {isChatRoute ? (
+        {isSettingsRoute ? (
+          <SettingsBreadcrumbContent />
+        ) : isChatRoute ? (
           <ChatBreadcrumbContent />
         ) : (
           <CollectionBreadcrumbContent />

@@ -1,4 +1,4 @@
-import { ChevronsUpDown, LogOut, Key } from "@repo/ui/icons";
+import { ChevronsUpDown, LogOut, Settings } from "@repo/ui/icons";
 import {
   Avatar,
   AvatarFallback,
@@ -74,9 +74,9 @@ export function NavUser({ user }: { user: User }) {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => navigate("/dashboard/api-keys")}>
-              <Key />
-              API Keys
+            <DropdownMenuItem onClick={() => navigate("/settings")}>
+              <Settings />
+              Settings
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut />

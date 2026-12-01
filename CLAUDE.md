@@ -68,7 +68,7 @@ pnpm ui-add <component>
 - **@repo/ui** for all UI components (Radix + shadcn + Tailwind CSS v4)
 - **dnd-kit** for drag-and-drop, **motion** for animations
 
-**Routes:** `/` (login), `/dashboard` (collections), `/dashboard/:collectionId`, `/dashboard/api-keys`
+**Routes:** `/` (login), `/dashboard` (collections), `/dashboard/:collectionId`, `/chat/:threadId?`, `/settings/mcp`, `/settings/model-keys` (`/dashboard/api-keys` redirects to `/settings/mcp`)
 
 **Path alias:** `~/*` maps to `src/*` in both server and web
 

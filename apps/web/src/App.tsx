@@ -14,7 +14,8 @@ import DashboardLayout from "./components/layouts/dashboard-layout";
 const Login = lazy(() => import("./pages/login"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Collection = lazy(() => import("./pages/collection"));
-const ApiKeys = lazy(() => import("./pages/api-keys"));
+const McpSettings = lazy(() => import("./pages/settings/mcp"));
+const ModelKeysSettings = lazy(() => import("./pages/settings/model-keys"));
 const Thread = lazy(() => import("./pages/chat/thread"));
 const NotFound = lazy(() => import("./pages/not-found"));
 
@@ -58,7 +59,19 @@ function App() {
                 path="/dashboard/:collectionId/:subCollectionId"
                 element={<LegacySubCollectionRedirect />}
               />
-              <Route path="/dashboard/api-keys" element={<ApiKeys />} />
+              <Route
+                path="/dashboard/api-keys"
+                element={<Navigate to="/settings/mcp" replace />}
+              />
+              <Route
+                path="/settings"
+                element={<Navigate to="/settings/mcp" replace />}
+              />
+              <Route path="/settings/mcp" element={<McpSettings />} />
+              <Route
+                path="/settings/model-keys"
+                element={<ModelKeysSettings />}
+              />
               <Route path="/chat/:threadId?" element={<Thread />} />
             </Route>
           </Route>
