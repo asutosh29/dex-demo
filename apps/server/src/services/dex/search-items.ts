@@ -24,15 +24,15 @@ export const searchItemsTool = {
       ),
     limit: z
       .number()
-      .optional()
+      .nullish()
       .describe(
-        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Default: ${DEFAULT_LIMIT}.`,
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Pass null (or omit it) for the default of ${DEFAULT_LIMIT}.`,
       ),
     cursor: z
       .string()
-      .optional()
+      .nullish()
       .describe(
-        "Pagination cursor from a previous call's pagination.nextCursor for the same query. Do not provide on the first call.",
+        "Pagination cursor from a previous call's pagination.nextCursor for the same query. Pass null (or omit it) on the first call.",
       ),
   }),
 };

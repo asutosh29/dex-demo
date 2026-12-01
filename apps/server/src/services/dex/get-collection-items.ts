@@ -30,15 +30,15 @@ export const getCollectionItemsTool = {
       ),
     limit: z
       .number()
-      .optional()
+      .nullish()
       .describe(
-        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Recommended: 10-25.`,
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Recommended: 10-25. Pass null (or omit it) for the default of ${DEFAULT_LIMIT}.`,
       ),
     cursor: z
       .string()
-      .optional()
+      .nullish()
       .describe(
-        "Pagination cursor from a previous call's pagination.nextCursor for the same collection. Do not provide on the first call.",
+        "Pagination cursor from a previous call's pagination.nextCursor for the same collection. Pass null (or omit it) on the first call.",
       ),
   }),
 };

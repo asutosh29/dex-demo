@@ -334,6 +334,53 @@ describe("Dex tool errors via MCP and the agent", () => {
       expect(body.resultCount).toBe(1);
       expect(body.items).toEqual([expect.objectContaining({ id: item.id })]);
     });
+
+    it("treats null optional params as not given", async () => {
+      const app = await createApp();
+      const s = await seed(app);
+      await trpcMutation(app, s.signedIn.headers, "items.create", {
+        url: "https://example.com/quantum-rowing",
+        collectionId: s.alpha.id,
+      });
+
+      const page = await viaBoth<{
+        pagination: { hasMore: boolean };
+        collection: { items: unknown[] };
+      }>(app, s, "get_collection_items", {
+        collectionId: s.alpha.id,
+        limit: null,
+        cursor: null,
+      });
+      expect(page.collection.items).toHaveLength(1);
+
+      const found = await viaBoth<{ resultCount: number }>(
+        app,
+        s,
+        "search_items",
+        { query: "quantum rowing", limit: null, cursor: null },
+      );
+      expect(found.resultCount).toBe(1);
+
+      type Created = { collection: Collection };
+      const mcpRoot = await callMcpTool<Created>(
+        app,
+        s.key,
+        "create_collection",
+        { title: "Gamma", parentId: null },
+      );
+      const agentRoot = await viaAgent<Created>(app, s, "create_collection", {
+        title: "Delta",
+        parentId: null,
+      });
+      expect(mcpRoot.body.collection).toMatchObject({
+        title: "Gamma",
+        parentId: null,
+      });
+      expect(agentRoot.collection).toMatchObject({
+        title: "Delta",
+        parentId: null,
+      });
+    });
   });
 
   describe("collections the caller can't access", () => {
