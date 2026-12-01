@@ -18,6 +18,8 @@ const McpSettings = lazy(() => import("./pages/settings/mcp"));
 const ModelKeysSettings = lazy(() => import("./pages/settings/model-keys"));
 const Thread = lazy(() => import("./pages/chat/thread"));
 const NotFound = lazy(() => import("./pages/not-found"));
+const UiReview = lazy(() => import("./pages/ui-review"));
+const UiChatDemo = lazy(() => import("./pages/ui-review/chat-demo"));
 
 function LegacySubCollectionRedirect() {
   const { collectionId, subCollectionId } = useParams();
@@ -73,6 +75,8 @@ function App() {
                 element={<ModelKeysSettings />}
               />
               <Route path="/chat/:threadId?" element={<Thread />} />
+              <Route path="/ui" element={<UiReview />} />
+              <Route path="/ui/chat" element={<UiChatDemo />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />
