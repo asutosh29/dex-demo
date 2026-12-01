@@ -13,7 +13,7 @@ import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
 import type { Role } from "~/services/rbac";
 import { placedItemViews, type PlacedItemView } from "./item-view";
-import { emptyPageNote, ok, type OperationResult } from "./result";
+import { ok, pageNote, type OperationResult } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -155,7 +155,7 @@ export async function getCollectionItems(
 
   return ok({
     success: true as const,
-    ...emptyPageNote(page.length),
+    ...pageNote(page.length, hasMore),
     pagination: { hasMore, nextCursor },
     collection: {
       id: collection.id,

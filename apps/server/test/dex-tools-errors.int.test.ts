@@ -520,6 +520,58 @@ describe("Dex tool errors via MCP and the agent", () => {
       });
     });
 
+    it("the last page of items says there are no more after it", async () => {
+      const app = await createApp();
+      const s = await seed(app);
+      for (const url of [
+        "https://example.com/quantum-rowing",
+        "https://example.com/quantum-sailing",
+      ]) {
+        await trpcMutation(app, s.signedIn.headers, "items.create", {
+          url,
+          collectionId: s.alphaChild.id,
+        });
+      }
+
+      type Page = {
+        message?: string;
+        pagination: { hasMore: boolean; nextCursor: string | null };
+      };
+      const first = await viaBoth<Page>(app, s, "get_collection_items", {
+        collectionId: s.alphaChild.id,
+        limit: 1,
+      });
+      expect(first.message).toBeUndefined();
+      const last = await viaBoth<Page & { collection: { items: unknown[] } }>(
+        app,
+        s,
+        "get_collection_items",
+        {
+          collectionId: s.alphaChild.id,
+          limit: 1,
+          cursor: first.pagination.nextCursor,
+        },
+      );
+      expect(last.collection.items).toHaveLength(1);
+      expect(last.pagination).toEqual({ hasMore: false, nextCursor: null });
+      expect(last.message).toBe("No more items after this page.");
+
+      const firstHit = await viaBoth<Page>(app, s, "search_items", {
+        query: "quantum",
+        limit: 1,
+      });
+      expect(firstHit.message).toBeUndefined();
+      const lastHit = await viaBoth<Page & { resultCount: number }>(
+        app,
+        s,
+        "search_items",
+        { query: "quantum", limit: 1, cursor: firstHit.pagination.nextCursor },
+      );
+      expect(lastHit.resultCount).toBe(1);
+      expect(lastHit.pagination.hasMore).toBe(false);
+      expect(lastHit.message).toBe("No more items after this page.");
+    });
+
     it("paging past the end returns no items and says so", async () => {
       const app = await createApp();
       const s = await seed(app);
