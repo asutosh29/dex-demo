@@ -6,6 +6,8 @@ export type ChatContextType = ReturnType<typeof useChat> & {
   setSelectedModel: (model: string) => void;
   /** The assistant message whose run stopped at the agent's step limit. */
   stepLimitMessageId: string | null;
+  /** The last message of a run the user stopped. */
+  stoppedMessageId: string | null;
 };
 
 export const ChatContext = createContext<ChatContextType | undefined>(

@@ -24,6 +24,7 @@ import {
 } from "@repo/ui/components/ui/dialog";
 import { cn } from "@repo/ui/lib/utils";
 import { useKeyDialogStore } from "~/lib/stores/key-dialog-store";
+import { runLifecycleView } from "~/lib/run-lifecycle";
 
 interface ChatPromptInputProps {
   className?: string;
@@ -35,7 +36,7 @@ export function ChatPromptInput({
   sendMessage,
 }: ChatPromptInputProps) {
   const [text, setText] = useState("");
-  const { selectedModel, setSelectedModel, status, stop, messages } =
+  const { selectedModel, setSelectedModel, status, error, stop, messages } =
     useChatContext();
   const { threadId } = useParams<{ threadId: string }>();
   // Threads already warned about a prompt-cache reset (once per thread)
@@ -94,7 +95,11 @@ export function ChatPromptInput({
   }, [freeAllowance, hasKeyedModel, selectedModel, setSelectedModel]);
 
   const isNoModelAvailable = !hasKeyedModel && freePromptsLeft === 0;
-  const isGenerating = status === "streaming" || status === "submitted";
+  // A failed run shows the normal send button, not the SDK's error icon.
+  const { submitStatus, inProgress: isGenerating } = runLifecycleView({
+    status,
+    hasError: !!error,
+  });
 
   const handleModelChange = (model: string) => {
     const key = threadId ?? "new";
@@ -190,7 +195,7 @@ export function ChatPromptInput({
           </PromptInputTools>
 
           <PromptInputSubmit
-            status={status}
+            status={submitStatus}
             onStop={() => {
               stop();
             }}
