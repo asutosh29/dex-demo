@@ -43,15 +43,21 @@ export default function Thread() {
   }
   const chatId = threadId ?? newChatId;
 
+  // Run state belongs to this thread's chat; other threads keep their own.
+  const chat = useThreadChat(chatId);
+
   // A thread we just started exists only once its first message is sent,
-  // so its history isn't fetched (it would be THREAD_NOT_FOUND until then).
+  // so its history isn't fetched while this page holds its messages (it
+  // would be THREAD_NOT_FOUND until then). The navigation state survives a
+  // reload, so an empty chat after a reload still loads its history.
   const startedHere =
     (location.state as { startedHere?: boolean } | null)?.startedHere === true;
+  const holdsStartedChat = startedHere && chat.messages.length > 0;
   const { data: historyData, error: historyError } =
     trpc.threads.getHistory.useQuery(
       { threadId: threadId! },
       {
-        enabled: !!threadId && !startedHere,
+        enabled: !!threadId && !holdsStartedChat,
         retry: (failureCount, error) =>
           error.data?.code !== "THREAD_NOT_FOUND" && failureCount < 3,
         meta: { skipGlobalError: true },
@@ -59,8 +65,6 @@ export default function Thread() {
     );
   const threadNotFound = historyError?.data?.code === "THREAD_NOT_FOUND";
 
-  // Run state belongs to this thread's chat; other threads keep their own.
-  const chat = useThreadChat(chatId);
   const {
     messages,
     sendMessage,
