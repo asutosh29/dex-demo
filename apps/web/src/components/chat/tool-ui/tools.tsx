@@ -11,6 +11,10 @@ import {
   Wrench,
 } from "@repo/ui/icons";
 import { summarizePage } from "~/lib/chat/page-summary";
+import { Favicon, domain } from "./favicon";
+import { PageReaderDialog, type FetchedPage } from "./page-reader";
+
+export { Favicon };
 import { ToolLine, type ToolLineState } from "./tool-line";
 import { PanelQuery, ToolPanel, ToolRow, ToolRows } from "./tool-panel";
 
@@ -86,14 +90,6 @@ type ToolSpec = {
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
-const domain = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
-
 const shorten = (text: string, max = 48) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
@@ -130,16 +126,33 @@ function ItemRows({ items, ctx }: { items: ToolItem[]; ctx: ToolContext }) {
   );
 }
 
-/** A site's favicon, or a globe if it can't be loaded. */
-function Favicon({ url }: { url: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <Globe />;
+/**
+ * One row per fetched page (title and a clean excerpt); clicking a row
+ * opens the page in the reader. The full output is under Raw.
+ */
+function WebFetchPanel({ pages, raw }: { pages: FetchedPage[]; raw: unknown }) {
+  const [open, setOpen] = useState<FetchedPage | null>(null);
   return (
-    <img
-      src={`https://www.google.com/s2/favicons?domain=${domain(url)}&sz=32`}
-      alt=""
-      onError={() => setFailed(true)}
-    />
+    <>
+      <ToolPanel raw={raw}>
+        <ToolRows>
+          {pages.map((page) => {
+            const { title, excerpt } = summarizePage(page.rawContent);
+            return (
+              <ToolRow
+                key={page.url}
+                icon={<Favicon url={page.url} />}
+                title={title ?? domain(page.url)}
+                description={excerpt ?? undefined}
+                meta={title ? domain(page.url) : undefined}
+                onClick={() => setOpen(page)}
+              />
+            );
+          })}
+        </ToolRows>
+      </ToolPanel>
+      <PageReaderDialog page={open} onClose={() => setOpen(null)} />
+    </>
   );
 }
 
@@ -384,28 +397,11 @@ const SPECS: Record<ToolName, ToolSpec> = {
     },
     failed: () => "Couldn't read that page",
     interrupted: "Reading interrupted",
-    // One row per page: title and a clean excerpt. The full text is under Raw.
     panel: (c) => (
-      <ToolPanel raw={{ input: c.input, output: c.output }}>
-        <ToolRows>
-          {(
-            (c.output as { url: string; rawContent: string }[] | undefined) ??
-            []
-          ).map((page) => {
-            const { title, excerpt } = summarizePage(page.rawContent);
-            return (
-              <ToolRow
-                key={page.url}
-                icon={<Favicon url={page.url} />}
-                title={title ?? domain(page.url)}
-                description={excerpt ?? undefined}
-                meta={title ? domain(page.url) : undefined}
-                onClick={() => window.open(page.url, "_blank", "noopener")}
-              />
-            );
-          })}
-        </ToolRows>
-      </ToolPanel>
+      <WebFetchPanel
+        pages={(c.output as FetchedPage[] | undefined) ?? []}
+        raw={{ input: c.input, output: c.output }}
+      />
     ),
     group: (calls) => `Read ${plural(calls.length, "page")}`,
   },

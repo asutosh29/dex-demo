@@ -55,3 +55,41 @@ export function summarizePage(raw: string): PageSummary {
 
   return { title, excerpt: prose ?? candidates[0] ?? null };
 }
+
+/**
+ * A fetched page's markdown with the site chrome taken out, for rendering:
+ * keeps headings, prose and real list items (links stay links), drops nav
+ * rows, images, link-only lines and boilerplate.
+ */
+export function cleanPageMarkdown(raw: string): string {
+  const kept: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const withoutImages = line.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trimEnd();
+    const text = plain(withoutImages);
+    if (!text) {
+      if (kept.length && kept.at(-1) !== "") kept.push("");
+      continue;
+    }
+    if (BOILERPLATE.test(text)) continue;
+    // Headings and table rows are kept as they are.
+    if (/^\s*(?:#{1,6}\s|\|)/.test(withoutImages)) {
+      kept.push(withoutImages.trim());
+      continue;
+    }
+    const isListItem = /^\s*(?:[-*+]|\d+\.)\s/.test(withoutImages);
+    const linkOnly = /^\s*(?:[-*+]|\d+\.)?\s*\[[^\]]*\]\([^)]*\)\s*$/.test(
+      withoutImages,
+    );
+    if (linkOnly) continue;
+    if (
+      isListItem ? text.split(" ").length < 3 : isChrome(withoutImages, text)
+    ) {
+      continue;
+    }
+    kept.push(withoutImages);
+  }
+  return kept
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

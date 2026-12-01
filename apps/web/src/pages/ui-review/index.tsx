@@ -19,6 +19,7 @@ import {
 } from "~/components/chat/tool-ui/tools";
 import { ToolCalls } from "~/components/chat/tool-ui/tool-group";
 import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
+import { PageContentOptions } from "./page-content-options";
 import {
   addCall,
   COLLECTION_TITLES,
@@ -106,6 +107,13 @@ export default function UiReview() {
         note="The agent saves links one call at a time. A run of the same tool this long or longer collapses into one line."
       >
         <GroupingSimulation ctx={ctx} />
+      </Section>
+
+      <Section
+        title="Page content (options)"
+        note="Show the markdown the web search and page-reading tools return, not only a summary. Three ways to do it; each can render the markdown as returned or cleaned (nav rows, images, boilerplate removed)."
+      >
+        <PageContentOptions />
       </Section>
 
       <Section
