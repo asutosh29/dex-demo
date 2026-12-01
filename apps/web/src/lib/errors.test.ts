@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { TRPCClientError } from "@trpc/client";
 import type { AppRouter } from "@repo/server/trpc";
-import { GENERIC_ERROR_MESSAGE, resolveGlobalError } from "./errors";
+import {
+  chatErrorMessage,
+  GENERIC_ERROR_MESSAGE,
+  resolveGlobalError,
+} from "./errors";
 
 const trpcError = (
   message: string,
@@ -130,5 +134,35 @@ describe("resolveGlobalError for chat responses", () => {
       type: "toast",
       message: "No API key stored",
     });
+  });
+});
+
+describe("chatErrorMessage", () => {
+  it("shows the server's message for a failed run, e.g. a rate limit", () => {
+    const error = chatError({
+      error: {
+        code: "PROVIDER_RATE_LIMITED",
+        message:
+          "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
+      },
+    });
+
+    expect(chatErrorMessage(error)).toBe(
+      "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
+    );
+  });
+
+  it("shows a generic message for an internal error or no server answer", () => {
+    const internal = chatError({
+      error: {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Internal server error",
+      },
+    });
+
+    expect(chatErrorMessage(internal)).toBe(GENERIC_ERROR_MESSAGE);
+    expect(chatErrorMessage(new TypeError("Failed to fetch"))).toBe(
+      GENERIC_ERROR_MESSAGE,
+    );
   });
 });

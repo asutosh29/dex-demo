@@ -12,15 +12,19 @@ const usage = {
 
 /**
  * One scripted model step: answer with text, call a tool, fail mid-stream
- * after some text, or fail before producing any output.
+ * after some text, fail before producing any output, or reject the call
+ * itself the way a provider SDK does on an HTTP error (`APICallError`).
  */
 export type ScriptedStep =
   | { text: string }
   | { toolCall: { toolName: string; input: unknown; toolCallId?: string } }
   | { failWith: unknown }
-  | { failBeforeOutput: unknown };
+  | { failBeforeOutput: unknown }
+  | { rejectWith: unknown };
 
-function streamParts(step: ScriptedStep): StreamPart[] {
+function streamParts(
+  step: Exclude<ScriptedStep, { rejectWith: unknown }>,
+): StreamPart[] {
   if ("failBeforeOutput" in step) {
     return [{ type: "error", error: step.failBeforeOutput }];
   }
@@ -70,6 +74,7 @@ export function scriptedModel(steps: ScriptedStep[]) {
       const step: ScriptedStep = !tools?.length
         ? { text: TITLE }
         : (steps[calls++] ?? { text: "(end of script)" });
+      if ("rejectWith" in step) throw step.rejectWith;
       return {
         stream: simulateReadableStream<StreamPart>({
           chunks: streamParts(step),

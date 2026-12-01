@@ -17,6 +17,7 @@ import {
   MessageContent,
 } from "@repo/ui/components/ai-elements/message";
 import { useChatContext } from "~/components/providers/chat-context";
+import { chatErrorMessage } from "~/lib/errors";
 
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
@@ -51,6 +52,8 @@ export default function Thread() {
     sendMessage,
     setMessages,
     status,
+    error,
+    clearError,
     selectedModel,
     setSelectedModel,
     stepLimitMessageId,
@@ -108,8 +111,10 @@ export default function Thread() {
         threadId !== historyLoadedFor.current)
     ) {
       setMessages([]);
+      // A failed run belongs to the thread it ran in.
+      clearError();
     }
-  }, [threadId, setMessages]);
+  }, [threadId, setMessages, clearError]);
 
   // Sync history exactly once per thread navigation, skipping optimistic threads
   useEffect(() => {
@@ -206,6 +211,12 @@ export default function Thread() {
                 </MessageContent>
               </Message>
             ))}
+            {/* The last run failed; useChat clears this on the next send. */}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {chatErrorMessage(error)}
+              </p>
+            )}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
