@@ -235,7 +235,9 @@ export default function Thread() {
         ) : !historyLoaded ? (
           <div className="flex-1" aria-busy="true" />
         ) : (
-          <Conversation initial="instant">
+          // Keyed by thread: chats stay in memory between visits, so without
+          // a fresh scroller a thread would open at the last one's offset.
+          <Conversation key={chatId} initial="instant">
             <ConversationContent className="max-w-3xl mx-auto w-full">
               <LoadOlderMessages
                 hiddenCount={hiddenCount}
