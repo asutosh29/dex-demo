@@ -18,8 +18,15 @@ const McpSettings = lazy(() => import("./pages/settings/mcp"));
 const ModelKeysSettings = lazy(() => import("./pages/settings/model-keys"));
 const Thread = lazy(() => import("./pages/chat/thread"));
 const NotFound = lazy(() => import("./pages/not-found"));
-const UiReview = lazy(() => import("./pages/ui-review"));
-const UiChatDemo = lazy(() => import("./pages/ui-review/chat-demo"));
+// Review pages for the chat UI: dev builds only. In production the
+// condition is statically false, so Vite drops these imports and the
+// routes fall through to the not-found page.
+const UiReview = import.meta.env.DEV
+  ? lazy(() => import("./pages/ui-review"))
+  : null;
+const UiChatDemo = import.meta.env.DEV
+  ? lazy(() => import("./pages/ui-review/chat-demo"))
+  : null;
 
 function LegacySubCollectionRedirect() {
   const { collectionId, subCollectionId } = useParams();
@@ -75,8 +82,8 @@ function App() {
                 element={<ModelKeysSettings />}
               />
               <Route path="/chat/:threadId?" element={<Thread />} />
-              <Route path="/ui" element={<UiReview />} />
-              <Route path="/ui/chat" element={<UiChatDemo />} />
+              {UiReview && <Route path="/ui" element={<UiReview />} />}
+              {UiChatDemo && <Route path="/ui/chat" element={<UiChatDemo />} />}
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />
