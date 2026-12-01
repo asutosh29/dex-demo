@@ -15,6 +15,7 @@ import { TEST_ECHO } from "~/lib/chat/tools/utils";
 import { segmentParts, toToolCall, type ToolPart } from "~/lib/chat/tool-calls";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { ToolCalls } from "./tool-ui/tool-group";
+import { useItemPreview } from "./tool-ui/item-preview";
 import type { ToolContext } from "./tool-ui/tools";
 
 /** Back-to-back calls to one tool that collapse into a single line. */
@@ -51,17 +52,21 @@ export const MessageParts = ({
   const live = isLastMessage && isStreaming && !isStopped;
 
   const { data: collections } = useUserCollections();
+  // Item rows in tool panels open the same preview as the dashboard.
+  const { openItem, preview } = useItemPreview();
   const ctx = useMemo<ToolContext>(
     () => ({
       collectionTitles: Object.fromEntries(
         (collections ?? []).map((c) => [c.id, c.title]),
       ),
+      onOpenItem: openItem,
     }),
-    [collections],
+    [collections, openItem],
   );
 
   return (
     <>
+      {preview}
       {hasReasoning && (
         <Reasoning
           key={`${message.id}-reasoning-${message.id}`}
