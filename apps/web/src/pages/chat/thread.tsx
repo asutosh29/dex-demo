@@ -4,7 +4,7 @@ import {
   ConversationScrollButton,
 } from "@repo/ui/components/ai-elements/conversation";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
@@ -13,6 +13,7 @@ import { toAISdkV5Messages } from "@mastra/ai-sdk/ui";
 import { MessageParts } from "~/components/chat/message-parts";
 import { ThreadNotFound } from "~/components/chat/thread-not-found";
 import { LoadOlderMessages } from "~/components/chat/load-older-messages";
+import { chatScroll } from "~/lib/chat/scroll-memory";
 import {
   Message,
   MessageContent,
@@ -143,8 +144,17 @@ export default function Thread() {
   // arrive after that (new turns) are always shown.
   if (threadId && hasMessages && windowedThreadId !== threadId) {
     setWindowedThreadId(threadId);
-    setHiddenCount(Math.max(0, messages.length - MESSAGE_PAGE_SIZE));
+    // Back to a thread left mid-history: show the same messages as then.
+    const saved = chatScroll.get(threadId);
+    setHiddenCount(
+      saved
+        ? Math.min(saved.hiddenCount, messages.length)
+        : Math.max(0, messages.length - MESSAGE_PAGE_SIZE),
+    );
   }
+  // Whether this thread reopens where it was left, read once per thread so
+  // StickToBottom keeps one setting for its life.
+  const restoresScroll = useMemo(() => !!chatScroll.get(chatId), [chatId]);
 
   const showOlderMessages = useCallback(
     () => setHiddenCount((n) => Math.max(0, n - MESSAGE_PAGE_SIZE)),
@@ -237,9 +247,14 @@ export default function Thread() {
         ) : (
           // Keyed by thread: chats stay in memory between visits, so without
           // a fresh scroller a thread would open at the last one's offset.
-          <Conversation key={chatId} initial="instant">
+          <Conversation
+            key={chatId}
+            // A restored position must not be scrolled to the end.
+            initial={restoresScroll ? false : "instant"}
+          >
             <ConversationContent className="max-w-3xl mx-auto w-full">
               <LoadOlderMessages
+                chatId={chatId}
                 hiddenCount={hiddenCount}
                 onLoadMore={showOlderMessages}
               />

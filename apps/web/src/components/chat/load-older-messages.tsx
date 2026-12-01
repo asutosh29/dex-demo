@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { chatScroll } from "~/lib/chat/scroll-memory";
 
 /** The nearest ancestor that scrolls vertically. */
 function scrollParent(element: HTMLElement | null): HTMLElement | null {
@@ -11,38 +12,67 @@ function scrollParent(element: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/** Within this many px of the end counts as reading at the bottom. */
+const AT_BOTTOM = 70;
+
 /**
- * Sits at the top of a Conversation's content. It opens the thread already
- * scrolled to the bottom, and when the reader scrolls near the top it asks
- * for older messages, keeping whatever they were looking at in place while
- * those are added above it.
+ * Sits at the top of a Conversation's content. It opens the thread where
+ * the reader left it this visit, else at the bottom; and when the reader
+ * scrolls near the top it asks for older messages, keeping whatever they
+ * were looking at in place while those are added above it.
  *
- * `hiddenCount` is how many older messages are still hidden.
+ * `hiddenCount` is how many older messages are still hidden. A thread that
+ * restores a position must also be given `initial={false}` on its
+ * Conversation, so StickToBottom doesn't scroll it to the end.
  */
 export function LoadOlderMessages({
+  chatId,
   hiddenCount,
   onLoadMore,
 }: {
+  chatId: string;
   hiddenCount: number;
   onLoadMore: () => void;
 }) {
   const markerRef = useRef<HTMLDivElement>(null);
   const pending = useRef<{ height: number; top: number } | null>(null);
+  const hidden = useRef(hiddenCount);
+  hidden.current = hiddenCount;
   // Found from the DOM: the Conversation's own scroll ref is attached after
   // this child's layout effects run, too late for the first paint.
   const scroller = useCallback(() => scrollParent(markerRef.current), []);
 
-  // Open at the bottom before the first paint. StickToBottom's own initial
-  // scroll lands a frame later, which briefly shows the top of the thread
-  // (and would trip the load-more trigger below).
+  // Open where the reader left this thread, else at the bottom, before the
+  // first paint. StickToBottom's own initial scroll lands a frame later,
+  // which briefly shows the top of the thread (and would trip the
+  // load-more trigger below).
   useLayoutEffect(() => {
     const el = scroller();
     if (!el) return;
     // We restore the position ourselves; the browser's own scroll anchoring
     // would shift it a second time.
     el.style.overflowAnchor = "none";
-    el.scrollTop = el.scrollHeight;
-  }, [scroller]);
+    el.scrollTop = chatScroll.get(chatId)?.top ?? el.scrollHeight;
+  }, [scroller, chatId]);
+
+  // Remember where the reader is, to come back to it. At the bottom there's
+  // nothing to remember: the thread opens there anyway.
+  useEffect(() => {
+    const el = scroller();
+    if (!el) return;
+    const save = () => {
+      const atBottom =
+        el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM;
+      if (atBottom) chatScroll.clear(chatId);
+      else
+        chatScroll.set(chatId, {
+          top: el.scrollTop,
+          hiddenCount: hidden.current,
+        });
+    };
+    el.addEventListener("scroll", save, { passive: true });
+    return () => el.removeEventListener("scroll", save);
+  }, [scroller, chatId]);
 
   useEffect(() => {
     const marker = markerRef.current;
