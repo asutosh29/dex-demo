@@ -6,9 +6,10 @@ export type SharedErrorDetails = {
   UNAUTHORIZED: undefined;
 };
 
-export const invalidInput = (message: string) =>
+export const invalidInput = (message: string): DomainError<"INVALID_INPUT"> =>
   new DomainError("invalid", "INVALID_INPUT", message);
 
 export const unauthorized = (
   message = "You must be logged in to access this resource",
-) => new DomainError("unauthorized", "UNAUTHORIZED", message);
+): DomainError<"UNAUTHORIZED"> =>
+  new DomainError("unauthorized", "UNAUTHORIZED", message);

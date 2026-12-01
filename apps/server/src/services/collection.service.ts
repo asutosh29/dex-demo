@@ -1,4 +1,4 @@
-import { db } from "~/db/client";
+import { db, type DbTransaction } from "~/db/client";
 import {
   collectionsTable,
   collectionItemsTable,
@@ -364,21 +364,34 @@ export class CollectionService {
     const actor = await getActor(userId, collectionId);
     assertCan(actor, Action.ITEM_ADD);
 
-    const resolved = await resolveCollection(collectionId);
+    const { rootId } = await resolveCollection(collectionId);
 
-    await db.transaction(async (tx) => {
-      await tx
-        .insert(collectionItemsTable)
-        .values({ collectionId, itemId })
-        .onConflictDoNothing();
-
-      await tx
-        .update(collectionsTable)
-        .set({ updatedAt: new Date() })
-        .where(eq(collectionsTable.id, resolved.rootId));
-    });
+    await db.transaction((tx) =>
+      this.linkItem(tx, { collectionId, rootId }, itemId),
+    );
 
     return { success: true };
+  }
+
+  /**
+   * Puts an existing item in a collection within `tx` (a no-op if it's
+   * already there) and touches the root's updatedAt. No permission checks:
+   * callers do those.
+   */
+  async linkItem(
+    tx: DbTransaction,
+    placement: { collectionId: string; rootId: string },
+    itemId: string,
+  ): Promise<void> {
+    await tx
+      .insert(collectionItemsTable)
+      .values({ collectionId: placement.collectionId, itemId })
+      .onConflictDoNothing();
+
+    await tx
+      .update(collectionsTable)
+      .set({ updatedAt: new Date() })
+      .where(eq(collectionsTable.id, placement.rootId));
   }
 
   /**

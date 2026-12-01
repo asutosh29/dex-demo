@@ -189,32 +189,35 @@ describe("Dex tool errors via MCP and the agent", () => {
       });
     });
 
-    it.each(["ftp://example.com/file", "javascript:alert(1)", "not a url"])(
-      "rejects url %j and saves nothing",
-      async (url) => {
-        const app = await createApp();
-        const s = await seed(app);
+    it.each([
+      "ftp://example.com/file",
+      "javascript:alert(1)",
+      "not a url",
+      "example.com/page",
+      "//example.com/page",
+    ])("rejects url %j and saves nothing", async (url) => {
+      const app = await createApp();
+      const s = await seed(app);
 
-        const body = await viaBoth(app, s, "add_item_to_collection", {
-          collectionId: s.alpha.id,
-          url,
-        });
+      const body = await viaBoth(app, s, "add_item_to_collection", {
+        collectionId: s.alpha.id,
+        url,
+      });
 
-        expect(body).toEqual({
-          error: {
-            code: "INVALID_INPUT",
-            message: `url must be an http(s) URL such as https://example.com/page. Got "${url}".`,
-          },
-        });
-        const items = await viaBoth<{ collection: { items: unknown[] } }>(
-          app,
-          s,
-          "get_collection_items",
-          { collectionId: s.alpha.id },
-        );
-        expect(items.collection.items).toEqual([]);
-      },
-    );
+      expect(body).toEqual({
+        error: {
+          code: "INVALID_INPUT",
+          message: `url must be a full URL starting with http:// or https://, such as https://example.com/page. Got "${url}".`,
+        },
+      });
+      const items = await viaBoth<{ collection: { items: unknown[] } }>(
+        app,
+        s,
+        "get_collection_items",
+        { collectionId: s.alpha.id },
+      );
+      expect(items.collection.items).toEqual([]);
+    });
 
     it("rejects a blank or over-long title and trims a valid one", async () => {
       const app = await createApp();
@@ -441,26 +444,88 @@ describe("Dex tool errors via MCP and the agent", () => {
   });
 
   describe("empty results", () => {
-    it("are not errors", async () => {
+    it("are not errors and say there are no more items", async () => {
       const app = await createApp();
       const s = await seed(app);
 
       const empty = await viaBoth<{
         success: boolean;
+        message: string;
         pagination: { hasMore: boolean };
         collection: { items: unknown[] };
       }>(app, s, "get_collection_items", { collectionId: s.alphaChild.id });
       expect(empty.success).toBe(true);
       expect(empty.pagination.hasMore).toBe(false);
+      expect(empty.message).toBe("No more items");
       expect(empty.collection.items).toEqual([]);
 
-      const none = await viaBoth<{ resultCount: number; items: unknown[] }>(
+      const none = await viaBoth<{
+        resultCount: number;
+        message: string;
+        items: unknown[];
+        pagination: { hasMore: boolean };
+      }>(app, s, "search_items", { query: "nothing-matches-this" });
+      expect(none).toMatchObject({
+        resultCount: 0,
+        message: "No more items",
+        items: [],
+        pagination: { hasMore: false },
+      });
+    });
+
+    it("paging past the end returns no items and says so", async () => {
+      const app = await createApp();
+      const s = await seed(app);
+      await trpcMutation(app, s.signedIn.headers, "items.create", {
+        url: "https://example.com/quantum-rowing",
+        collectionId: s.alphaChild.id,
+      });
+      await trpcMutation(app, s.signedIn.headers, "items.create", {
+        url: "https://example.com/quantum-sailing",
+        collectionId: s.alphaChild.id,
+      });
+
+      type Page = {
+        message?: string;
+        pagination: { hasMore: boolean; nextCursor: string | null };
+        collection: { items: Array<{ id: string }> };
+      };
+      const first = await callMcpTool<Page>(
         app,
-        s,
-        "search_items",
-        { query: "nothing-matches-this" },
+        s.key,
+        "get_collection_items",
+        { collectionId: s.alphaChild.id, limit: 1 },
       );
-      expect(none).toMatchObject({ resultCount: 0, items: [] });
+      expect(first.body.message).toBeUndefined();
+      expect(first.body.pagination.hasMore).toBe(true);
+      // Remove the older item, the only one after the cursor, so the cursor
+      // now points past the end of the collection.
+      const older = await callMcpTool<Page>(
+        app,
+        s.key,
+        "get_collection_items",
+        {
+          collectionId: s.alphaChild.id,
+          limit: 1,
+          cursor: first.body.pagination.nextCursor,
+        },
+      );
+      await trpcMutation(app, s.signedIn.headers, "collections.removeItem", {
+        collectionId: s.alphaChild.id,
+        itemId: older.body.collection.items[0].id,
+      });
+
+      const past = await viaBoth<Page>(app, s, "get_collection_items", {
+        collectionId: s.alphaChild.id,
+        limit: 1,
+        cursor: first.body.pagination.nextCursor,
+      });
+      expect(past).toEqual({
+        success: true,
+        message: "No more items",
+        pagination: { hasMore: false, nextCursor: null },
+        collection: expect.objectContaining({ items: [], resultCount: 0 }),
+      });
     });
   });
 
@@ -468,7 +533,7 @@ describe("Dex tool errors via MCP and the agent", () => {
     it("return a generic error with no internals, logged once per call", async () => {
       const app = await createApp();
       const s = await seed(app);
-      vi.spyOn(itemService, "createItem").mockRejectedValue(
+      vi.spyOn(itemService, "enrichUrl").mockRejectedValue(
         new Error("connection to db-internal:5432 reset"),
       );
       const errorLog = vi.spyOn(logger, "error");

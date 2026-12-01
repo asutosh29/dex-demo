@@ -212,12 +212,12 @@ export function isAiProvider(provider: string): provider is AiProvider {
 }
 
 /** Whether `id` is a catalogue model served by `provider`. */
-export function isSupportedModel(provider: AiProvider, id: string) {
+export function isSupportedModel(provider: AiProvider, id: string): boolean {
   return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);
 }
 
 /** Whether catalogue model `id` under `provider` returns reasoning. Unknown models don't. */
-export function supportsReasoning(provider: AiProvider, id: string) {
+export function supportsReasoning(provider: AiProvider, id: string): boolean {
   return SUPPORTED_MODELS.some(
     (m) => m.provider === provider && m.id === id && m.reasoning === true,
   );
@@ -226,13 +226,7 @@ export function supportsReasoning(provider: AiProvider, id: string) {
 /** The server-funded free model offered to keyless users. */
 export const FREE_MODEL = SUPPORTED_MODELS.find((m) => m.free)!;
 
-/** Prompts a keyless user may send on the free model, lifetime. */
-export const FREE_PROMPT_LIMIT = 3;
-
-/** Server-funded web-tool calls (search and fetch combined) per keyless user, lifetime. */
-export const FREE_WEB_CALL_LIMIT = 30;
-
 /** Whether `id` under `provider` is the server-funded free model. */
-export function isFreeModel(provider: string, id: string) {
+export function isFreeModel(provider: string, id: string): boolean {
   return FREE_MODEL.provider === provider && FREE_MODEL.id === id;
 }

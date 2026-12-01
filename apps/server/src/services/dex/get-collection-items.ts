@@ -11,8 +11,9 @@ import { assertCanAccessCollection } from "./access";
 import type { OperationActor } from "./actor";
 import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
-import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import type { Role } from "~/services/rbac";
+import { placedItemViews, type PlacedItemView } from "./item-view";
+import { emptyPageNote, ok, type OperationResult } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -59,7 +60,20 @@ export type GetCollectionItemsInput = z.infer<
 export async function getCollectionItems(
   actor: OperationActor,
   input: GetCollectionItemsInput,
-) {
+): Promise<
+  OperationResult<{
+    success: true;
+    message?: string;
+    pagination: { hasMore: boolean; nextCursor: string | null };
+    collection: {
+      id: string;
+      title: string;
+      role: Role | null;
+      resultCount: number;
+      items: PlacedItemView[];
+    };
+  }>
+> {
   const collectionId = checkCollectionId("collectionId", input.collectionId);
   const limit =
     checkBounds("limit", input.limit, 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
@@ -140,7 +154,8 @@ export async function getCollectionItems(
       : null;
 
   return ok({
-    success: true,
+    success: true as const,
+    ...emptyPageNote(page.length),
     pagination: { hasMore, nextCursor },
     collection: {
       id: collection.id,

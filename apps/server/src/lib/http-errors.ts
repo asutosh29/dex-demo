@@ -6,7 +6,12 @@ import {
   INTERNAL_ERROR_MESSAGE,
   logBoundaryError,
 } from "~/lib/error-reporting";
-import { isDomainError, type ErrorKind } from "~/services/errors";
+import {
+  errorBody,
+  INTERNAL_SERVER_ERROR,
+  isDomainError,
+  type ErrorKind,
+} from "~/services/errors";
 
 const HTTP_STATUS_BY_KIND: Record<ErrorKind, ContentfulStatusCode> = {
   not_found: 404,
@@ -32,7 +37,7 @@ export function handleHttpError(fallbackLogger: Logger): ErrorHandler {
       logBoundaryError(logger, error);
       const { code, message, details } = error;
       return c.json(
-        { error: { code, message, details } },
+        errorBody(code, message, details),
         HTTP_STATUS_BY_KIND[error.kind],
       );
     }
@@ -44,12 +49,7 @@ export function handleHttpError(fallbackLogger: Logger): ErrorHandler {
 
     logBoundaryError(logger, error);
     return c.json(
-      {
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: INTERNAL_ERROR_MESSAGE,
-        },
-      },
+      errorBody(INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE),
       500,
     );
   };

@@ -2,11 +2,8 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { tavily } from "@tavily/core";
 import { env } from "~/lib/env";
+import { toolErrorSchema } from "~/services/dex/result";
 import { takeFreeWebCall } from "./free-web-call";
-
-const toolError = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
-});
 
 export const webFetch = createTool({
   id: "web-fetch",
@@ -20,7 +17,7 @@ export const webFetch = createTool({
       .describe("An array of webpage URLs to extract content from"),
   }),
   outputSchema: z.union([
-    toolError,
+    toolErrorSchema,
     z.array(
       z.object({
         url: z.string(),

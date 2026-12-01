@@ -12,7 +12,13 @@ import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { chatService } from "~/services/chat.service";
 import { freeAllowanceService } from "~/services/free-allowance.service";
-import { invalidInput, isDomainError, unauthorized } from "~/services/errors";
+import {
+  errorBody,
+  INTERNAL_SERVER_ERROR,
+  invalidInput,
+  isDomainError,
+  unauthorized,
+} from "~/services/errors";
 import {
   INTERNAL_ERROR_MESSAGE,
   logBoundaryError,
@@ -50,7 +56,7 @@ export const chatRequestSchema = z.strictObject({
  * come from the session and the validated body; the agent call is built
  * here rather than from the request body.
  */
-export function mountChat(app: ChatApp) {
+export function mountChat(app: ChatApp): void {
   app.post("/chat", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) throw unauthorized();
@@ -130,13 +136,13 @@ function streamErrorText(logger: Logger) {
     if (isDomainError(error)) {
       logBoundaryError(logger, error);
       const { code, message, details } = error;
-      return JSON.stringify({ error: { code, message, details } });
+      return JSON.stringify(errorBody(code, message, details));
     }
     // The agent has already logged the error itself at `error`.
     logger.debug("chat stream failed");
-    return JSON.stringify({
-      error: { code: "INTERNAL_SERVER_ERROR", message: INTERNAL_ERROR_MESSAGE },
-    });
+    return JSON.stringify(
+      errorBody(INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE),
+    );
   };
 }
 
@@ -151,27 +157,44 @@ const NON_OUTPUT_CHUNKS = new Set([
 ]);
 
 /**
- * Passes `stream` through unchanged, calling `onFailure` when it errors
- * (an error chunk, or the stream itself failing) before the model produced
- * any output.
+ * Passes `stream` through unchanged, calling `onFailure` when the run ends
+ * badly before the model produced any output: an error chunk, the stream
+ * itself erroring, or the stream being cancelled (e.g. the client went
+ * away). `onFailure` must be idempotent; several of these can happen.
  */
 function onFailureBeforeOutput<T extends { type: string }>(
   stream: ReadableStream<T>,
   onFailure: () => Promise<void>,
 ): ReadableStream<T> {
+  const reader = stream.getReader();
   let sawOutput = false;
   const failed = async () => {
     if (!sawOutput) await onFailure();
   };
-  return stream.pipeThrough(
-    new TransformStream<T, T>({
-      async transform(chunk, controller) {
-        if (chunk.type === "error") await failed();
-        else if (!NON_OUTPUT_CHUNKS.has(chunk.type)) sawOutput = true;
-        controller.enqueue(chunk);
-      },
-    }),
-  );
+  return new ReadableStream<T>({
+    async pull(controller) {
+      let next: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        await failed();
+        controller.error(error);
+        return;
+      }
+      if (next.done) {
+        controller.close();
+        return;
+      }
+      const chunk = next.value;
+      if (chunk.type === "error") await failed();
+      else if (!NON_OUTPUT_CHUNKS.has(chunk.type)) sawOutput = true;
+      controller.enqueue(chunk);
+    },
+    async cancel(reason) {
+      await failed();
+      await reader.cancel(reason);
+    },
+  });
 }
 
 /** Wraps `fn` so it runs at most once; later calls are no-ops. */

@@ -5,8 +5,8 @@ import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
 import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
-import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import { placedItemViews, type PlacedItemView } from "./item-view";
+import { ok, type OperationResult } from "./result";
 
 export const getItemsByIdTool = {
   name: "get_items_by_id",
@@ -32,7 +32,14 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 export async function getItemsById(
   actor: OperationActor,
   input: GetItemsByIdInput,
-) {
+): Promise<
+  OperationResult<{
+    success: true;
+    resultCount: number;
+    items: PlacedItemView[];
+    notFound: string[];
+  }>
+> {
   const itemIds = checkItemIds("itemIds", input.itemIds);
   const items = await db
     .select()
@@ -41,7 +48,7 @@ export async function getItemsById(
   const found = new Map(items.map((item) => [item.id, item]));
   const ordered = itemIds.flatMap((id) => found.get(id) ?? []);
   return ok({
-    success: true,
+    success: true as const,
     resultCount: ordered.length,
     items: await placedItemViews(actor, ordered),
     notFound: itemIds.filter((id) => !found.has(id)),

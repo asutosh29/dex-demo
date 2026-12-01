@@ -121,23 +121,18 @@ describe("agent Dex tools via /chat", () => {
   }
 
   describe("viewCollections", () => {
-    it("returns the signed-in user's root collections with their role", async () => {
+    it("lists every accessible collection flat, sub-collections with parentId", async () => {
       const app = await createApp();
-      const { signedIn, alpha } = await seed(app);
+      const { signedIn, alpha, alphaChild } = await seed(app);
 
       const output = await runTool<{
-        collections: Array<Record<string, unknown>>;
+        collections: Collection[];
       }>(app, signedIn, "viewCollections", {});
 
-      // Current behaviour: roots only (no sub-collections), as listed by
-      // collections.getUserCollections.
+      // Same shape as an MCP full_access key; the stranger's is never listed.
       expect(output.collections).toEqual([
-        expect.objectContaining({
-          id: alpha.id,
-          title: "Alpha",
-          role: "owner",
-          isShared: false,
-        }),
+        { id: alpha.id, title: "Alpha", parentId: null },
+        { id: alphaChild.id, title: "Alpha child", parentId: alpha.id },
       ]);
     });
   });
@@ -618,7 +613,7 @@ describe("agent Dex tools via /chat", () => {
         app,
         signedIn,
         "addItemToCollection",
-        { collectionId: alpha.id, url: "example.com/quantum-sailing" },
+        { collectionId: alpha.id, url: "https://example.com/quantum-sailing" },
       );
 
       expect(output).toEqual({

@@ -1,22 +1,17 @@
 import { MastraError } from "@mastra/core/error";
-import { TRPCError } from "@trpc/server";
+import type { StorageThreadType } from "@mastra/core/memory";
 import { mastra } from "~/mastra/index";
-import { threadNotFound } from "~/services/thread/errors";
+import {
+  threadNotFound,
+  threadStoreUnavailable,
+} from "~/services/thread/errors";
 
 async function getMastraMemory() {
   const agent = mastra.getAgent("dexAgent");
-  if (!agent) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Dex Agent not found instance",
-    });
-  }
+  if (!agent) throw threadStoreUnavailable("Dex agent not found");
   const memory = await agent.getMemory();
   if (!memory) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Memory configuration not found on Dex Agent",
-    });
+    throw threadStoreUnavailable("Memory not configured on the Dex agent");
   }
   return memory;
 }
@@ -26,7 +21,10 @@ async function getMastraMemory() {
  * to the user. A missing thread and someone else's thread both throw
  * `THREAD_NOT_FOUND`, so a caller can never learn that a thread exists.
  */
-export async function requireOwnedThread(userId: string, threadId: string) {
+export async function requireOwnedThread(
+  userId: string,
+  threadId: string,
+): Promise<StorageThreadType> {
   const memory = await getMastraMemory();
   const thread = await memory.getThreadById({ threadId });
   if (!thread || thread.resourceId !== userId) throw threadNotFound(threadId);

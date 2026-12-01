@@ -3,6 +3,7 @@ import {
   payloadOf,
   runTool,
   type OperationResult,
+  type ToolError,
 } from "~/services/dex/result";
 import { actorFromContext } from "./actor";
 
@@ -15,7 +16,7 @@ export async function runAgentTool<R extends OperationResult<unknown>>(
   tool: string,
   context: unknown,
   operation: (actor: OperationActor) => Promise<R>,
-) {
+): Promise<Extract<R, { ok: true }>["data"] | ToolError> {
   return payloadOf(
     await runTool(tool, () => operation(actorFromContext(context))),
   );

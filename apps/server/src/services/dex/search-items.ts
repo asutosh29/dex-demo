@@ -6,8 +6,8 @@ import { itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
 import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
-import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import { placedItemViews, type PlacedItemView } from "./item-view";
+import { emptyPageNote, ok, type OperationResult } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -47,7 +47,15 @@ export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
 export async function searchItems(
   actor: OperationActor,
   input: SearchItemsInput,
-) {
+): Promise<
+  OperationResult<{
+    query: string;
+    resultCount: number;
+    message?: string;
+    items: PlacedItemView[];
+    pagination: { hasMore: boolean; nextCursor: string | null };
+  }>
+> {
   const query = checkQuery("query", input.query);
   const limit =
     checkBounds("limit", input.limit, 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
@@ -91,6 +99,7 @@ export async function searchItems(
   return ok({
     query,
     resultCount: page.length,
+    ...emptyPageNote(page.length),
     items: await placedItemViews(actor, page),
     pagination: { hasMore, nextCursor },
   });

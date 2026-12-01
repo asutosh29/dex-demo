@@ -7,13 +7,10 @@ import { collectionService } from "~/services/collection.service";
 import { Action, can, getActor } from "~/services/rbac";
 import { assertCanAccessCollection, collectionIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
-import {
-  nestingTooDeepUnder,
-  noAccessibleCollection,
-  toolForbidden,
-} from "./errors";
+import { forbidden } from "~/services/rbac/errors";
+import { nestingTooDeepUnder, noAccessibleCollection } from "./errors";
 import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
-import { ok } from "./result";
+import { ok, type OperationResult } from "./result";
 
 /**
  * Each surface (agent, MCP) supplies its own model-visible description and
@@ -22,9 +19,16 @@ import { ok } from "./result";
 export function createCollectionTool(text: {
   description: string;
   parentIdDescription: string;
-}) {
+}): {
+  name: "create_collection";
+  description: string;
+  inputSchema: z.ZodObject<{
+    title: z.ZodString;
+    parentId: z.ZodOptional<z.ZodString>;
+  }>;
+} {
   return {
-    name: "create_collection",
+    name: "create_collection" as const,
     description: text.description,
     inputSchema: z.object({
       title: z
@@ -50,7 +54,13 @@ export type CreateCollectionInput = z.infer<
 export async function createCollection(
   actor: OperationActor,
   input: CreateCollectionInput,
-) {
+): Promise<
+  OperationResult<{
+    success: true;
+    collection: { id: string; title: string; parentId: string | null };
+    warning?: string;
+  }>
+> {
   const title = checkTitle("title", input.title);
   const parentId =
     input.parentId === undefined
@@ -58,7 +68,7 @@ export async function createCollection(
       : checkCollectionId("parentId", input.parentId);
 
   if (actor.type === "api_key" && !can(actor, Action.COLLECTION_CREATE)) {
-    throw toolForbidden(
+    throw forbidden(
       Action.COLLECTION_CREATE,
       "This API key is limited to specific collections, so it can't create collections. Tell the user to create it in Dex or use a full-access key.",
     );
@@ -72,7 +82,7 @@ export async function createCollection(
     }
     const member = await getActor(actor.userId, parentId);
     if (!can(member, Action.COLLECTION_UPDATE)) {
-      throw toolForbidden(
+      throw forbidden(
         Action.COLLECTION_UPDATE,
         `Your role in collection ${parentId} doesn't allow creating sub-collections there. Tell the user; an owner or admin of that collection can create it.`,
       );
@@ -87,7 +97,7 @@ export async function createCollection(
   );
 
   return ok({
-    success: true,
+    success: true as const,
     collection: {
       id: collection.id,
       title: collection.title,

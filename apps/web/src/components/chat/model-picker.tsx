@@ -223,11 +223,7 @@ const modelRowClass = (isSelected: boolean) =>
     isSelected && "bg-accent/60",
   );
 
-function ModelRowLabel({
-  model,
-}: {
-  model: { name: string; modelId: string };
-}) {
+function ModelRowLabel({ model }: { model: Model }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="truncate text-sm font-medium">{model.name}</div>
