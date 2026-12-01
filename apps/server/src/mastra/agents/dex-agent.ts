@@ -8,11 +8,14 @@ import { aiKeyService } from "~/services/ai-key.service";
 import { resolveModel, DEFAULT_MODEL } from "~/lib/model-resolver";
 import {
   AI_PROVIDERS,
-  isFreeModel,
+  FREE_PROVIDER,
+  isAiProvider,
   isSupportedModel,
-  type AiProvider,
 } from "~/constants/models";
-import { freeModelApiKey } from "~/services/free-allowance.service";
+import {
+  isFreeModel,
+  resolveFreeModel,
+} from "~/services/free-allowance/free-model";
 import { StripReasoningProcessor } from "../processors/strip-reasoning";
 import { RepeatFailureGuardProcessor } from "../processors/repeat-failure-guard";
 import { webFetch } from "../tools/web-fetch-tool";
@@ -33,8 +36,8 @@ import type { Mastra } from "@mastra/core/mastra";
 export const dexRequestContextSchema = z.object({
   userName: z.string().describe("First name or display name of the user"),
   provider: z
-    .enum(AI_PROVIDERS)
-    .describe("The AI provider selected by the user"),
+    .enum([...AI_PROVIDERS, FREE_PROVIDER])
+    .describe("The AI provider selected by the user, or `free`"),
   model: z
     .string()
     .describe("The specific model ID to request from the provider"),
@@ -63,7 +66,7 @@ async function resolveUserModel(
   },
   { reportWaits }: { reportWaits: boolean },
 ): Promise<MastraModelConfig> {
-  const provider = requestContext?.get("provider") as AiProvider | undefined;
+  const provider = requestContext?.get("provider") as string | undefined;
   const modelId = requestContext?.get("model") as string | undefined;
   const userId = requestContext?.get("userId") as string | undefined;
 
@@ -75,25 +78,32 @@ async function resolveUserModel(
     return DEFAULT_MODEL;
   }
 
+  const onWait = requestContext?.get(RATE_LIMIT_WAIT_KEY);
+  const onRateLimitWait =
+    reportWaits && typeof onWait === "function"
+      ? (onWait as (status: RunStatus) => void)
+      : undefined;
+
+  // Only the chat route sets `freeTier`, after checking the user may use the
+  // free model; the client can't supply request context.
+  if (provider === FREE_PROVIDER) {
+    if (
+      requestContext?.get("freeTier") !== true ||
+      !isFreeModel(provider, modelId)
+    ) {
+      throw modelUnsupported(provider, modelId);
+    }
+    logger?.info("Resolved free model", { modelId });
+    return resolveFreeModel({ onRateLimitWait });
+  }
+
   // A user's request never falls back to the server-funded default model:
   // key and model problems are domain errors the chat boundary reports.
-  if (!isSupportedModel(provider, modelId)) {
+  if (!isAiProvider(provider) || !isSupportedModel(provider, modelId)) {
     throw modelUnsupported(provider, modelId);
   }
-  // Only the chat route sets `freeTier`, after taking a free prompt; the
-  // client can't supply request context.
-  const freeTier = requestContext?.get("freeTier") === true;
-  const apiKey =
-    freeTier && isFreeModel(provider, modelId)
-      ? freeModelApiKey()
-      : await aiKeyService.getDecryptedKey(userId, provider);
-  const onWait = requestContext?.get(RATE_LIMIT_WAIT_KEY);
-  const model = resolveModel(provider, modelId, apiKey, {
-    onRateLimitWait:
-      reportWaits && typeof onWait === "function"
-        ? (onWait as (status: RunStatus) => void)
-        : undefined,
-  });
+  const apiKey = await aiKeyService.getDecryptedKey(userId, provider);
+  const model = resolveModel(provider, modelId, apiKey, { onRateLimitWait });
   logger?.info("Resolved model", { provider, modelId });
   return model;
 }

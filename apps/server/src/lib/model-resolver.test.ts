@@ -81,3 +81,36 @@ describe("resolveModel (openrouter)", () => {
     ]);
   });
 });
+
+describe("resolveModel (openai-compatible)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("calls Chat Completions at the given baseURL with the model ID as is", async () => {
+    const requests = stubChatCompletions();
+
+    const { text } = await generateText({
+      model: resolveModel(
+        "openai-compatible",
+        "deepseek/deepseek-v4.1-flash-1017-free",
+        "sk-free",
+        { baseURL: "https://api.example.test/v1" },
+      ),
+      prompt: "hi",
+    });
+
+    expect(text).toBe("hello");
+    expect(requests[0]).toMatchObject({
+      url: "https://api.example.test/v1/chat/completions",
+      authorization: "Bearer sk-free",
+      body: { model: "deepseek/deepseek-v4.1-flash-1017-free" },
+    });
+  });
+
+  it("refuses to resolve without a baseURL", () => {
+    expect(() => resolveModel("openai-compatible", "m", "k")).toThrow(
+      "openai-compatible needs a baseURL",
+    );
+  });
+});

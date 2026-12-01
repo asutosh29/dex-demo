@@ -14,11 +14,6 @@ export type Model = {
   description: string;
   reasoning?: boolean;
   toolCalling?: boolean;
-  /**
-   * The server-funded free model: offered only to users with no stored key,
-   * for a few lifetime prompts on the server's own provider key.
-   */
-  free?: boolean;
 };
 export const SUPPORTED_MODELS: Model[] = [
   // Groq
@@ -71,7 +66,6 @@ export const SUPPORTED_MODELS: Model[] = [
     description: "OpenAI's flagship open-weight model but smaller",
     reasoning: true,
     toolCalling: true,
-    free: true,
   },
   {
     provider: "groq",
@@ -223,10 +217,14 @@ export function supportsReasoning(provider: AiProvider, id: string): boolean {
   );
 }
 
-/** The server-funded free model offered to keyless users. */
-export const FREE_MODEL = SUPPORTED_MODELS.find((m) => m.free)!;
+/**
+ * The provider a chat request names for the server-funded free model. Its
+ * real provider, endpoint and model come from the server's FREE_MODEL_* env.
+ */
+export const FREE_PROVIDER = "free";
 
-/** Whether `id` under `provider` is the server-funded free model. */
-export function isFreeModel(provider: string, id: string): boolean {
-  return FREE_MODEL.provider === provider && FREE_MODEL.id === id;
-}
+/** A free model provider that speaks Chat Completions at FREE_MODEL_ENDPOINT. */
+export const OPENAI_COMPATIBLE = "openai-compatible";
+
+/** What a chat request may name as its provider: a catalogue one or the free model. */
+export type ChatProviderId = AiProvider | typeof FREE_PROVIDER;

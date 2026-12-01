@@ -54,3 +54,81 @@ describe("MASTRA_DEV", () => {
     expect(env.NODE_ENV).toBe("development");
   });
 });
+
+describe("free model env", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function loadEnvWith(vars: Record<string, string>) {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
+    return import("~/lib/env");
+  }
+
+  async function expectInvalid(vars: Record<string, string>, message: RegExp) {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(loadEnvWith(vars)).rejects.toThrow(
+      "Invalid environment variables",
+    );
+    expect(JSON.stringify(errors.mock.calls)).toMatch(message);
+    errors.mockRestore();
+  }
+
+  it("defaults to Groq's GPT-OSS 20B with 3 prompts and no admins", async () => {
+    const { env } = await loadEnvWith({ FREE_UNLIMITED_EMAILS: "" });
+    expect(env).toMatchObject({
+      FREE_MODEL_PROVIDER: "groq",
+      FREE_MODEL: "openai/gpt-oss-20b",
+      FREE_PROMPT_LIMIT: 3,
+      FREE_UNLIMITED_EMAILS: [],
+    });
+  });
+
+  it("requires FREE_MODEL_ENDPOINT for openai-compatible", async () => {
+    await expectInvalid(
+      { FREE_MODEL_PROVIDER: "openai-compatible", FREE_MODEL_API_KEY: "k" },
+      /FREE_MODEL_ENDPOINT is required/,
+    );
+  });
+
+  it("requires FREE_MODEL_API_KEY for a provider other than Groq", async () => {
+    await expectInvalid(
+      {
+        FREE_MODEL_PROVIDER: "openai-compatible",
+        FREE_MODEL_ENDPOINT: "https://api.example.test/v1",
+      },
+      /FREE_MODEL_API_KEY is required/,
+    );
+  });
+
+  it("rejects an unknown FREE_MODEL_PROVIDER", async () => {
+    await expectInvalid(
+      { FREE_MODEL_PROVIDER: "mistral" },
+      /FREE_MODEL_PROVIDER/,
+    );
+  });
+
+  it("reads FREE_PROMPT_LIMIT as a number or unlimited (null)", async () => {
+    expect(
+      (await loadEnvWith({ FREE_PROMPT_LIMIT: "10" })).env.FREE_PROMPT_LIMIT,
+    ).toBe(10);
+    expect(
+      (await loadEnvWith({ FREE_PROMPT_LIMIT: "unlimited" })).env
+        .FREE_PROMPT_LIMIT,
+    ).toBeNull();
+  });
+
+  it("rejects a FREE_PROMPT_LIMIT that is not a positive whole number", async () => {
+    await expectInvalid({ FREE_PROMPT_LIMIT: "0" }, /FREE_PROMPT_LIMIT/);
+    await expectInvalid({ FREE_PROMPT_LIMIT: "lots" }, /FREE_PROMPT_LIMIT/);
+  });
+
+  it("trims and lowercases FREE_UNLIMITED_EMAILS and drops blanks", async () => {
+    const { env } = await loadEnvWith({
+      FREE_UNLIMITED_EMAILS: " Admin@Example.TEST ,, other@example.test ,",
+    });
+    expect(env.FREE_UNLIMITED_EMAILS).toEqual([
+      "admin@example.test",
+      "other@example.test",
+    ]);
+  });
+});

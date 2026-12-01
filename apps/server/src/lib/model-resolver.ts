@@ -1,4 +1,4 @@
-import type { AiProvider } from "~/constants/models";
+import { OPENAI_COMPATIBLE, type AiProvider } from "~/constants/models";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -8,12 +8,16 @@ import type { RunStatus } from "~/services/chat/run-status";
 
 export const DEFAULT_MODEL = "groq/llama-3.3-70b-versatile";
 
-type ProviderOptions = { apiKey: string; fetch?: typeof globalThis.fetch };
+type ProviderOptions = {
+  apiKey: string;
+  baseURL?: string;
+  fetch?: typeof globalThis.fetch;
+};
 
 // Provider SDKs return different model spec versions (V2/V3); Mastra's
 // `MastraModelConfig` covers both and keeps the declaration emit portable.
 const PROVIDERS: Record<
-  AiProvider,
+  AiProvider | typeof OPENAI_COMPATIBLE,
   (id: string, opts: ProviderOptions) => MastraModelConfig
 > = {
   openai: (id, opts) => createOpenAI(opts)(id),
@@ -24,15 +28,20 @@ const PROVIDERS: Record<
   openrouter: (id, opts) =>
     createOpenAI({ ...opts, baseURL: "https://openrouter.ai/api/v1" }).chat(id),
   google: (id, opts) => createGoogleGenerativeAI(opts)(id),
+  // Any Chat Completions server at `baseURL` (the free model's endpoint).
+  [OPENAI_COMPATIBLE]: (id, opts) => createOpenAI(opts).chat(id),
 };
 
 export function resolveModel(
-  provider: AiProvider,
+  provider: AiProvider | typeof OPENAI_COMPATIBLE,
   modelId: string,
   apiKey: string,
   {
+    baseURL,
     onRateLimitWait,
   }: {
+    /** The server to call; required for `openai-compatible`. */
+    baseURL?: string;
     /** Called when a call is refused with 429 and Mastra will retry it. */
     onRateLimitWait?: (status: RunStatus) => void;
   } = {},
@@ -47,8 +56,13 @@ export function resolveModel(
     cleanModelId = modelId.slice(prefix.length);
   }
 
+  if (provider === OPENAI_COMPATIBLE && !baseURL) {
+    throw new Error(`${OPENAI_COMPATIBLE} needs a baseURL`);
+  }
+
   return factory(cleanModelId, {
     apiKey,
+    ...(baseURL && { baseURL }),
     ...(onRateLimitWait && { fetch: reportRateLimitWaits(onRateLimitWait) }),
   });
 }

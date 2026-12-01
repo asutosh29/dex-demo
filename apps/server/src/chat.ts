@@ -18,6 +18,7 @@ import {
   tokenLimitPause,
 } from "~/services/chat/run-status";
 import { freeAllowanceService } from "~/services/free-allowance.service";
+import { FREE_WEB_UNLIMITED_KEY } from "~/mastra/tools/free-web-call";
 import {
   errorBody,
   INTERNAL_SERVER_ERROR,
@@ -82,11 +83,12 @@ export function mountChat(app: ChatApp): void {
     } = parsed.data;
 
     // Setup failures are domain errors, answered by `app.onError`.
-    const { provider, freeTier } = await chatService.prepare(user.id, {
-      threadId,
-      provider: requestedProvider,
-      model,
-    });
+    const { provider, freeTier, promptTaken, unlimitedWebCalls } =
+      await chatService.prepare(user, {
+        threadId,
+        provider: requestedProvider,
+        model,
+      });
 
     const requestContext = new RequestContext();
     requestContext.set("userId", user.id);
@@ -95,6 +97,7 @@ export function mountChat(app: ChatApp): void {
     requestContext.set("provider", provider);
     requestContext.set("model", model);
     requestContext.set("freeTier", freeTier);
+    requestContext.set(FREE_WEB_UNLIMITED_KEY, unlimitedWebCalls);
     requestContext.set(MASTRA_RESOURCE_ID_KEY, user.id);
     requestContext.set(MASTRA_THREAD_ID_KEY, threadId);
     // Provider waits are shown to the user while they happen: a 429 the
@@ -105,7 +108,7 @@ export function mountChat(app: ChatApp): void {
     c.get("logger").debug({ provider, model, freeTier }, "chat request");
 
     // A free prompt is given back when the run fails before any output.
-    const refund = freeTier
+    const refund = promptTaken
       ? once(() => freeAllowanceService.refundPrompt(user.id))
       : undefined;
 

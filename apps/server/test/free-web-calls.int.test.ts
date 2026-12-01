@@ -59,8 +59,8 @@ function sendFree(app: App, headers: Headers) {
   return postChat(app, headers, {
     messages: [userMessage("Look this up")],
     threadId: randomUUID(),
-    provider: "groq",
-    model: "groq/openai/gpt-oss-20b",
+    provider: "free",
+    model: "free/openai/gpt-oss-20b",
   });
 }
 
@@ -141,6 +141,36 @@ describe("free-tier web-call cap", () => {
     expect(Array.isArray(toolOutput(body, "call-1"))).toBe(true);
     expect(tavilyCalls.search).toBe(1);
     expect(await webCallsUsed(user.id)).toBe(30);
+  });
+
+  it("never caps or counts web calls for a FREE_UNLIMITED_EMAILS admin", async () => {
+    const app = await createApp();
+    // Listed in .env.test as "free-web-admin@example.test"; case doesn't matter.
+    const { user, headers } = await createSignedInUser({
+      email: "FREE-WEB-ADMIN@example.test",
+    });
+    await db
+      .insert(freeUsageTable)
+      .values({ userId: user.id, promptsUsed: 0, webCallsUsed: 30 });
+
+    resolver.model = scriptedModel([
+      search("call-1"),
+      fetchPage("call-2"),
+      { text: "Answer with fresh web results." },
+    ]);
+    const { status, body } = await sendFree(app, headers);
+
+    expect(status).toBe(200);
+    expect(Array.isArray(toolOutput(body, "call-1"))).toBe(true);
+    expect(Array.isArray(toolOutput(body, "call-2"))).toBe(true);
+    expect(tavilyCalls).toEqual({ search: 1, extract: 1 });
+    expect(await webCallsUsed(user.id)).toBe(30);
+    expect(
+      await freeAllowanceService.consumeWebCall(
+        user.id,
+        " free-web-admin@EXAMPLE.test ",
+      ),
+    ).toBe(true);
   });
 
   it("parallel web calls can't exceed the cap", async () => {
