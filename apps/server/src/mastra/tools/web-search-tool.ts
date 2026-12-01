@@ -2,11 +2,8 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { tavily } from "@tavily/core";
 import { env } from "~/lib/env";
+import { toolErrorSchema } from "~/services/dex/result";
 import { takeFreeWebCall } from "./free-web-call";
-
-const toolError = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
-});
 
 export const webSearch = createTool({
   id: "web-search",
@@ -16,7 +13,7 @@ export const webSearch = createTool({
     query: z.string().min(1).max(50).describe("The search query"),
   }),
   outputSchema: z.union([
-    toolError,
+    toolErrorSchema,
     z.array(
       z.object({
         title: z.string().nullable(),

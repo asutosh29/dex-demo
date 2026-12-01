@@ -4,6 +4,7 @@ import type { CollectionErrorDetails } from "~/services/collection/errors";
 import type { ThreadErrorDetails } from "~/services/thread/errors";
 import type { WaitlistErrorDetails } from "~/services/waitlist.service";
 import type { ChatErrorDetails } from "~/services/chat/errors";
+import type { FreeAllowanceErrorDetails } from "~/services/free-allowance/errors";
 
 /**
  * What sort of failure an error is. Each transport boundary maps a kind to
@@ -28,7 +29,8 @@ export type DomainErrorDetails = SharedErrorDetails &
   CollectionErrorDetails &
   ThreadErrorDetails &
   WaitlistErrorDetails &
-  ChatErrorDetails;
+  ChatErrorDetails &
+  FreeAllowanceErrorDetails;
 
 export type DomainErrorCode = keyof DomainErrorDetails;
 

@@ -1,13 +1,34 @@
+import { z } from "zod";
 import { logBoundaryError } from "~/lib/error-reporting";
 import { logger } from "~/lib/logger";
-import { isDomainError } from "~/services/errors";
+import {
+  errorBody,
+  INTERNAL_SERVER_ERROR,
+  isDomainError,
+  type DomainError,
+  type ErrorBodyCode,
+} from "~/services/errors";
 import { noAccessibleCollection } from "./errors";
 
 /**
  * What every agent and MCP tool returns when it refuses or fails: a code the
  * caller can branch on and a message that tells the model what to do next.
+ * It is the shared error body without `details`; tools with an
+ * `outputSchema` (the web tools) list it as one of their outputs.
  */
-export type ToolError = { error: { code: string; message: string } };
+export const toolErrorSchema = z.object({
+  error: z.object({
+    code: z.custom<ErrorBodyCode>((code) => typeof code === "string"),
+    message: z.string(),
+  }),
+});
+
+export type ToolError = z.infer<typeof toolErrorSchema>;
+
+/** A domain error as a tool's refusal: its code and safe message. */
+export function toToolError({ code, message }: DomainError): ToolError {
+  return errorBody(code, message);
+}
 
 /**
  * Outcome of a Dex tool call. Operations return `ok(data)` and throw a
@@ -50,23 +71,18 @@ export async function runTool<R extends OperationResult<unknown>>(
 
 function toolError(tool: string, error: unknown): ToolError {
   if (isDomainError(error, "COLLECTION_NOT_FOUND")) {
-    const { code, message } = noAccessibleCollection(
-      error.details.collectionId,
-    );
-    return { error: { code, message } };
+    return toToolError(noAccessibleCollection(error.details.collectionId));
   }
-  if (isDomainError(error)) {
-    return { error: { code: error.code, message: error.message } };
-  }
-  return {
-    error: {
-      code: "INTERNAL_SERVER_ERROR",
-      message: `Something went wrong on our side while running ${tool}. Try once more; if it fails again, tell the user.`,
-    },
-  };
+  if (isDomainError(error)) return toToolError(error);
+  return errorBody(
+    INTERNAL_SERVER_ERROR,
+    `Something went wrong on our side while running ${tool}. Try once more; if it fails again, tell the user.`,
+  );
 }
 
 /** The tool payload for a result: its data, or the error object. */
-export const payloadOf = <R extends OperationResult<unknown>>(result: R) =>
+export const payloadOf = <R extends OperationResult<unknown>>(
+  result: R,
+): Extract<R, { ok: true }>["data"] | ToolError =>
   (result.ok ? result.data : result.error) as
     Extract<R, { ok: true }>["data"] | ToolError;
