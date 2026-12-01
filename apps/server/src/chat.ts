@@ -12,7 +12,13 @@ import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { chatService } from "~/services/chat.service";
 import { freeAllowanceService } from "~/services/free-allowance.service";
-import { invalidInput, isDomainError, unauthorized } from "~/services/errors";
+import {
+  errorBody,
+  INTERNAL_SERVER_ERROR,
+  invalidInput,
+  isDomainError,
+  unauthorized,
+} from "~/services/errors";
 import {
   INTERNAL_ERROR_MESSAGE,
   logBoundaryError,
@@ -130,13 +136,13 @@ function streamErrorText(logger: Logger) {
     if (isDomainError(error)) {
       logBoundaryError(logger, error);
       const { code, message, details } = error;
-      return JSON.stringify({ error: { code, message, details } });
+      return JSON.stringify(errorBody(code, message, details));
     }
     // The agent has already logged the error itself at `error`.
     logger.debug("chat stream failed");
-    return JSON.stringify({
-      error: { code: "INTERNAL_SERVER_ERROR", message: INTERNAL_ERROR_MESSAGE },
-    });
+    return JSON.stringify(
+      errorBody(INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE),
+    );
   };
 }
 
@@ -167,7 +173,7 @@ function onFailureBeforeOutput<T extends { type: string }>(
   };
   return new ReadableStream<T>({
     async pull(controller) {
-      let next: ReadableStreamReadResult<T>;
+      let next: Awaited<ReturnType<typeof reader.read>>;
       try {
         next = await reader.read();
       } catch (error) {
