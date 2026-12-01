@@ -6,20 +6,21 @@ import {
   type ReactNode,
 } from "react";
 import { trpc } from "~/lib/trpc";
+import { useCollectionQuery } from "~/lib/hooks/use-collection-query";
 import type { RouterOutputs } from "~/lib/trpc";
 
 type CollectionData = RouterOutputs["collections"]["get"];
 type FilterType = "link" | "note";
 
 type SubCollectionUpdater =
-  | string
-  | null
-  | ((prev: string | null) => string | null);
+  string | null | ((prev: string | null) => string | null);
 
 interface CollectionContextValue {
   state: {
     collection: CollectionData | undefined;
     isLoading: boolean;
+    /** The collection doesn't exist or isn't the viewer's. */
+    notFound: boolean;
     filter: FilterType;
     activeSubCollection: string | null;
     items: CollectionData["items"];
@@ -63,10 +64,12 @@ export function CollectionProvider({
   onSubCollectionChange,
   children,
 }: CollectionProviderProps) {
-  const { data: collection, isLoading } = trpc.collections.get.useQuery(
-    { id: collectionId },
-    { enabled: !!collectionId },
-  );
+  const {
+    data: collection,
+    isLoading,
+    error,
+  } = useCollectionQuery(collectionId);
+  const notFound = error?.data?.code === "COLLECTION_NOT_FOUND";
 
   const utils = trpc.useUtils();
 
@@ -102,6 +105,7 @@ export function CollectionProvider({
       state: {
         collection,
         isLoading,
+        notFound,
         filter,
         activeSubCollection,
         items,
@@ -113,6 +117,7 @@ export function CollectionProvider({
     [
       collection,
       isLoading,
+      notFound,
       filter,
       activeSubCollection,
       items,

@@ -8,18 +8,21 @@ import { CollectionFilters } from "./collection-filters";
 import { CollectionItems } from "./collection-items";
 import { CollectionEmptyState } from "./collection-empty-state";
 import { CollectionSkeleton } from "./collection-skeleton";
+import { CollectionNotFound } from "./collection-not-found";
 import { useCollection } from "./collection-context";
 
 type FilterType = "link" | "note";
 type SubCollectionUpdater =
-  | string
-  | null
-  | ((prev: string | null) => string | null);
+  string | null | ((prev: string | null) => string | null);
 
 function CollectionContent() {
   const {
-    state: { isLoading, collection, items },
+    state: { isLoading, notFound, collection, items },
   } = useCollection();
+
+  if (notFound) {
+    return <CollectionNotFound />;
+  }
 
   if (isLoading) {
     return <CollectionSkeleton />;
