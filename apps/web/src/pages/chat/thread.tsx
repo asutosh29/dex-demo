@@ -4,7 +4,7 @@ import {
   ConversationScrollButton,
 } from "@repo/ui/components/ai-elements/conversation";
 
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
@@ -62,7 +62,9 @@ export default function Thread() {
     setSelectedModel,
     stepLimitMessageId,
     stoppedMessageId,
+    providerWait,
   } = useChatContext();
+  const now = useNow(providerWait !== null);
 
   const activeThreadIdKey = threadId || "new";
 
@@ -134,9 +136,11 @@ export default function Thread() {
   }, [historyData, threadId, setMessages]);
 
   const isStreaming = status === "streaming";
-  const { showThinking, showError } = runLifecycleView({
+  const { showThinking, showError, waitNotice } = runLifecycleView({
     status,
     hasError: !!error,
+    wait: providerWait,
+    now,
   });
   const showGreeting = !threadId && messages.length === 0;
 
@@ -238,6 +242,11 @@ export default function Thread() {
                 <Shimmer>Thinking…</Shimmer>
               </div>
             )}
+            {waitNotice && (
+              <div role="status" className="text-sm text-muted-foreground">
+                {waitNotice}
+              </div>
+            )}
             {/* The last run failed; useChat clears this on the next send or retry. */}
             {showError && error && (
               <div
@@ -272,4 +281,15 @@ export default function Thread() {
 
 function StoppedNote() {
   return <p className="text-sm text-muted-foreground">Stopped.</p>;
+}
+
+/** The current time, re-read every quarter second while `ticking`. */
+function useNow(ticking: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  return now;
 }

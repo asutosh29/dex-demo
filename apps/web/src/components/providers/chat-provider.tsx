@@ -13,6 +13,8 @@ import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import { ChatContext, type ChatContextType } from "./chat-context";
 import { handleGlobalError } from "~/lib/global-error-handler";
 import { trpc } from "~/lib/trpc";
+import type { ProviderWait } from "~/lib/run-lifecycle";
+import type { RunStatus } from "@repo/server/run-status";
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
@@ -69,10 +71,20 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     null,
   );
   const [stoppedMessageId, setStoppedMessageId] = useState<string | null>(null);
+  const [providerWait, setProviderWait] = useState<ProviderWait | null>(null);
   const chat = useChat({
     transport,
     experimental_throttle: 400,
+    // The server announces provider waits as transient data parts.
+    onData: (part) => {
+      if (part.type !== "data-run-status") return;
+      setProviderWait({
+        status: part.data as RunStatus,
+        receivedAt: Date.now(),
+      });
+    },
     onFinish: ({ message, messages, finishReason, isAbort, isError }) => {
+      setProviderWait(null);
       // A run the user stopped is marked on the last message it left (the
       // partial reply, or the user's message when nothing came back yet).
       setStoppedMessageId(isAbort ? (messages.at(-1)?.id ?? null) : null);
@@ -86,6 +98,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
       void utils.freeAllowance.status.invalidate();
     },
     onError: (error) => {
+      setProviderWait(null);
       console.log("error", error);
       handleGlobalError(error);
       void utils.freeAllowance.status.invalidate();
@@ -108,6 +121,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     setSelectedModel: handleModelChange,
     stepLimitMessageId,
     stoppedMessageId,
+    providerWait,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

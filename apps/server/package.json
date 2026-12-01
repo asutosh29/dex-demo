@@ -10,6 +10,10 @@
       "types": "./dist/src/constants/models.d.ts",
       "default": "./src/constants/models.ts"
     },
+    "./run-status": {
+      "types": "./dist/src/services/chat/run-status.d.ts",
+      "default": "./src/services/chat/run-status.ts"
+    },
     "./rbac/helpers": {
       "types": "./dist/src/services/rbac/helpers.d.ts",
       "default": "./src/services/rbac/helpers.ts"
