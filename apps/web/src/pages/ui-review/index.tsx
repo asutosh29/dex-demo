@@ -20,6 +20,7 @@ import {
 import { ToolCalls } from "~/components/chat/tool-ui/tool-group";
 import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
 import { PageContentOptions } from "./page-content-options";
+import { CollectionListOptions } from "./collection-list-options";
 import {
   addCall,
   COLLECTION_TITLES,
@@ -114,6 +115,13 @@ export default function UiReview() {
         note="Show the markdown the web search and page-reading tools return, not only a summary. Three ways to do it; each can render the markdown as returned or cleaned (nav rows, images, boilerplate removed)."
       >
         <PageContentOptions />
+      </Section>
+
+      <Section
+        title="Sub-collections"
+        note="Each collection opens into its sub-collections as a tree; on hover, the arrow beside the chevron opens the collection. The title counts top-level rows, with sub-collections in the subtitle."
+      >
+        <CollectionListOptions />
       </Section>
 
       <Section

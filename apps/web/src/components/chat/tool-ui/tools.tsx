@@ -13,6 +13,7 @@ import {
 import { summarizePage } from "~/lib/chat/page-summary";
 import { Favicon, domain } from "./favicon";
 import { PageReaderDialog, type FetchedPage } from "./page-reader";
+import { CollectionRows, collectionCounts } from "./collection-rows";
 
 export { Favicon };
 import { ToolLine, type ToolLineState } from "./tool-line";
@@ -98,6 +99,10 @@ const placementLabel = (p: Placement) =>
 
 const collectionName = (id: unknown, ctx: ToolContext) =>
   typeof id === "string" ? (ctx.collectionTitles?.[id] ?? "a collection") : "";
+
+/** Collections in a viewCollections output. */
+const listedOf = (output: unknown): ToolCollection[] =>
+  (output as { collections?: ToolCollection[] } | undefined)?.collections ?? [];
 
 /** Items in a tool's output: top level for search, under `collection` for get_collection_items. */
 const itemsOf = (output: unknown): ToolItem[] => {
@@ -223,46 +228,22 @@ const SPECS: Record<ToolName, ToolSpec> = {
   viewCollections: {
     icon: <Folders />,
     running: () => "Looking at your collections…",
+    // The title counts the rows the panel shows; sub-collections go in
+    // the subtitle.
     done: (c) =>
-      `Viewed ${plural(
-        (c.output as { collections?: unknown[] })?.collections?.length ?? 0,
-        "collection",
-      )}`,
+      `Viewed ${plural(collectionCounts(listedOf(c.output)).rows, "collection")}`,
+    subtitle: (c) => {
+      if (c.state !== "done") return undefined;
+      const { subs } = collectionCounts(listedOf(c.output));
+      return subs ? plural(subs, "sub-collection") : undefined;
+    },
     failed: () => "Couldn't list collections",
     interrupted: "Listing interrupted",
-    panel: (c) => {
-      const collections =
-        (c.output as { collections?: ToolCollection[] })?.collections ?? [];
-      const roots = collections.filter((col) => !col.parentId);
-      return (
-        <ToolPanel raw={{ output: c.output }}>
-          <ToolRows>
-            {roots.map((root) => {
-              const subs = collections.filter(
-                (col) => col.parentId === root.id,
-              );
-              return (
-                <ToolRow
-                  key={root.id}
-                  icon={<Hash />}
-                  title={root.title}
-                  description={
-                    subs.length
-                      ? subs.map((s) => s.title).join(" · ")
-                      : undefined
-                  }
-                  meta={
-                    subs.length
-                      ? plural(subs.length, "sub-collection")
-                      : undefined
-                  }
-                />
-              );
-            })}
-          </ToolRows>
-        </ToolPanel>
-      );
-    },
+    panel: (c) => (
+      <ToolPanel raw={{ output: c.output }}>
+        <CollectionRows collections={listedOf(c.output)} />
+      </ToolPanel>
+    ),
     group: (calls) => `Looked at collections ${calls.length}×`,
   },
 
