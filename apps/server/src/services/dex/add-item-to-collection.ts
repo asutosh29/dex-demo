@@ -6,9 +6,9 @@ import { resolveCollection } from "~/services/collection/resolve";
 import { collectionService } from "~/services/collection.service";
 import { itemService, type ItemPlacement } from "~/services/item.service";
 import { Action, can, getActor } from "~/services/rbac";
+import { forbidden } from "~/services/rbac/errors";
 import { assertCanAccessCollection, itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
-import { toolForbidden } from "./errors";
 import { checkCollectionId, checkUrl } from "./input";
 import { placedItemViews } from "./item-view";
 import { ok } from "./result";
@@ -63,7 +63,7 @@ export async function addItemToCollection(
     !can(member, Action.ITEM_ADD) ||
     (actor.type === "api_key" && !can(actor, Action.ITEM_ADD, rootId))
   ) {
-    throw toolForbidden(
+    throw forbidden(
       Action.ITEM_ADD,
       `You can't add items to collection ${collectionId}. Tell the user; an owner or admin of that collection can add it.`,
     );

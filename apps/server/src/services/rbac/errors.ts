@@ -6,12 +6,12 @@ export type RbacErrorDetails = {
   FORBIDDEN: { action: Action };
 };
 
-export type RbacErrorCode = keyof RbacErrorDetails;
-
-export const forbidden = (action: Action) =>
-  new DomainError(
-    "forbidden",
-    "FORBIDDEN",
-    "You don't have permission to do that",
-    { details: { action } },
-  );
+/**
+ * The actor may not perform `action`. `message` lets a caller (e.g. the Dex
+ * tools) say what to do next in its own words.
+ */
+export const forbidden = (
+  action: Action,
+  message = "You don't have permission to do that",
+): DomainError<"FORBIDDEN"> =>
+  new DomainError("forbidden", "FORBIDDEN", message, { details: { action } });

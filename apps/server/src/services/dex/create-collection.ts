@@ -7,11 +7,8 @@ import { collectionService } from "~/services/collection.service";
 import { Action, can, getActor } from "~/services/rbac";
 import { assertCanAccessCollection, collectionIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
-import {
-  nestingTooDeepUnder,
-  noAccessibleCollection,
-  toolForbidden,
-} from "./errors";
+import { forbidden } from "~/services/rbac/errors";
+import { nestingTooDeepUnder, noAccessibleCollection } from "./errors";
 import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
 import { ok } from "./result";
 
@@ -58,7 +55,7 @@ export async function createCollection(
       : checkCollectionId("parentId", input.parentId);
 
   if (actor.type === "api_key" && !can(actor, Action.COLLECTION_CREATE)) {
-    throw toolForbidden(
+    throw forbidden(
       Action.COLLECTION_CREATE,
       "This API key is limited to specific collections, so it can't create collections. Tell the user to create it in Dex or use a full-access key.",
     );
@@ -72,7 +69,7 @@ export async function createCollection(
     }
     const member = await getActor(actor.userId, parentId);
     if (!can(member, Action.COLLECTION_UPDATE)) {
-      throw toolForbidden(
+      throw forbidden(
         Action.COLLECTION_UPDATE,
         `Your role in collection ${parentId} doesn't allow creating sub-collections there. Tell the user; an owner or admin of that collection can create it.`,
       );

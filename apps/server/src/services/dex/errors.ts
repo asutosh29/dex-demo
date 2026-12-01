@@ -1,6 +1,5 @@
 import { nestingTooDeep } from "~/services/collection/errors";
 import { DomainError } from "~/services/errors";
-import type { Action } from "~/services/rbac";
 
 /*
  * Refusals the Dex tools return to the agent or an MCP client. Each message
@@ -29,7 +28,3 @@ export const nestingTooDeepUnder = (
     root.id,
     `Collection ${parentId} is already a sub-collection, and collections nest only one level deep. To create a sibling, use its root "${root.title}" (${root.id}) as parentId; or ask the user where it should go.`,
   );
-
-/** The caller can see the collection but may not do this there. */
-export const toolForbidden = (action: Action, message: string) =>
-  new DomainError("forbidden", "FORBIDDEN", message, { details: { action } });

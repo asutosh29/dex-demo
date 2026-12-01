@@ -7,8 +7,6 @@ export type CollectionErrorDetails = {
   NESTING_TOO_DEEP: { collectionId: string; rootId: string };
 };
 
-export type CollectionErrorCode = keyof CollectionErrorDetails;
-
 export const collectionNotFound = (collectionId: string) =>
   new DomainError(
     "not_found",
