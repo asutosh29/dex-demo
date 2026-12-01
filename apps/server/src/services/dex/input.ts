@@ -46,14 +46,18 @@ export function checkItemIds(field: string, values: string[]): string[] {
   return ids;
 }
 
-/** A whole number from `min` to `max`, or `undefined` when not given. */
+/**
+ * A whole number from `min` to `max`, or `undefined` when not given. Null
+ * means not given: models on an OpenAI-style schema pass null for an unused
+ * optional field.
+ */
 export function checkBounds(
   field: string,
-  value: number | undefined,
+  value: number | null | undefined,
   min: number,
   max: number,
 ): number | undefined {
-  if (value === undefined) return undefined;
+  if (value == null) return undefined;
   if (!Number.isInteger(value) || value < min || value > max) {
     throw invalidInput(
       `${field} must be a whole number from ${min} to ${max}. Got ${value}.`,

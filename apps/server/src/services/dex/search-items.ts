@@ -7,7 +7,7 @@ import type { OperationActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
 import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
-import { emptyPageNote, ok, type OperationResult } from "./result";
+import { ok, pageNote, type OperationResult } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -24,15 +24,15 @@ export const searchItemsTool = {
       ),
     limit: z
       .number()
-      .optional()
+      .nullish()
       .describe(
-        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Default: ${DEFAULT_LIMIT}.`,
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Pass null (or omit it) for the default of ${DEFAULT_LIMIT}.`,
       ),
     cursor: z
       .string()
-      .optional()
+      .nullish()
       .describe(
-        "Pagination cursor from a previous call's pagination.nextCursor for the same query. Do not provide on the first call.",
+        "Pagination cursor from a previous call's pagination.nextCursor for the same query. Pass null (or omit it) on the first call.",
       ),
   }),
 };
@@ -99,7 +99,7 @@ export async function searchItems(
   return ok({
     query,
     resultCount: page.length,
-    ...emptyPageNote(page.length),
+    ...pageNote(page.length, hasMore),
     items: await placedItemViews(actor, page),
     pagination: { hasMore, nextCursor },
   });

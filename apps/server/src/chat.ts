@@ -11,6 +11,7 @@ import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { chatService } from "~/services/chat.service";
+import { fromProviderFailure } from "~/services/chat/errors";
 import { freeAllowanceService } from "~/services/free-allowance.service";
 import {
   errorBody,
@@ -128,8 +129,9 @@ export function mountChat(app: ChatApp): void {
  * Serializes a failure after streaming has started into the stream's error
  * part: `errorText` is the JSON `{ error: { code, message, details? } }`,
  * the same body a setup failure is answered with, so clients read both the
- * same way. Anything that isn't a domain error is sent as a generic
- * INTERNAL_SERVER_ERROR with no internals.
+ * same way. A failed model call is sent as PROVIDER_RATE_LIMITED (a 429) or
+ * PROVIDER_ERROR with a safe message, never the provider's own. Anything
+ * else is sent as a generic INTERNAL_SERVER_ERROR with no internals.
  */
 function streamErrorText(logger: Logger) {
   return (error: unknown): string => {
@@ -139,6 +141,12 @@ function streamErrorText(logger: Logger) {
       return JSON.stringify(errorBody(code, message, details));
     }
     // The agent has already logged the error itself at `error`.
+    const providerFailure = fromProviderFailure(error);
+    if (providerFailure) {
+      const { code, message } = providerFailure;
+      logger.debug({ code }, "chat stream failed");
+      return JSON.stringify(errorBody(code, message));
+    }
     logger.debug("chat stream failed");
     return JSON.stringify(
       errorBody(INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE),

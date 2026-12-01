@@ -42,14 +42,22 @@ export const ok = <T>(data: T): OperationResult<T> => ({ ok: true, data });
 /** What a paginated tool says when a page holds no items. */
 export const NO_MORE_ITEMS = "No more items";
 
+/** What a paginated tool says on its last page of items. */
+export const NO_MORE_AFTER_PAGE = "No more items after this page.";
+
 /**
- * `{ message: "No more items" }` for an empty page (an empty collection, no
- * matches, or a cursor past the end), else nothing. Not an error.
+ * Tells the model where paging ends, so it stops asking for more. An empty
+ * page (an empty collection, no matches, or a cursor past the end) says
+ * "No more items"; the last non-empty page says there are none after it;
+ * any other page says nothing. Not an error.
  */
-export const emptyPageNote = (
+export const pageNote = (
   pageLength: number,
-): { message?: typeof NO_MORE_ITEMS } =>
-  pageLength === 0 ? { message: NO_MORE_ITEMS } : {};
+  hasMore: boolean,
+): { message?: typeof NO_MORE_ITEMS | typeof NO_MORE_AFTER_PAGE } => {
+  if (pageLength === 0) return { message: NO_MORE_ITEMS };
+  return hasMore ? {} : { message: NO_MORE_AFTER_PAGE };
+};
 
 /**
  * The one wrapper around every Dex tool call, for both surfaces. A domain

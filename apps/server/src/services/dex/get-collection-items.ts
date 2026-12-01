@@ -13,7 +13,7 @@ import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
 import type { Role } from "~/services/rbac";
 import { placedItemViews, type PlacedItemView } from "./item-view";
-import { emptyPageNote, ok, type OperationResult } from "./result";
+import { ok, pageNote, type OperationResult } from "./result";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
@@ -30,15 +30,15 @@ export const getCollectionItemsTool = {
       ),
     limit: z
       .number()
-      .optional()
+      .nullish()
       .describe(
-        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Recommended: 10-25.`,
+        `Number of items to fetch: a whole number from 1 to ${MAX_LIMIT}. Recommended: 10-25. Pass null (or omit it) for the default of ${DEFAULT_LIMIT}.`,
       ),
     cursor: z
       .string()
-      .optional()
+      .nullish()
       .describe(
-        "Pagination cursor from a previous call's pagination.nextCursor for the same collection. Do not provide on the first call.",
+        "Pagination cursor from a previous call's pagination.nextCursor for the same collection. Pass null (or omit it) on the first call.",
       ),
   }),
 };
@@ -155,7 +155,7 @@ export async function getCollectionItems(
 
   return ok({
     success: true as const,
-    ...emptyPageNote(page.length),
+    ...pageNote(page.length, hasMore),
     pagination: { hasMore, nextCursor },
     collection: {
       id: collection.id,

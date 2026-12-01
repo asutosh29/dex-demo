@@ -50,6 +50,18 @@ export function resolveGlobalError(
   return { type: "toast", message: serverError.message };
 }
 
+/**
+ * The text shown in the thread for a chat run that failed: the server's
+ * message for an error it meant to send (a rate limit, a provider error, a
+ * missing key), else a generic message.
+ */
+export function chatErrorMessage(error: unknown): string {
+  const serverError = toServerError(error);
+  return serverError && serverError.code !== INTERNAL_SERVER_ERROR
+    ? serverError.message
+    : GENERIC_ERROR_MESSAGE;
+}
+
 function toServerError(error: unknown): ServerError | null {
   if (error instanceof TRPCClientError) {
     const { message, data } = error as TRPCClientError<AppRouter>;

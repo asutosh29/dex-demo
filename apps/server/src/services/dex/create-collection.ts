@@ -24,7 +24,7 @@ export function createCollectionTool(text: {
   description: string;
   inputSchema: z.ZodObject<{
     title: z.ZodString;
-    parentId: z.ZodOptional<z.ZodString>;
+    parentId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   }>;
 } {
   return {
@@ -36,7 +36,7 @@ export function createCollectionTool(text: {
         .describe(
           `Title of the new collection: non-blank, at most ${MAX_TITLE_LENGTH} characters`,
         ),
-      parentId: z.string().optional().describe(text.parentIdDescription),
+      parentId: z.string().nullish().describe(text.parentIdDescription),
     }),
   };
 }
@@ -63,7 +63,7 @@ export async function createCollection(
 > {
   const title = checkTitle("title", input.title);
   const parentId =
-    input.parentId === undefined
+    input.parentId == null
       ? undefined
       : checkCollectionId("parentId", input.parentId);
 
