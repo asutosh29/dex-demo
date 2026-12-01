@@ -108,8 +108,12 @@ const placementLabel = (p: Placement) =>
 const collectionName = (id: unknown, ctx: ToolContext) =>
   typeof id === "string" ? (ctx.collectionTitles?.[id] ?? "a collection") : "";
 
-const itemsOf = (output: unknown): ToolItem[] =>
-  (output as { items?: ToolItem[] } | undefined)?.items ?? [];
+/** Items in a tool's output: top level for search, under `collection` for get_collection_items. */
+const itemsOf = (output: unknown): ToolItem[] => {
+  const out = output as
+    { items?: ToolItem[]; collection?: { items?: ToolItem[] } } | undefined;
+  return out?.items ?? out?.collection?.items ?? [];
+};
 
 function ItemRows({ items, ctx }: { items: ToolItem[]; ctx: ToolContext }) {
   return (
