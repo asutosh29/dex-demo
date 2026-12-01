@@ -1,22 +1,16 @@
 import { MastraError } from "@mastra/core/error";
-import { TRPCError } from "@trpc/server";
 import { mastra } from "~/mastra/index";
-import { threadNotFound } from "~/services/thread/errors";
+import {
+  threadNotFound,
+  threadStoreUnavailable,
+} from "~/services/thread/errors";
 
 async function getMastraMemory() {
   const agent = mastra.getAgent("dexAgent");
-  if (!agent) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Dex Agent not found instance",
-    });
-  }
+  if (!agent) throw threadStoreUnavailable("Dex agent not found");
   const memory = await agent.getMemory();
   if (!memory) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Memory configuration not found on Dex Agent",
-    });
+    throw threadStoreUnavailable("Memory not configured on the Dex agent");
   }
   return memory;
 }
