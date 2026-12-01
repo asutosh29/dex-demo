@@ -4,7 +4,7 @@ import {
   ConversationScrollButton,
 } from "@repo/ui/components/ai-elements/conversation";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
@@ -12,6 +12,7 @@ import { ChatPromptInput } from "~/components/chat/chat-prompt-input";
 import { toAISdkV5Messages } from "@mastra/ai-sdk/ui";
 import { MessageParts } from "~/components/chat/message-parts";
 import { ThreadNotFound } from "~/components/chat/thread-not-found";
+import { LoadOlderMessages } from "~/components/chat/load-older-messages";
 import {
   Message,
   MessageContent,
@@ -25,6 +26,9 @@ import { runLifecycleView } from "~/lib/run-lifecycle";
 import { Button } from "@repo/ui/components/ui/button";
 import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
 
+/** How many messages a long thread shows at first, and adds per scroll-up. */
+const MESSAGE_PAGE_SIZE = 20;
+
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
   const navigate = useNavigate();
@@ -37,8 +41,13 @@ export default function Thread() {
   // starts a fresh one.
   const [newChatId, setNewChatId] = useState(() => crypto.randomUUID());
   const [prevThreadId, setPrevThreadId] = useState(threadId);
+  // Older messages of a long thread stay hidden until the reader scrolls up.
+  const [hiddenCount, setHiddenCount] = useState(0);
+  // The thread whose messages the window was last sized for.
+  const [windowedThreadId, setWindowedThreadId] = useState<string>();
   if (threadId !== prevThreadId) {
     setPrevThreadId(threadId);
+    setWindowedThreadId(undefined);
     if (!threadId) setNewChatId(crypto.randomUUID());
   }
   const chatId = threadId ?? newChatId;
@@ -128,6 +137,29 @@ export default function Thread() {
     setMessages(toAISdkV5Messages(historyData.messages));
   }, [historyData, threadId, hasMessages, setMessages]);
 
+  // Size the window once per thread, the first time it has messages: from
+  // history, or already in memory from an earlier visit. Messages that
+  // arrive after that (new turns) are always shown.
+  if (threadId && hasMessages && windowedThreadId !== threadId) {
+    setWindowedThreadId(threadId);
+    setHiddenCount(Math.max(0, messages.length - MESSAGE_PAGE_SIZE));
+  }
+
+  const showOlderMessages = useCallback(
+    () => setHiddenCount((n) => Math.max(0, n - MESSAGE_PAGE_SIZE)),
+    [],
+  );
+  const visibleMessages =
+    hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
+
+  // Don't show a thread until its history is in, so it opens already at the
+  // bottom instead of rendering empty and then scrolling down to the end.
+  const historyLoaded =
+    !threadId ||
+    hasMessages ||
+    threadNotFound ||
+    (historyData !== undefined && historyData.messages.length === 0);
+
   const isStreaming = status === "streaming";
   const { showThinking, showError, waitNotice } = runLifecycleView({
     status,
@@ -199,18 +231,24 @@ export default function Thread() {
               </div>
             )}
           </div>
+        ) : !historyLoaded ? (
+          <div className="flex-1" aria-busy="true" />
         ) : (
-          <Conversation>
+          <Conversation initial="instant">
             <ConversationContent className="max-w-3xl mx-auto w-full">
+              <LoadOlderMessages
+                hiddenCount={hiddenCount}
+                onLoadMore={showOlderMessages}
+              />
               {/* <DebugPanel messages={messages} /> */}
-              {messages.map((message, index) => (
+              {visibleMessages.map((message, index) => (
                 <Fragment key={message.id}>
                   <Message from={message.role}>
                     <MessageContent>
                       <MessageParts
                         key={message.id}
                         message={message}
-                        isLastMessage={index === messages.length - 1}
+                        isLastMessage={index === visibleMessages.length - 1}
                         isStreaming={isStreaming}
                       />
                       {message.id === stepLimitMessageId && (
