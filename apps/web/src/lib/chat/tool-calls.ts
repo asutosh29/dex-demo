@@ -118,3 +118,14 @@ export function segmentParts(
   });
   return segments;
 }
+
+/** Splits calls into runs of the same tool back to back. */
+export function runsOf(calls: ToolCall[]): ToolCall[][] {
+  const runs: ToolCall[][] = [];
+  for (const call of calls) {
+    const last = runs.at(-1);
+    if (last && last[0]!.tool === call.tool) last.push(call);
+    else runs.push([call]);
+  }
+  return runs;
+}

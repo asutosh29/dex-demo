@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   BookmarkPlus,
   FileText,
@@ -10,14 +10,14 @@ import {
   Search,
   Wrench,
 } from "@repo/ui/icons";
-import { summarizePage } from "~/lib/chat/page-summary";
-import { Favicon, domain } from "./favicon";
-import { PageReaderDialog, type FetchedPage } from "./page-reader";
-import { CollectionRows, collectionCounts } from "./collection-rows";
-
-export { Favicon };
-import { ToolLine, type ToolLineState } from "./tool-line";
+import { domain } from "~/lib/chat/domain";
+import { collectionCounts } from "~/lib/chat/collection-tree";
+import { Favicon } from "./favicon";
+import type { FetchedPage } from "./page-reader";
+import { CollectionRows } from "./collection-rows";
+import type { ToolLineState } from "./tool-line";
 import { PanelQuery, ToolPanel, ToolRow, ToolRows } from "./tool-panel";
+import { ItemRows, WebFetchPanel } from "./tool-panels";
 
 /*
  * Shapes of what each agent tool takes and returns, as they arrive in the
@@ -110,56 +110,6 @@ const itemsOf = (output: unknown): ToolItem[] => {
     { items?: ToolItem[]; collection?: { items?: ToolItem[] } } | undefined;
   return out?.items ?? out?.collection?.items ?? [];
 };
-
-function ItemRows({ items, ctx }: { items: ToolItem[]; ctx: ToolContext }) {
-  return (
-    <ToolRows>
-      {items.map((item) => (
-        <ToolRow
-          key={item.id}
-          icon={<FileText />}
-          title={item.title}
-          meta={
-            item.placements?.[0]
-              ? `# ${item.placements[0].name}`
-              : domain(item.url)
-          }
-          onClick={ctx.onOpenItem ? () => ctx.onOpenItem!(item) : undefined}
-        />
-      ))}
-    </ToolRows>
-  );
-}
-
-/**
- * One row per fetched page (title and a clean excerpt); clicking a row
- * opens the page in the reader. The full output is under Raw.
- */
-function WebFetchPanel({ pages, raw }: { pages: FetchedPage[]; raw: unknown }) {
-  const [open, setOpen] = useState<FetchedPage | null>(null);
-  return (
-    <>
-      <ToolPanel raw={raw}>
-        <ToolRows>
-          {pages.map((page) => {
-            const { title, excerpt } = summarizePage(page.rawContent);
-            return (
-              <ToolRow
-                key={page.url}
-                icon={<Favicon url={page.url} />}
-                title={title ?? domain(page.url)}
-                description={excerpt ?? undefined}
-                meta={title ? domain(page.url) : undefined}
-                onClick={() => setOpen(page)}
-              />
-            );
-          })}
-        </ToolRows>
-      </ToolPanel>
-      <PageReaderDialog page={open} onClose={() => setOpen(null)} />
-    </>
-  );
-}
 
 const SPECS: Record<ToolName, ToolSpec> = {
   searchItems: {
@@ -416,50 +366,4 @@ const FALLBACK: ToolSpec = {
 
 export function specFor(tool: string): ToolSpec {
   return (SPECS as Record<string, ToolSpec>)[tool] ?? FALLBACK;
-}
-
-/** A single tool call, rendered by its tool's entry. */
-export function ToolCallLine({
-  call,
-  ctx = {},
-  defaultOpen,
-  onOpenChange,
-}: {
-  call: ToolCall;
-  ctx?: ToolContext;
-  defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const spec = specFor(call.tool);
-  // A call has no output until it finishes; ignore any that's there early.
-  if (call.state === "running" && call.output !== undefined) {
-    call = { ...call, output: undefined };
-  }
-  const title =
-    call.state === "running"
-      ? spec.running(call, ctx)
-      : call.state === "interrupted"
-        ? spec.interrupted
-        : call.state === "error"
-          ? spec.failed(call, ctx)
-          : spec.done(call, ctx);
-
-  const subtitle =
-    call.state === "error"
-      ? call.error
-      : spec.subtitle?.(call, ctx) || undefined;
-  const panel = call.state === "done" ? spec.panel?.(call, ctx) : undefined;
-
-  return (
-    <ToolLine
-      state={call.state}
-      title={title}
-      subtitle={subtitle}
-      icon={spec.icon}
-      defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
-    >
-      {panel ?? undefined}
-    </ToolLine>
-  );
 }

@@ -9,7 +9,8 @@ import {
 import { ExternalLink } from "@repo/ui/icons";
 import { dropTitle } from "~/lib/chat/page-format";
 import { summarizePage } from "~/lib/chat/page-summary";
-import { Favicon, domain } from "./favicon";
+import { Favicon } from "./favicon";
+import { domain } from "~/lib/chat/domain";
 import { FormattedPage } from "./formatted-page";
 
 /** A page as the webFetch tool returns it. */

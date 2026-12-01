@@ -1,25 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ToolLine } from "./tool-line";
-import {
-  specFor,
-  ToolCallLine,
-  type ToolCall,
-  type ToolContext,
-} from "./tools";
+import { specFor, type ToolCall, type ToolContext } from "./tools";
+import { ToolCallLine } from "./tool-call-line";
+import { runsOf } from "~/lib/chat/tool-calls";
 
 /** Height of one collapsed tool line plus the gap under it, in px. */
 const ROW_HEIGHT = 28;
-
-/** Splits calls into runs of the same tool back to back. */
-export function runsOf(calls: ToolCall[]): ToolCall[][] {
-  const runs: ToolCall[][] = [];
-  for (const call of calls) {
-    const last = runs.at(-1);
-    if (last && last[0]!.tool === call.tool) last.push(call);
-    else runs.push([call]);
-  }
-  return runs;
-}
 
 /**
  * A sequence of tool calls. Any run of `threshold` or more calls to the

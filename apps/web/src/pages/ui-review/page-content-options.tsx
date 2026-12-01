@@ -13,7 +13,7 @@ import {
   ToolRows,
 } from "~/components/chat/tool-ui/tool-panel";
 import { cleanPageMarkdown, summarizePage } from "~/lib/chat/page-summary";
-import { Favicon } from "~/components/chat/tool-ui/tools";
+import { Favicon } from "~/components/chat/tool-ui/favicon";
 import {
   FormattedPage,
   MARKDOWN_CLASSES,

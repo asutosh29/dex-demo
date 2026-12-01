@@ -3,38 +3,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, Hash } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import {
+  collectionTree,
+  type CollectionBranch as Branch,
+  type ListedCollection,
+} from "~/lib/chat/collection-tree";
 import { ToolRows } from "./tool-panel";
-
-/** A collection as the viewCollections tool returns it. */
-export type ListedCollection = {
-  id: string;
-  title: string;
-  parentId: string | null;
-};
-
-type Branch = { root: ListedCollection; subs: ListedCollection[] };
-
-/**
- * The tool's flat list as a tree: top-level collections in the order
- * returned, each with the sub-collections whose parent it is. Collections
- * nest one level deep, so two levels cover it. A sub-collection whose
- * parent isn't listed (shared with you on its own) is a row of its own.
- */
-export function collectionTree(collections: ListedCollection[]): Branch[] {
-  const listed = new Set(collections.map((c) => c.id));
-  return collections
-    .filter((c) => !c.parentId || !listed.has(c.parentId))
-    .map((root) => ({
-      root,
-      subs: collections.filter((c) => c.parentId === root.id),
-    }));
-}
-
-/** "Viewed 3 collections" counts the rows; sub-collections are the rest. */
-export function collectionCounts(collections: ListedCollection[]) {
-  const rows = collectionTree(collections).length;
-  return { rows, subs: collections.length - rows };
-}
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 

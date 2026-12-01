@@ -72,12 +72,12 @@ function absolutize(markdown: string, base: string): string {
     // one link in markdown; keep its content and drop the link.
     if (!url || /\n\s*\n/.test(text)) return text;
     links.push(`[${text}](${url})`);
-    return `\u0000${links.length - 1}\u0000`;
+    return `\uE000${links.length - 1}\uE000`;
   });
   return held
     .replace(/\]\([^)\s]*\)/g, "")
     .replace(/\[(?=[^\]]*$)/gm, "")
-    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => links[Number(i)]!);
+    .replace(/\uE000(\d+)\uE000/g, (_m, i: string) => links[Number(i)]!);
 }
 
 export function formatPage(raw: string, pageUrl: string): FormattedPage {

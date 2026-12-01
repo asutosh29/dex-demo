@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { Button } from "@repo/ui/components/ui/button";
 import { trpc } from "~/lib/trpc";
-import {
-  ToolCallLine,
-  type ToolCollection,
-} from "~/components/chat/tool-ui/tools";
+import type { ToolCollection } from "~/components/chat/tool-ui/tools";
+import { ToolCallLine } from "~/components/chat/tool-ui/tool-call-line";
 
 /* Mock: a list like a real one, in the order the tool returns it. */
 const COLLECTIONS: ToolCollection[] = [

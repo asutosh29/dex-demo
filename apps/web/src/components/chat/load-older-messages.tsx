@@ -36,8 +36,11 @@ export function LoadOlderMessages({
 }) {
   const markerRef = useRef<HTMLDivElement>(null);
   const pending = useRef<{ height: number; top: number } | null>(null);
+  // The latest hidden count, for the scroll listener to save with a position.
   const hidden = useRef(hiddenCount);
-  hidden.current = hiddenCount;
+  useLayoutEffect(() => {
+    hidden.current = hiddenCount;
+  }, [hiddenCount]);
   // Found from the DOM: the Conversation's own scroll ref is attached after
   // this child's layout effects run, too late for the first paint.
   const scroller = useCallback(() => scrollParent(markerRef.current), []);

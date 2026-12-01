@@ -12,11 +12,11 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Pause, Play, RotateCcw } from "@repo/ui/icons";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import {
-  ToolCallLine,
   type ToolCall,
   type ToolContext,
   type ToolItem,
 } from "~/components/chat/tool-ui/tools";
+import { ToolCallLine } from "~/components/chat/tool-ui/tool-call-line";
 import { ToolCalls } from "~/components/chat/tool-ui/tool-group";
 import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
 import { PageContentOptions } from "./page-content-options";
@@ -223,13 +223,14 @@ function GroupingSimulation({ ctx }: { ctx: ToolContext }) {
   }, [script, step, totalSteps]);
 
   useEffect(() => {
-    if (!playing) return;
-    if (step >= totalSteps) {
-      setPlaying(false);
-      return;
-    }
+    if (!playing || step >= totalSteps) return;
     timer.current = window.setTimeout(
-      () => setStep((s) => s + 1),
+      () => {
+        setStep((s) => s + 1);
+        // The last step stops playback; done here rather than in the
+        // effect body, so it doesn't set state during an effect.
+        if (step + 1 >= totalSteps) setPlaying(false);
+      },
       step % 2 ? 650 : 180,
     );
     return () => window.clearTimeout(timer.current);
