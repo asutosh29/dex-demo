@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
+import {
+  FREE_PROVIDER,
+  SUPPORTED_MODELS,
+  type ChatProviderId,
+} from "@repo/server/models";
 import {
   ChatContext,
   emptyRunInfo,
@@ -23,9 +27,9 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
     () => localStorage.getItem("dex-selected-model") || SUPPORTED_MODELS[0].id,
   );
-  const [modelProvider, setModelProvider] = useState<AiProvider>(
+  const [modelProvider, setModelProvider] = useState<ChatProviderId>(
     () =>
-      (localStorage.getItem("dex-model-provider") as AiProvider) ||
+      (localStorage.getItem("dex-model-provider") as ChatProviderId) ||
       SUPPORTED_MODELS[0].provider,
   );
 
@@ -133,6 +137,11 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   // overriding each other's model choice).
   const handleModelChange = useCallback((model: string) => {
     setSelectedModel(model);
+    // The free model's ID is `free/<model>`, outside the catalogue.
+    if (model.startsWith(`${FREE_PROVIDER}/`)) {
+      setModelProvider(FREE_PROVIDER);
+      return;
+    }
     const entry = SUPPORTED_MODELS.find((m) => m.id === model);
     if (entry) setModelProvider(entry.provider);
   }, []);

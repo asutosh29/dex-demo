@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  SUPPORTED_MODELS,
-  type AiProvider,
-  type Model,
-} from "@repo/server/models";
+import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
 import {
   Popover,
   PopoverContent,
@@ -57,12 +53,7 @@ export function ModelPicker({
   );
   const [activeEntry, setActiveEntry] = useState<RailEntry>();
 
-  const free = freeAllowance?.offered
-    ? {
-        ...freeAllowance,
-        entry: SUPPORTED_MODELS.find((m) => m.id === freeAllowance.model),
-      }
-    : undefined;
+  const free = freeAllowance?.offered ? freeAllowance : undefined;
   const freeActive = !!free && activeEntry === FREE_ENTRY;
   const current = SUPPORTED_MODELS.find((m) => m.id === selectedModel);
   const isFreeSelected = !!free && selectedModel === free.model;
@@ -94,10 +85,15 @@ export function ModelPicker({
           className="max-w-56 text-muted-foreground"
           aria-label="Choose model"
         >
-          {current && <ModelSelectorLogo provider={current.provider} />}
+          {isFreeSelected ? (
+            <Gift className="size-3.5 shrink-0" />
+          ) : (
+            current && <ModelSelectorLogo provider={current.provider} />
+          )}
           <ModelSelectorName>
-            {current?.name ?? "Choose model"}
-            {isFreeSelected && " (free)"}
+            {isFreeSelected
+              ? `${free.modelName} (free)`
+              : (current?.name ?? "Choose model")}
           </ModelSelectorName>
           <ChevronDown className="size-3.5 opacity-60" />
         </PromptInputButton>
@@ -128,9 +124,11 @@ export function ModelPicker({
               <span className="whitespace-nowrap sm:flex-1 sm:truncate">
                 Free
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {free.promptsLeft} left
-              </span>
+              {free.promptsLeft !== null && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {free.promptsLeft} left
+                </span>
+              )}
             </button>
           )}
           {groups.map((g) => {
@@ -203,7 +201,7 @@ export function ModelPicker({
                       onClick={() => choose(m.id)}
                       className={modelRowClass(isSelected)}
                     >
-                      <ModelRowLabel model={m} />
+                      <ModelRowLabel name={m.name} modelId={m.modelId} />
                       {isSelected && <Check className="size-4 shrink-0" />}
                     </button>
                   </li>
@@ -223,27 +221,28 @@ const modelRowClass = (isSelected: boolean) =>
     isSelected && "bg-accent/60",
   );
 
-function ModelRowLabel({ model }: { model: Model }) {
+function ModelRowLabel({ name, modelId }: { name: string; modelId: string }) {
   return (
     <div className="min-w-0 flex-1">
-      <div className="truncate text-sm font-medium">{model.name}</div>
+      <div className="truncate text-sm font-medium">{name}</div>
       <div className="truncate font-mono text-xs text-muted-foreground">
-        {model.modelId}
+        {modelId}
       </div>
     </div>
   );
 }
 
-/** The free model with the user's prompts left, and the way to a key. */
+/**
+ * The free model with the user's prompts left and the way to a key; no
+ * banner when their free prompts are unlimited.
+ */
 function FreeModelPane({
   free,
   selectedModel,
   onChoose,
   onAddKey,
 }: {
-  free: FreeAllowance & {
-    entry: Model | undefined;
-  };
+  free: FreeAllowance;
   selectedModel: string;
   onChoose: (modelId: string) => void;
   onAddKey: () => void;
@@ -251,32 +250,32 @@ function FreeModelPane({
   const isSelected = selectedModel === free.model;
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        <span>
-          {free.promptsLeft} of {free.promptLimit} free messages left. Add a key
-          for unlimited chat.
-        </span>
-        <Button asChild size="sm" variant="outline" className="h-7">
-          <Link to="/settings/model-keys" onClick={onAddKey}>
-            Add key
-          </Link>
-        </Button>
-      </div>
+      {free.promptsLeft !== null && (
+        <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          <span>
+            {free.promptsLeft} of {free.promptLimit} free messages left. Add a
+            key for unlimited chat.
+          </span>
+          <Button asChild size="sm" variant="outline" className="h-7">
+            <Link to="/settings/model-keys" onClick={onAddKey}>
+              Add key
+            </Link>
+          </Button>
+        </div>
+      )}
       <ul aria-label="Free model" className="flex-1 overflow-y-auto p-1.5">
-        {free.entry && (
-          <li>
-            <button
-              type="button"
-              disabled={free.promptsLeft === 0}
-              aria-current={isSelected || undefined}
-              onClick={() => onChoose(free.model)}
-              className={modelRowClass(isSelected)}
-            >
-              <ModelRowLabel model={free.entry} />
-              {isSelected && <Check className="size-4 shrink-0" />}
-            </button>
-          </li>
-        )}
+        <li>
+          <button
+            type="button"
+            disabled={free.promptsLeft === 0}
+            aria-current={isSelected || undefined}
+            onClick={() => onChoose(free.model)}
+            className={modelRowClass(isSelected)}
+          >
+            <ModelRowLabel name={free.modelName} modelId={free.modelId} />
+            {isSelected && <Check className="size-4 shrink-0" />}
+          </button>
+        </li>
       </ul>
     </>
   );
