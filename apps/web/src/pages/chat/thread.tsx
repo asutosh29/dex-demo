@@ -251,6 +251,7 @@ export default function Thread() {
                         message={message}
                         isLastMessage={index === visibleMessages.length - 1}
                         isStreaming={isStreaming}
+                        isStopped={message.id === stoppedMessageId}
                       />
                       {message.id === stepLimitMessageId && (
                         <p className="text-sm text-muted-foreground">
