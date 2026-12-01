@@ -17,6 +17,12 @@ import { StripReasoningProcessor } from "../processors/strip-reasoning";
 import { RepeatFailureGuardProcessor } from "../processors/repeat-failure-guard";
 import { webFetch } from "../tools/web-fetch-tool";
 import { modelUnsupported } from "~/services/chat/errors";
+import {
+  RATE_LIMIT_WAIT_KEY,
+  type RunStatus,
+} from "~/services/chat/run-status";
+import type { MastraModelConfig } from "@mastra/core/llm";
+import type { Mastra } from "@mastra/core/mastra";
 
 /*
  ** Request Context Schema
@@ -41,6 +47,57 @@ export const dexRequestContextSchema = z.object({
     ),
 });
 
+/**
+ * The model the user chose, with their key (or the free key). With
+ * `reportWaits`, a 429 that Mastra retries is reported to the chat route's
+ * listener in the request context.
+ */
+async function resolveUserModel(
+  {
+    requestContext,
+    mastra,
+  }: {
+    // The agent's typed request context and the title model's untyped one.
+    requestContext?: { get(key: string): unknown };
+    mastra?: Mastra;
+  },
+  { reportWaits }: { reportWaits: boolean },
+): Promise<MastraModelConfig> {
+  const provider = requestContext?.get("provider") as AiProvider | undefined;
+  const modelId = requestContext?.get("model") as string | undefined;
+  const userId = requestContext?.get("userId") as string | undefined;
+
+  const logger = mastra?.getLogger();
+  if (!provider || !modelId || !userId) {
+    logger?.warn(
+      "Failed to resolve dynamic model for user, using default model.",
+    );
+    return DEFAULT_MODEL;
+  }
+
+  // A user's request never falls back to the server-funded default model:
+  // key and model problems are domain errors the chat boundary reports.
+  if (!isSupportedModel(provider, modelId)) {
+    throw modelUnsupported(provider, modelId);
+  }
+  // Only the chat route sets `freeTier`, after taking a free prompt; the
+  // client can't supply request context.
+  const freeTier = requestContext?.get("freeTier") === true;
+  const apiKey =
+    freeTier && isFreeModel(provider, modelId)
+      ? freeModelApiKey()
+      : await aiKeyService.getDecryptedKey(userId, provider);
+  const onWait = requestContext?.get(RATE_LIMIT_WAIT_KEY);
+  const model = resolveModel(provider, modelId, apiKey, {
+    onRateLimitWait:
+      reportWaits && typeof onWait === "function"
+        ? (onWait as (status: RunStatus) => void)
+        : undefined,
+  });
+  logger?.info("Resolved model", { provider, modelId });
+  return model;
+}
+
 export const dexAgent = new Agent({
   id: "dex-agent",
   name: "Dex Agent",
@@ -56,40 +113,16 @@ export const dexAgent = new Agent({
     new StripReasoningProcessor(),
     new RepeatFailureGuardProcessor(),
   ],
-  model: async ({ requestContext, mastra }) => {
-    const provider = requestContext?.get("provider") as AiProvider | undefined;
-    const modelId = requestContext?.get("model") as string | undefined;
-    const userId = requestContext?.get("userId") as string | undefined;
-
-    const logger = mastra?.getLogger();
-    if (!provider || !modelId || !userId) {
-      logger?.warn(
-        "Failed to resolve dynamic model for user, using default model.",
-      );
-      return DEFAULT_MODEL;
-    }
-
-    // A user's request never falls back to the server-funded default model:
-    // key and model problems are domain errors the chat boundary reports.
-    if (!isSupportedModel(provider, modelId)) {
-      throw modelUnsupported(provider, modelId);
-    }
-    // Only the chat route sets `freeTier`, after taking a free prompt; the
-    // client can't supply request context.
-    const freeTier = requestContext?.get("freeTier") === true;
-    const apiKey =
-      freeTier && isFreeModel(provider, modelId)
-        ? freeModelApiKey()
-        : await aiKeyService.getDecryptedKey(userId, provider);
-    const model = resolveModel(provider, modelId, apiKey);
-    logger?.info("Resolved model", { provider, modelId });
-    return model;
-  },
+  model: (args) => resolveUserModel(args, { reportWaits: true }),
 
   tools: { webSearch, webFetch, ...agentService.getTools() },
   memory: new Memory({
     options: {
-      generateTitle: true,
+      // The title is generated alongside the run, so its waits are not the
+      // run's and are not reported.
+      generateTitle: {
+        model: (args) => resolveUserModel(args, { reportWaits: false }),
+      },
       workingMemory: {
         enabled: true,
         scope: "thread",

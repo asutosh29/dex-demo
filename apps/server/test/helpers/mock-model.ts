@@ -14,10 +14,14 @@ const usage = {
  * One scripted model step: answer with text, call a tool, fail mid-stream
  * after some text, fail before producing any output, or reject the call
  * itself the way a provider SDK does on an HTTP error (`APICallError`).
+ * A step that answers can carry the provider's HTTP response headers.
  */
 export type ScriptedStep =
-  | { text: string }
-  | { toolCall: { toolName: string; input: unknown; toolCallId?: string } }
+  | { text: string; responseHeaders?: Record<string, string> }
+  | {
+      toolCall: { toolName: string; input: unknown; toolCallId?: string };
+      responseHeaders?: Record<string, string>;
+    }
   | { failWith: unknown }
   | { failBeforeOutput: unknown }
   | { rejectWith: unknown };
@@ -78,6 +82,9 @@ export function scriptedModel(steps: ScriptedStep[]) {
       return {
         stream: simulateReadableStream<StreamPart>({
           chunks: streamParts(step),
+        }),
+        ...("responseHeaders" in step && {
+          response: { headers: step.responseHeaders },
         }),
       };
     },

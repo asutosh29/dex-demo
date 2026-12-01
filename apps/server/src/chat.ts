@@ -12,6 +12,11 @@ import { auth } from "~/lib/auth";
 import { setLogUserId } from "~/lib/log-context";
 import { chatService } from "~/services/chat.service";
 import { fromProviderFailure } from "~/services/chat/errors";
+import {
+  createRunStatusChannel,
+  RATE_LIMIT_WAIT_KEY,
+  tokenLimitPause,
+} from "~/services/chat/run-status";
 import { freeAllowanceService } from "~/services/free-allowance.service";
 import {
   errorBody,
@@ -92,6 +97,10 @@ export function mountChat(app: ChatApp): void {
     requestContext.set("freeTier", freeTier);
     requestContext.set(MASTRA_RESOURCE_ID_KEY, user.id);
     requestContext.set(MASTRA_THREAD_ID_KEY, threadId);
+    // Provider waits are shown to the user while they happen: a 429 the
+    // model's fetch sees, and Mastra's pause when tokens run low.
+    const runStatus = createRunStatusChannel();
+    requestContext.set(RATE_LIMIT_WAIT_KEY, runStatus.notify);
 
     c.get("logger").debug({ provider, model, freeTier }, "chat request");
 
@@ -109,6 +118,10 @@ export function mountChat(app: ChatApp): void {
         memory: { thread: threadId, resource: user.id },
         requestContext,
         abortSignal: c.req.raw.signal,
+        onStepFinish: (step) => {
+          const pause = tokenLimitPause(step.response?.headers);
+          if (pause) runStatus.notify(pause);
+        },
       },
       sendReasoning: true,
       sendSources: true,
@@ -120,7 +133,9 @@ export function mountChat(app: ChatApp): void {
       throw error;
     });
     return createUIMessageStreamResponse({
-      stream: refund ? onFailureBeforeOutput(stream, refund) : stream,
+      stream: runStatus.merge(
+        refund ? onFailureBeforeOutput(stream, refund) : stream,
+      ),
     });
   });
 }

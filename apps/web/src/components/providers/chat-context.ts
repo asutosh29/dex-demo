@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { useChat } from "@ai-sdk/react";
+import type { ProviderWait } from "~/lib/run-lifecycle";
 
 export type ChatContextType = ReturnType<typeof useChat> & {
   selectedModel: string;
@@ -8,6 +9,8 @@ export type ChatContextType = ReturnType<typeof useChat> & {
   stepLimitMessageId: string | null;
   /** The last message of a run the user stopped. */
   stoppedMessageId: string | null;
+  /** The latest provider wait the running chat announced, if any. */
+  providerWait: ProviderWait | null;
 };
 
 export const ChatContext = createContext<ChatContextType | undefined>(
