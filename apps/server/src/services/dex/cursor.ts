@@ -49,7 +49,7 @@ function decode<T>(cursor: string, schema: z.ZodType<T>): T {
   return parsed.data;
 }
 
-export const encodeCollectionCursor = (cursor: CollectionCursor) =>
+export const encodeCollectionCursor = (cursor: CollectionCursor): string =>
   encode(cursor);
 
 /** The cursor's position, if it was issued for `collectionId`. */
@@ -62,7 +62,8 @@ export function decodeCollectionCursor(
   return decoded;
 }
 
-export const encodeSearchCursor = (cursor: SearchCursor) => encode(cursor);
+export const encodeSearchCursor = (cursor: SearchCursor): string =>
+  encode(cursor);
 
 /** The cursor's position, if it was issued for `query`. */
 export function decodeSearchCursor(

@@ -1,4 +1,5 @@
 import { MastraError } from "@mastra/core/error";
+import type { StorageThreadType } from "@mastra/core/memory";
 import { mastra } from "~/mastra/index";
 import {
   threadNotFound,
@@ -20,7 +21,10 @@ async function getMastraMemory() {
  * to the user. A missing thread and someone else's thread both throw
  * `THREAD_NOT_FOUND`, so a caller can never learn that a thread exists.
  */
-export async function requireOwnedThread(userId: string, threadId: string) {
+export async function requireOwnedThread(
+  userId: string,
+  threadId: string,
+): Promise<StorageThreadType> {
   const memory = await getMastraMemory();
   const thread = await memory.getThreadById({ threadId });
   if (!thread || thread.resourceId !== userId) throw threadNotFound(threadId);

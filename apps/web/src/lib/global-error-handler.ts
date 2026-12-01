@@ -13,7 +13,10 @@ declare module "@tanstack/react-query" {
  * Shows a failed call once, app-wide: a toast, or the key dialog for a
  * provider with no stored key. Calls opt out with `meta.skipGlobalError`.
  */
-export function handleGlobalError(error: unknown, meta?: GlobalErrorMeta) {
+export function handleGlobalError(
+  error: unknown,
+  meta?: GlobalErrorMeta,
+): void {
   const action = resolveGlobalError(error, meta);
   switch (action.type) {
     case "toast":

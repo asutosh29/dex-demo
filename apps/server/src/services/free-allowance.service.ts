@@ -10,6 +10,15 @@ import {
   FREE_WEB_CALL_LIMIT,
 } from "~/services/free-allowance/limits";
 
+/** What the model picker shows about the free allowance. */
+export type FreeAllowanceStatus = {
+  /** Whether the free model is offered: only to users with no stored key. */
+  offered: boolean;
+  model: string;
+  promptLimit: number;
+  promptsLeft: number;
+};
+
 export class FreeAllowanceService {
   /**
    * Takes one free prompt for the user, or throws FREE_ALLOWANCE_EXHAUSTED.
@@ -75,7 +84,7 @@ export class FreeAllowanceService {
    * What the model picker shows: whether the free model is offered (only to
    * users with no stored key) and how many free prompts are left.
    */
-  async getStatus(userId: string) {
+  async getStatus(userId: string): Promise<FreeAllowanceStatus> {
     const [hasKey, usage] = await Promise.all([
       aiKeyService.hasAnyKey(userId),
       db.query.freeUsageTable.findFirst({

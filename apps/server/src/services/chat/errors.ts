@@ -7,7 +7,7 @@ export type ChatErrorDetails = {
   MODEL_UNSUPPORTED: { provider: string; model: string };
 };
 
-export const aiKeyMissing = (provider: string) =>
+export const aiKeyMissing = (provider: string): DomainError<"AI_KEY_MISSING"> =>
   new DomainError(
     "invalid",
     "AI_KEY_MISSING",
@@ -15,7 +15,10 @@ export const aiKeyMissing = (provider: string) =>
     { details: { provider } },
   );
 
-export const modelUnsupported = (provider: string, model: string) =>
+export const modelUnsupported = (
+  provider: string,
+  model: string,
+): DomainError<"MODEL_UNSUPPORTED"> =>
   new DomainError(
     "invalid",
     "MODEL_UNSUPPORTED",

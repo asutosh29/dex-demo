@@ -7,7 +7,9 @@ export type CollectionErrorDetails = {
   NESTING_TOO_DEEP: { collectionId: string; rootId: string };
 };
 
-export const collectionNotFound = (collectionId: string) =>
+export const collectionNotFound = (
+  collectionId: string,
+): DomainError<"COLLECTION_NOT_FOUND"> =>
   new DomainError(
     "not_found",
     "COLLECTION_NOT_FOUND",
@@ -23,7 +25,7 @@ export const nestingTooDeep = (
   collectionId: string,
   rootId: string,
   message = "Cannot nest sub-collections more than one level deep",
-) =>
+): DomainError<"NESTING_TOO_DEEP"> =>
   new DomainError("invalid", "NESTING_TOO_DEEP", message, {
     details: { collectionId, rootId },
   });

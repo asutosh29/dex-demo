@@ -77,8 +77,10 @@ export function formatError({
  * The tRPC adapter's `onError`: logs each failed call once. Domain errors and
  * deliberate tRPC errors are expected; only internal errors log at `error`.
  */
-export function logTRPCError(logger: Logger) {
-  return ({ error, path }: { error: TRPCError; path?: string }) => {
+export function logTRPCError(
+  logger: Logger,
+): (opts: { error: TRPCError; path?: string }) => void {
+  return ({ error, path }) => {
     if (isDomainError(error.cause)) {
       logBoundaryError(logger, error.cause, { path });
     } else if (error.code === "INTERNAL_SERVER_ERROR") {

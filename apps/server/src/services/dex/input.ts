@@ -86,7 +86,12 @@ function isParsableUrl(value: string) {
 }
 
 /** Trimmed text, non-blank and at most `max` characters. */
-function checkText(field: string, value: string, max: number, hint: string) {
+function checkText(
+  field: string,
+  value: string,
+  max: number,
+  hint: string,
+): string {
   const text = value.trim();
   if (text.length === 0) {
     throw invalidInput(`${field} must not be blank. ${hint}`);
@@ -99,10 +104,10 @@ function checkText(field: string, value: string, max: number, hint: string) {
   return text;
 }
 
-export const checkTitle = (field: string, value: string) =>
+export const checkTitle = (field: string, value: string): string =>
   checkText(field, value, MAX_TITLE_LENGTH, "Use a short, descriptive title.");
 
-export const checkQuery = (field: string, value: string) =>
+export const checkQuery = (field: string, value: string): string =>
   checkText(
     field,
     value,

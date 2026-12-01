@@ -10,8 +10,8 @@ import { forbidden } from "~/services/rbac/errors";
 import { assertCanAccessCollection, itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
 import { checkCollectionId, checkUrl } from "./input";
-import { placedItemViews } from "./item-view";
-import { ok } from "./result";
+import { placedItemViews, type PlacedItemView } from "./item-view";
+import { ok, type OperationResult } from "./result";
 
 export const addItemToCollectionTool = {
   name: "add_item_to_collection",
@@ -51,7 +51,13 @@ type Item = typeof itemsTable.$inferSelect;
 export async function addItemToCollection(
   actor: OperationActor,
   input: AddItemToCollectionInput,
-) {
+): Promise<
+  OperationResult<{
+    success: true;
+    alreadyExisted: boolean;
+    item: PlacedItemView;
+  }>
+> {
   const collectionId = checkCollectionId("collectionId", input.collectionId);
   const url = checkUrl("url", input.url);
   await assertCanAccessCollection(actor, collectionId);
@@ -75,7 +81,7 @@ export async function addItemToCollection(
     (await createOnce(actor, url, placement));
 
   const [view] = await placedItemViews(actor, [item]);
-  return ok({ success: true, alreadyExisted, item: view });
+  return ok({ success: true as const, alreadyExisted, item: view });
 }
 
 /**

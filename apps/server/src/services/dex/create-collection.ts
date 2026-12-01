@@ -10,7 +10,7 @@ import type { OperationActor } from "./actor";
 import { forbidden } from "~/services/rbac/errors";
 import { nestingTooDeepUnder, noAccessibleCollection } from "./errors";
 import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
-import { ok } from "./result";
+import { ok, type OperationResult } from "./result";
 
 /**
  * Each surface (agent, MCP) supplies its own model-visible description and
@@ -19,9 +19,16 @@ import { ok } from "./result";
 export function createCollectionTool(text: {
   description: string;
   parentIdDescription: string;
-}) {
+}): {
+  name: "create_collection";
+  description: string;
+  inputSchema: z.ZodObject<{
+    title: z.ZodString;
+    parentId: z.ZodOptional<z.ZodString>;
+  }>;
+} {
   return {
-    name: "create_collection",
+    name: "create_collection" as const,
     description: text.description,
     inputSchema: z.object({
       title: z
@@ -47,7 +54,13 @@ export type CreateCollectionInput = z.infer<
 export async function createCollection(
   actor: OperationActor,
   input: CreateCollectionInput,
-) {
+): Promise<
+  OperationResult<{
+    success: true;
+    collection: { id: string; title: string; parentId: string | null };
+    warning?: string;
+  }>
+> {
   const title = checkTitle("title", input.title);
   const parentId =
     input.parentId === undefined
@@ -84,7 +97,7 @@ export async function createCollection(
   );
 
   return ok({
-    success: true,
+    success: true as const,
     collection: {
       id: collection.id,
       title: collection.title,

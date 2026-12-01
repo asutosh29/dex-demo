@@ -56,7 +56,7 @@ export const chatRequestSchema = z.strictObject({
  * come from the session and the validated body; the agent call is built
  * here rather than from the request body.
  */
-export function mountChat(app: ChatApp) {
+export function mountChat(app: ChatApp): void {
   app.post("/chat", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) throw unauthorized();

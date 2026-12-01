@@ -10,7 +10,9 @@ import { DomainError } from "~/services/errors";
  * A collection that doesn't exist and one the caller can't access read the
  * same, so a tool never reveals that someone else's collection exists.
  */
-export const noAccessibleCollection = (collectionId: string) =>
+export const noAccessibleCollection = (
+  collectionId: string,
+): DomainError<"COLLECTION_NOT_FOUND"> =>
   new DomainError(
     "not_found",
     "COLLECTION_NOT_FOUND",
@@ -22,7 +24,7 @@ export const noAccessibleCollection = (collectionId: string) =>
 export const nestingTooDeepUnder = (
   parentId: string,
   root: { id: string; title: string },
-) =>
+): DomainError<"NESTING_TOO_DEEP"> =>
   nestingTooDeep(
     parentId,
     root.id,

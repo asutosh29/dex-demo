@@ -212,12 +212,12 @@ export function isAiProvider(provider: string): provider is AiProvider {
 }
 
 /** Whether `id` is a catalogue model served by `provider`. */
-export function isSupportedModel(provider: AiProvider, id: string) {
+export function isSupportedModel(provider: AiProvider, id: string): boolean {
   return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);
 }
 
 /** Whether catalogue model `id` under `provider` returns reasoning. Unknown models don't. */
-export function supportsReasoning(provider: AiProvider, id: string) {
+export function supportsReasoning(provider: AiProvider, id: string): boolean {
   return SUPPORTED_MODELS.some(
     (m) => m.provider === provider && m.id === id && m.reasoning === true,
   );
@@ -227,6 +227,6 @@ export function supportsReasoning(provider: AiProvider, id: string) {
 export const FREE_MODEL = SUPPORTED_MODELS.find((m) => m.free)!;
 
 /** Whether `id` under `provider` is the server-funded free model. */
-export function isFreeModel(provider: string, id: string) {
+export function isFreeModel(provider: string, id: string): boolean {
   return FREE_MODEL.provider === provider && FREE_MODEL.id === id;
 }

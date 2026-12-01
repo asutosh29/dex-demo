@@ -20,7 +20,13 @@ type ItemFields = {
   tags: string[];
 };
 
-export function itemView(item: ItemFields) {
+/** An item's fields as the agent and MCP tools show them. */
+export type ItemView = ItemFields;
+
+/** An item view with every collection the caller can see that holds it. */
+export type PlacedItemView = ItemView & { placements: Placement[] };
+
+export function itemView(item: ItemFields): ItemView {
   return {
     id: item.id,
     title: item.title,
@@ -86,7 +92,7 @@ async function placementsByItem(
 export async function placedItemViews(
   actor: OperationActor,
   items: ItemFields[],
-) {
+): Promise<PlacedItemView[]> {
   const byItem = await placementsByItem(
     actor,
     items.map((i) => i.id),

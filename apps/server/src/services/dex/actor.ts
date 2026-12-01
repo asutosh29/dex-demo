@@ -29,6 +29,8 @@ export function collectionScope(
 }
 
 /** Ids from {@link collectionScope}. */
-export function collectionScopeIds(actor: OperationActor) {
+export function collectionScopeIds(
+  actor: OperationActor,
+): string[] | undefined {
   return collectionScope(actor)?.map((c) => c.id);
 }
