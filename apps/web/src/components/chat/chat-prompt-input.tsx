@@ -25,6 +25,7 @@ import {
 import { cn } from "@repo/ui/lib/utils";
 import { useKeyDialogStore } from "~/lib/stores/key-dialog-store";
 import { runLifecycleView } from "~/lib/run-lifecycle";
+import { createSendGuard } from "~/lib/send-guard";
 
 interface ChatPromptInputProps {
   className?: string;
@@ -101,6 +102,13 @@ export function ChatPromptInput({
     hasError: !!error,
   });
 
+  // One message per run: Enter does nothing while a run is in progress (the
+  // typed text stays), including a quick second Enter before status flips.
+  const [sendGuard] = useState(createSendGuard);
+  useEffect(() => {
+    sendGuard.statusChanged();
+  }, [status, sendGuard]);
+
   const handleModelChange = (model: string) => {
     const key = threadId ?? "new";
     const hasReplies = messages.some((m) => m.role === "assistant");
@@ -166,6 +174,7 @@ export function ChatPromptInput({
       )}
       <PromptInput
         onSubmit={() => {
+          if (!sendGuard.trySend({ inProgress: isGenerating })) return;
           sendMessage(text);
           setText("");
         }}
@@ -177,6 +186,16 @@ export function ChatPromptInput({
             onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
               if (isNoModelAvailable) return;
               setText(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              // Stops the form submitting (and clearing the input) at all.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                sendGuard.blocks({ inProgress: isGenerating })
+              ) {
+                e.preventDefault();
+              }
             }}
             onClick={handleTextareaInteraction}
             onFocus={handleTextareaInteraction}
