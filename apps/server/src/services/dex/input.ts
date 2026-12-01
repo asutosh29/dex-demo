@@ -62,18 +62,19 @@ export function checkBounds(
   return value;
 }
 
-/** An http(s) URL; a bare host and path ("example.com/page") gets https. */
+/**
+ * A full http(s) URL, scheme included. Nothing is guessed: a bare host and
+ * path ("example.com/page") or another scheme is refused, so the agent
+ * passes the exact address.
+ */
 export function checkUrl(field: string, value: string): string {
-  const trimmed = value.trim();
-  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
-  const isHttp = /^https?:\/\//i.test(trimmed);
-  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
-  if ((hasScheme && !isHttp) || !isParsableUrl(candidate)) {
+  const url = value.trim();
+  if (!/^https?:\/\//i.test(url) || !isParsableUrl(url)) {
     throw invalidInput(
-      `${field} must be an http(s) URL such as https://example.com/page. Got "${shown(value)}".`,
+      `${field} must be a full URL starting with http:// or https://, such as https://example.com/page. Got "${shown(value)}".`,
     );
   }
-  return candidate;
+  return url;
 }
 
 function isParsableUrl(value: string) {

@@ -613,7 +613,7 @@ describe("agent Dex tools via /chat", () => {
         app,
         signedIn,
         "addItemToCollection",
-        { collectionId: alpha.id, url: "example.com/quantum-sailing" },
+        { collectionId: alpha.id, url: "https://example.com/quantum-sailing" },
       );
 
       expect(output).toEqual({

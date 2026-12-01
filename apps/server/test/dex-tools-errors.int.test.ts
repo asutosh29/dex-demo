@@ -189,32 +189,35 @@ describe("Dex tool errors via MCP and the agent", () => {
       });
     });
 
-    it.each(["ftp://example.com/file", "javascript:alert(1)", "not a url"])(
-      "rejects url %j and saves nothing",
-      async (url) => {
-        const app = await createApp();
-        const s = await seed(app);
+    it.each([
+      "ftp://example.com/file",
+      "javascript:alert(1)",
+      "not a url",
+      "example.com/page",
+      "//example.com/page",
+    ])("rejects url %j and saves nothing", async (url) => {
+      const app = await createApp();
+      const s = await seed(app);
 
-        const body = await viaBoth(app, s, "add_item_to_collection", {
-          collectionId: s.alpha.id,
-          url,
-        });
+      const body = await viaBoth(app, s, "add_item_to_collection", {
+        collectionId: s.alpha.id,
+        url,
+      });
 
-        expect(body).toEqual({
-          error: {
-            code: "INVALID_INPUT",
-            message: `url must be an http(s) URL such as https://example.com/page. Got "${url}".`,
-          },
-        });
-        const items = await viaBoth<{ collection: { items: unknown[] } }>(
-          app,
-          s,
-          "get_collection_items",
-          { collectionId: s.alpha.id },
-        );
-        expect(items.collection.items).toEqual([]);
-      },
-    );
+      expect(body).toEqual({
+        error: {
+          code: "INVALID_INPUT",
+          message: `url must be a full URL starting with http:// or https://, such as https://example.com/page. Got "${url}".`,
+        },
+      });
+      const items = await viaBoth<{ collection: { items: unknown[] } }>(
+        app,
+        s,
+        "get_collection_items",
+        { collectionId: s.alpha.id },
+      );
+      expect(items.collection.items).toEqual([]);
+    });
 
     it("rejects a blank or over-long title and trims a valid one", async () => {
       const app = await createApp();

@@ -876,7 +876,7 @@ describe("MCP Dex tools", () => {
         item: ToolItem;
       }>(app, full, "add_item_to_collection", {
         collectionId: s.alpha.id,
-        url: "example.com/quantum-sailing",
+        url: "https://example.com/quantum-sailing",
       });
 
       expect(isError).toBe(false);

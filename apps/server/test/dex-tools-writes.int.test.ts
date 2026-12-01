@@ -177,7 +177,7 @@ describe.each(["mcp", "agent"] as const)("Dex write tools via %s", (via) => {
 
       const body = await call<AddResult>(app, s, "add_item_to_collection", {
         collectionId: s.beta.id,
-        url: "example.com/quantum-sailing",
+        url: "https://example.com/quantum-sailing",
       });
 
       expect(body.success).toBe(true);
