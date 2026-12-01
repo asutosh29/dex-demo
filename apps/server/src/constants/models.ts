@@ -75,9 +75,9 @@ export const SUPPORTED_MODELS: Model[] = [
   },
   {
     provider: "groq",
-    id: "groq/qwen/qwen3-32b",
-    modelId: "qwen/qwen3-32b",
-    name: "Qwen3 32B",
+    id: "groq/qwen/qwen3.8-27b",
+    modelId: "qwen/qwen3.8-27b",
+    name: "Qwen3.8 27B",
     description: "Highly capable, especially strong in coding.",
     reasoning: true,
     toolCalling: true,
