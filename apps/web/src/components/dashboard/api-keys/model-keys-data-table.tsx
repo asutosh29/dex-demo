@@ -187,10 +187,12 @@ export function ModelKeysDataTable({ data }: ModelKeysDataTableProps) {
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
+              table.getRowModel().rows.map((row, index) => (
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
+                  className="animate-in fade-in-0 slide-in-from-top-2 duration-300 [animation-fill-mode:both]"
+                  style={{ animationDelay: `${index * 60}ms` }}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>

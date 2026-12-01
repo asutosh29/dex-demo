@@ -244,7 +244,7 @@ export function ChatPromptInput({
               Cancel
             </Button>
             <Button asChild>
-              <Link to="/dashboard/api-keys">Add API Keys</Link>
+              <Link to="/settings/model-keys">Add API Keys</Link>
             </Button>
           </div>
         </DialogContent>

@@ -181,7 +181,7 @@ export function ModelPicker({
                 these models.
               </span>
               <Button asChild size="sm" variant="outline" className="h-7">
-                <Link to="/dashboard/api-keys" onClick={() => setOpen(false)}>
+                <Link to="/settings/model-keys" onClick={() => setOpen(false)}>
                   Add key
                 </Link>
               </Button>
@@ -257,7 +257,7 @@ function FreeModelPane({
           for unlimited chat.
         </span>
         <Button asChild size="sm" variant="outline" className="h-7">
-          <Link to="/dashboard/api-keys" onClick={onAddKey}>
+          <Link to="/settings/model-keys" onClick={onAddKey}>
             Add key
           </Link>
         </Button>

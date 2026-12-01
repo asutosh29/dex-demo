@@ -4,14 +4,16 @@ import {
   ConversationScrollButton,
 } from "@repo/ui/components/ai-elements/conversation";
 
-import { Fragment, useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
 import { ChatPromptInput } from "~/components/chat/chat-prompt-input";
 import { toAISdkV5Messages } from "@mastra/ai-sdk/ui";
 import { MessageParts } from "~/components/chat/message-parts";
 import { ThreadNotFound } from "~/components/chat/thread-not-found";
+import { LoadOlderMessages } from "~/components/chat/load-older-messages";
+import { chatScroll } from "~/lib/chat/scroll-memory";
 import {
   Message,
   MessageContent,
@@ -20,10 +22,14 @@ import {
   ThreadChatContext,
   useThreadChat,
 } from "~/components/providers/chat-context";
-import { chatErrorMessage } from "~/lib/errors";
+import { chatErrorCallout } from "~/lib/errors";
+import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
 import { runLifecycleView } from "~/lib/run-lifecycle";
 import { Button } from "@repo/ui/components/ui/button";
 import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
+
+/** How many messages a long thread shows at first, and adds per scroll-up. */
+const MESSAGE_PAGE_SIZE = 20;
 
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
@@ -37,8 +43,13 @@ export default function Thread() {
   // starts a fresh one.
   const [newChatId, setNewChatId] = useState(() => crypto.randomUUID());
   const [prevThreadId, setPrevThreadId] = useState(threadId);
+  // Older messages of a long thread stay hidden until the reader scrolls up.
+  const [hiddenCount, setHiddenCount] = useState(0);
+  // The thread whose messages the window was last sized for.
+  const [windowedThreadId, setWindowedThreadId] = useState<string>();
   if (threadId !== prevThreadId) {
     setPrevThreadId(threadId);
+    setWindowedThreadId(undefined);
     if (!threadId) setNewChatId(crypto.randomUUID());
   }
   const chatId = threadId ?? newChatId;
@@ -128,6 +139,38 @@ export default function Thread() {
     setMessages(toAISdkV5Messages(historyData.messages));
   }, [historyData, threadId, hasMessages, setMessages]);
 
+  // Size the window once per thread, the first time it has messages: from
+  // history, or already in memory from an earlier visit. Messages that
+  // arrive after that (new turns) are always shown.
+  if (threadId && hasMessages && windowedThreadId !== threadId) {
+    setWindowedThreadId(threadId);
+    // Back to a thread left mid-history: show the same messages as then.
+    const saved = chatScroll.get(threadId);
+    setHiddenCount(
+      saved
+        ? Math.min(saved.hiddenCount, messages.length)
+        : Math.max(0, messages.length - MESSAGE_PAGE_SIZE),
+    );
+  }
+  // Whether this thread reopens where it was left, read once per thread so
+  // StickToBottom keeps one setting for its life.
+  const restoresScroll = useMemo(() => !!chatScroll.get(chatId), [chatId]);
+
+  const showOlderMessages = useCallback(
+    () => setHiddenCount((n) => Math.max(0, n - MESSAGE_PAGE_SIZE)),
+    [],
+  );
+  const visibleMessages =
+    hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
+
+  // Don't show a thread until its history is in, so it opens already at the
+  // bottom instead of rendering empty and then scrolling down to the end.
+  const historyLoaded =
+    !threadId ||
+    hasMessages ||
+    threadNotFound ||
+    (historyData !== undefined && historyData.messages.length === 0);
+
   const isStreaming = status === "streaming";
   const { showThinking, showError, waitNotice } = runLifecycleView({
     status,
@@ -199,19 +242,33 @@ export default function Thread() {
               </div>
             )}
           </div>
+        ) : !historyLoaded ? (
+          <div className="flex-1" aria-busy="true" />
         ) : (
-          <Conversation>
+          // Keyed by thread: chats stay in memory between visits, so without
+          // a fresh scroller a thread would open at the last one's offset.
+          <Conversation
+            key={chatId}
+            // A restored position must not be scrolled to the end.
+            initial={restoresScroll ? false : "instant"}
+          >
             <ConversationContent className="max-w-3xl mx-auto w-full">
+              <LoadOlderMessages
+                chatId={chatId}
+                hiddenCount={hiddenCount}
+                onLoadMore={showOlderMessages}
+              />
               {/* <DebugPanel messages={messages} /> */}
-              {messages.map((message, index) => (
+              {visibleMessages.map((message, index) => (
                 <Fragment key={message.id}>
                   <Message from={message.role}>
                     <MessageContent>
                       <MessageParts
                         key={message.id}
                         message={message}
-                        isLastMessage={index === messages.length - 1}
+                        isLastMessage={index === visibleMessages.length - 1}
                         isStreaming={isStreaming}
+                        isStopped={message.id === stoppedMessageId}
                       />
                       {message.id === stepLimitMessageId && (
                         <p className="text-sm text-muted-foreground">
@@ -240,15 +297,7 @@ export default function Thread() {
               )}
               {/* The last run failed; useChat clears this on the next send or retry. */}
               {showError && error && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-2 text-sm text-destructive"
-                >
-                  <span>{chatErrorMessage(error)}</span>
-                  <Button size="sm" variant="outline" onClick={handleRetry}>
-                    Try again
-                  </Button>
-                </div>
+                <RunErrorCallout error={error} onRetry={handleRetry} />
               )}
             </ConversationContent>
             <ConversationScrollButton />
@@ -284,4 +333,29 @@ function useNow(ticking: boolean) {
     return () => clearInterval(timer);
   }, [ticking]);
   return now;
+}
+
+/** The callout ending a failed run, with Try again and, for key problems, a link to the model keys page. */
+function RunErrorCallout({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { title, description, settingsLink } = chatErrorCallout(error);
+  return (
+    <ChatErrorCallout
+      title={title}
+      description={description}
+      onRetry={onRetry}
+      action={
+        settingsLink ? (
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/settings/model-keys">Model keys</Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  );
 }

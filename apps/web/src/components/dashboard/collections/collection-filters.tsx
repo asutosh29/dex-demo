@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 
 import { useDroppable } from "@dnd-kit/core";
 import { Button } from "@repo/ui/components/ui/button";
@@ -47,8 +47,9 @@ const SubCollectionChip = memo(function SubCollectionChip({
       variant={isActive ? "default" : "secondary"}
       effect="pop"
       onClick={handleClick}
+      title={sub.title}
       className={cn(
-        "shrink-0 transition-colors min-w-20",
+        "shrink-0 transition-colors min-w-20 max-w-64",
         isOver && "ring-2 ring-primary",
       )}
     >
@@ -57,18 +58,18 @@ const SubCollectionChip = memo(function SubCollectionChip({
       ) : (
         <Hash className="h-3.5 w-3.5" />
       )}
-      {sub.title}
+      <span className="truncate">{sub.title}</span>
     </Button>
   );
 });
 
 export function CollectionFilters() {
   return (
-    <div className="flex items-center">
-      <div className="flex-1">
+    <div className="flex items-center gap-4">
+      <div className="flex-1 min-w-0">
         <SubCollectionsView />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <FilterTabs />
         <ViewModes />
       </div>
@@ -146,8 +147,7 @@ const SubCollectionsView = () => {
   } = useCollection();
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [newSubCollectionTitle, setNewSubCollectionTitle] = useState("");
-  const subCollectionsScrollRef = useRef<HTMLDivElement | null>(null);
-  const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
 
   const handleSelectSubCollection = useCallback(
     (id: string) => {
@@ -195,25 +195,28 @@ const SubCollectionsView = () => {
     });
   };
 
-  useEffect(() => {
-    const element = subCollectionsScrollRef.current;
-    if (!element) {
-      return;
-    }
+  // Which edges have chips hidden behind them, so we only fade those.
+  const updateOverflow = useCallback((element: HTMLElement) => {
+    const { scrollLeft, scrollWidth, clientWidth } = element;
+    const left = scrollLeft > 1;
+    const right = scrollLeft + clientWidth < scrollWidth - 1;
+    setOverflow((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
 
-    const checkOverflow = () => {
-      setHasHorizontalOverflow(element.scrollWidth > element.clientWidth);
-    };
-
-    checkOverflow();
-
-    const observer = new ResizeObserver(checkOverflow);
-    observer.observe(element);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [subCollections]);
+  // Callback ref: runs whenever the row element mounts, even if it appears
+  // after the first render (e.g. once the collection finishes loading).
+  const scrollRowRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      updateOverflow(element);
+      const observer = new ResizeObserver(() => updateOverflow(element));
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+    [updateOverflow],
+  );
 
   if (!collection || isSubCollection) {
     return null;
@@ -221,14 +224,22 @@ const SubCollectionsView = () => {
 
   return (
     <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {subCollections && subCollections.length > 0 && (
           <div
-            ref={subCollectionsScrollRef}
+            ref={scrollRowRef}
+            onScroll={(e) => updateOverflow(e.currentTarget)}
             className={cn(
-              "max-w-[80%] flex overflow-auto items-center gap-2 no-scrollbar py-1",
-              hasHorizontalOverflow &&
-                "mask-[linear-gradient(to_right,black_90%,transparent_100%)] pr-6",
+              "flex min-w-0 overflow-x-auto items-center gap-2 no-scrollbar py-1",
+              overflow.left &&
+                overflow.right &&
+                "mask-[linear-gradient(to_right,transparent,black_48px,black_calc(100%-48px),transparent)]",
+              overflow.left &&
+                !overflow.right &&
+                "mask-[linear-gradient(to_right,transparent,black_48px)]",
+              !overflow.left &&
+                overflow.right &&
+                "mask-[linear-gradient(to_right,black_calc(100%-48px),transparent)]",
             )}
           >
             {subCollections?.map((sub) => (

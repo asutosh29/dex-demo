@@ -50,16 +50,65 @@ export function resolveGlobalError(
   return { type: "toast", message: serverError.message };
 }
 
+/** The end-of-chat callout for a failed run. */
+export type ChatErrorCallout = {
+  title: string;
+  description: string;
+  /** The fix is a model key: link to Settings → Model keys. */
+  settingsLink?: boolean;
+};
+
+/** Domain codes `/chat` sends for a failed run, before or during the stream. */
+const PROVIDER_RATE_LIMITED = "PROVIDER_RATE_LIMITED";
+const PROVIDER_ERROR = "PROVIDER_ERROR";
+const FREE_ALLOWANCE_EXHAUSTED = "FREE_ALLOWANCE_EXHAUSTED";
+const MODEL_UNSUPPORTED = "MODEL_UNSUPPORTED";
+
+const GENERIC_CHAT_ERROR: ChatErrorCallout = {
+  title: "Something went wrong",
+  description: GENERIC_ERROR_MESSAGE,
+};
+
+const NETWORK_CHAT_ERROR: ChatErrorCallout = {
+  title: "Network error",
+  description:
+    "Couldn't reach the server. Check your connection and try again.",
+};
+
 /**
- * The text shown in the thread for a chat run that failed: the server's
- * message for an error it meant to send (a rate limit, a provider error, a
- * missing key), else a generic message.
+ * What the thread shows for a chat run that failed: a short title per kind
+ * of failure, with the server's message as the sentence (it is written for
+ * users), and a link to the model keys page when a key is the fix. A
+ * request that never got an answer is a network error; a 500 or anything
+ * unrecognised gets the generic callout.
  */
-export function chatErrorMessage(error: unknown): string {
+export function chatErrorCallout(error: unknown): ChatErrorCallout {
+  // fetch rejects with a TypeError when the request never got an answer.
+  if (error instanceof TypeError) return NETWORK_CHAT_ERROR;
+
   const serverError = toServerError(error);
-  return serverError && serverError.code !== INTERNAL_SERVER_ERROR
-    ? serverError.message
-    : GENERIC_ERROR_MESSAGE;
+  if (!serverError || serverError.code === INTERNAL_SERVER_ERROR) {
+    return GENERIC_CHAT_ERROR;
+  }
+  const description = serverError.message;
+  switch (serverError.code) {
+    case PROVIDER_RATE_LIMITED:
+      return { title: "Rate limit reached", description };
+    case PROVIDER_ERROR:
+      return { title: "The model provider returned an error", description };
+    case FREE_ALLOWANCE_EXHAUSTED:
+      return {
+        title: "Free messages used up",
+        description,
+        settingsLink: true,
+      };
+    case AI_KEY_MISSING:
+      return { title: "Model key needed", description, settingsLink: true };
+    case MODEL_UNSUPPORTED:
+      return { title: "Model not available", description };
+    default:
+      return { title: GENERIC_CHAT_ERROR.title, description };
+  }
 }
 
 function toServerError(error: unknown): ServerError | null {

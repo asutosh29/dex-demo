@@ -17,7 +17,7 @@ export default function DashboardLayout() {
     <DndProvider>
       <SidebarProvider>
         <AppSidebar variant="sidebar" />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <header className="flex h-14 shrink-0 items-center gap-2 px-4 sticky top-0 z-1 bg-background/70 backdrop-blur-md">
             <SidebarTrigger className="-ml-1" />
             <Separator

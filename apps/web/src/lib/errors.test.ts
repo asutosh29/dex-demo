@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TRPCClientError } from "@trpc/client";
 import type { AppRouter } from "@repo/server/trpc";
 import {
-  chatErrorMessage,
+  chatErrorCallout,
   GENERIC_ERROR_MESSAGE,
   resolveGlobalError,
 } from "./errors";
@@ -137,32 +137,102 @@ describe("resolveGlobalError for chat responses", () => {
   });
 });
 
-describe("chatErrorMessage", () => {
-  it("shows the server's message for a failed run, e.g. a rate limit", () => {
-    const error = chatError({
-      error: {
-        code: "PROVIDER_RATE_LIMITED",
-        message:
-          "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
-      },
-    });
+describe("chatErrorCallout", () => {
+  const serverMessage = (code: string, message: string) =>
+    chatErrorCallout(chatError({ error: { code, message } }));
 
-    expect(chatErrorMessage(error)).toBe(
-      "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
-    );
+  it("titles a provider rate limit and keeps the server's sentence", () => {
+    expect(
+      serverMessage(
+        "PROVIDER_RATE_LIMITED",
+        "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
+      ),
+    ).toEqual({
+      title: "Rate limit reached",
+      description:
+        "The model provider is rate-limiting requests. Wait a moment and try again, or switch model.",
+    });
   });
 
-  it("shows a generic message for an internal error or no server answer", () => {
-    const internal = chatError({
-      error: {
-        code: "INTERNAL_SERVER_ERROR",
-        message: "Internal server error",
-      },
+  it("titles a provider error and keeps the server's sentence", () => {
+    expect(
+      serverMessage(
+        "PROVIDER_ERROR",
+        "The model provider returned an error. Try again or switch model.",
+      ),
+    ).toEqual({
+      title: "The model provider returned an error",
+      description:
+        "The model provider returned an error. Try again or switch model.",
     });
+  });
 
-    expect(chatErrorMessage(internal)).toBe(GENERIC_ERROR_MESSAGE);
-    expect(chatErrorMessage(new TypeError("Failed to fetch"))).toBe(
-      GENERIC_ERROR_MESSAGE,
+  it("links to the model keys page when the free messages are used up", () => {
+    expect(
+      serverMessage(
+        "FREE_ALLOWANCE_EXHAUSTED",
+        "You've used your 3 free messages. Add an API key from any supported provider to keep chatting.",
+      ),
+    ).toEqual({
+      title: "Free messages used up",
+      description:
+        "You've used your 3 free messages. Add an API key from any supported provider to keep chatting.",
+      settingsLink: true,
+    });
+  });
+
+  it("links to the model keys page when the provider's key is missing", () => {
+    const callout = chatErrorCallout(
+      chatError({
+        error: {
+          code: "AI_KEY_MISSING",
+          message: "Add an API key for groq to chat with this model",
+          details: { provider: "groq" },
+        },
+      }),
     );
+
+    expect(callout).toEqual({
+      title: "Model key needed",
+      description: "Add an API key for groq to chat with this model",
+      settingsLink: true,
+    });
+  });
+
+  it("titles an unsupported model", () => {
+    expect(
+      serverMessage("MODEL_UNSUPPORTED", "This model is not supported"),
+    ).toEqual({
+      title: "Model not available",
+      description: "This model is not supported",
+    });
+  });
+
+  it("keeps the server's sentence under the generic title for other domain errors", () => {
+    expect(serverMessage("INVALID_INPUT", "Invalid request body")).toEqual({
+      title: "Something went wrong",
+      description: "Invalid request body",
+    });
+  });
+
+  it("shows a network error when the request never got an answer", () => {
+    expect(chatErrorCallout(new TypeError("Failed to fetch"))).toEqual({
+      title: "Network error",
+      description:
+        "Couldn't reach the server. Check your connection and try again.",
+    });
+  });
+
+  it("shows the generic callout for an internal error or an unreadable failure", () => {
+    const generic = {
+      title: "Something went wrong",
+      description: GENERIC_ERROR_MESSAGE,
+    };
+
+    expect(
+      serverMessage("INTERNAL_SERVER_ERROR", "Internal server error"),
+    ).toEqual(generic);
+    expect(chatErrorCallout(new Error("Bad Gateway"))).toEqual(generic);
+    expect(chatErrorCallout("boom")).toEqual(generic);
   });
 });
