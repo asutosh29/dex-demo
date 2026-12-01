@@ -4,7 +4,7 @@ import {
   ConversationScrollButton,
 } from "@repo/ui/components/ai-elements/conversation";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
@@ -18,6 +18,9 @@ import {
 } from "@repo/ui/components/ai-elements/message";
 import { useChatContext } from "~/components/providers/chat-context";
 import { chatErrorMessage } from "~/lib/errors";
+import { runLifecycleView } from "~/lib/run-lifecycle";
+import { Button } from "@repo/ui/components/ui/button";
+import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
 
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
@@ -50,6 +53,7 @@ export default function Thread() {
   const {
     messages,
     sendMessage,
+    regenerate,
     setMessages,
     status,
     error,
@@ -57,6 +61,7 @@ export default function Thread() {
     selectedModel,
     setSelectedModel,
     stepLimitMessageId,
+    stoppedMessageId,
   } = useChatContext();
 
   const activeThreadIdKey = threadId || "new";
@@ -129,6 +134,10 @@ export default function Thread() {
   }, [historyData, threadId, setMessages]);
 
   const isStreaming = status === "streaming";
+  const { showThinking, showError } = runLifecycleView({
+    status,
+    hasError: !!error,
+  });
   const showGreeting = !threadId && messages.length === 0;
 
   const handleSend = (text: string) => {
@@ -146,6 +155,11 @@ export default function Thread() {
     } else {
       sendMessage({ text }, { body: { threadId, userId: session?.user?.id } });
     }
+  };
+
+  // Rerun the last user message of the failed run.
+  const handleRetry = () => {
+    void regenerate({ body: { threadId, userId: session?.user?.id } });
   };
 
   if (threadNotFound) {
@@ -194,28 +208,47 @@ export default function Thread() {
           <ConversationContent className="max-w-3xl mx-auto w-full">
             {/* <DebugPanel messages={messages} /> */}
             {messages.map((message, index) => (
-              <Message from={message.role} key={message.id}>
-                <MessageContent>
-                  <MessageParts
-                    key={message.id}
-                    message={message}
-                    isLastMessage={index === messages.length - 1}
-                    isStreaming={isStreaming}
-                  />
-                  {message.id === stepLimitMessageId && (
-                    <p className="text-sm text-muted-foreground">
-                      I stopped here because this request needed too many steps.
-                      Try a narrower question.
-                    </p>
-                  )}
-                </MessageContent>
-              </Message>
+              <Fragment key={message.id}>
+                <Message from={message.role}>
+                  <MessageContent>
+                    <MessageParts
+                      key={message.id}
+                      message={message}
+                      isLastMessage={index === messages.length - 1}
+                      isStreaming={isStreaming}
+                    />
+                    {message.id === stepLimitMessageId && (
+                      <p className="text-sm text-muted-foreground">
+                        I stopped here because this request needed too many
+                        steps. Try a narrower question.
+                      </p>
+                    )}
+                    {message.role === "assistant" &&
+                      message.id === stoppedMessageId && <StoppedNote />}
+                  </MessageContent>
+                </Message>
+                {/* Stopped before any reply came back. */}
+                {message.role === "user" && message.id === stoppedMessageId && (
+                  <StoppedNote />
+                )}
+              </Fragment>
             ))}
-            {/* The last run failed; useChat clears this on the next send. */}
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {chatErrorMessage(error)}
-              </p>
+            {showThinking && (
+              <div role="status" className="text-sm">
+                <Shimmer>Thinking…</Shimmer>
+              </div>
+            )}
+            {/* The last run failed; useChat clears this on the next send or retry. */}
+            {showError && error && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2 text-sm text-destructive"
+              >
+                <span>{chatErrorMessage(error)}</span>
+                <Button size="sm" variant="outline" onClick={handleRetry}>
+                  Try again
+                </Button>
+              </div>
             )}
           </ConversationContent>
           <ConversationScrollButton />
@@ -235,4 +268,8 @@ export default function Thread() {
       </div>
     </div>
   );
+}
+
+function StoppedNote() {
+  return <p className="text-sm text-muted-foreground">Stopped.</p>;
 }

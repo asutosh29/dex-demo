@@ -68,10 +68,14 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [stepLimitMessageId, setStepLimitMessageId] = useState<string | null>(
     null,
   );
+  const [stoppedMessageId, setStoppedMessageId] = useState<string | null>(null);
   const chat = useChat({
     transport,
     experimental_throttle: 400,
-    onFinish: ({ message, finishReason, isAbort, isError }) => {
+    onFinish: ({ message, messages, finishReason, isAbort, isError }) => {
+      // A run the user stopped is marked on the last message it left (the
+      // partial reply, or the user's message when nothing came back yet).
+      setStoppedMessageId(isAbort ? (messages.at(-1)?.id ?? null) : null);
       // A run that ends still wanting to call tools hit the step limit.
       setStepLimitMessageId(
         finishReason === "tool-calls" && !isAbort && !isError
@@ -103,6 +107,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     selectedModel,
     setSelectedModel: handleModelChange,
     stepLimitMessageId,
+    stoppedMessageId,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
