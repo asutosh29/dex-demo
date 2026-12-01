@@ -10,14 +10,9 @@ import {
   Search,
   Wrench,
 } from "@repo/ui/icons";
+import { summarizePage } from "~/lib/chat/page-summary";
 import { ToolLine, type ToolLineState } from "./tool-line";
-import {
-  PanelQuery,
-  ToolPanel,
-  ToolRow,
-  ToolRows,
-  ToolText,
-} from "./tool-panel";
+import { PanelQuery, ToolPanel, ToolRow, ToolRows } from "./tool-panel";
 
 /*
  * Shapes of what each agent tool takes and returns, as they arrive in the
@@ -389,18 +384,27 @@ const SPECS: Record<ToolName, ToolSpec> = {
     },
     failed: () => "Couldn't read that page",
     interrupted: "Reading interrupted",
+    // One row per page: title and a clean excerpt. The full text is under Raw.
     panel: (c) => (
       <ToolPanel raw={{ input: c.input, output: c.output }}>
-        {(
-          (c.output as { url: string; rawContent: string }[] | undefined) ?? []
-        ).map((page) => (
-          <div key={page.url} className="border-b last:border-b-0">
-            <div className="px-3 pt-2 text-xs font-medium text-foreground">
-              {domain(page.url)}
-            </div>
-            <ToolText>{shorten(page.rawContent, 420)}</ToolText>
-          </div>
-        ))}
+        <ToolRows>
+          {(
+            (c.output as { url: string; rawContent: string }[] | undefined) ??
+            []
+          ).map((page) => {
+            const { title, excerpt } = summarizePage(page.rawContent);
+            return (
+              <ToolRow
+                key={page.url}
+                icon={<Favicon url={page.url} />}
+                title={title ?? domain(page.url)}
+                description={excerpt ?? undefined}
+                meta={title ? domain(page.url) : undefined}
+                onClick={() => window.open(page.url, "_blank", "noopener")}
+              />
+            );
+          })}
+        </ToolRows>
       </ToolPanel>
     ),
     group: (calls) => `Read ${plural(calls.length, "page")}`,
