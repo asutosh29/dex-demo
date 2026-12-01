@@ -32,6 +32,7 @@ import {
   ArrowLeft,
 } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { canUpdateCollection, type Role } from "@repo/server/rbac/helpers";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
@@ -69,11 +70,18 @@ const SubCollectionSidebarItem = memo(function SubCollectionSidebarItem({
   subCollection,
   parentId,
   isActive,
+  canRename,
 }: {
   subCollection: SubCollection;
   parentId: string;
   isActive: boolean;
+  canRename: boolean;
 }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValue, setEditValue] = useState(subCollection.title);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const utils = trpc.useUtils();
+
   const droppableData = useMemo(
     () => ({ type: "collection" as const, collection: subCollection }),
     [subCollection],
@@ -84,22 +92,90 @@ const SubCollectionSidebarItem = memo(function SubCollectionSidebarItem({
     data: droppableData,
   });
 
+  const { mutate: rename, isPending: isRenaming } =
+    trpc.collections.update.useMutation({
+      onSuccess: () => {
+        setIsEditing(false);
+        utils.collections.getSubCollections.invalidate({ parentId });
+        toast.success("Sub-collection renamed");
+      },
+      onError: () => toast.error("Couldn't rename sub-collection"),
+    });
+
+  useEffect(() => {
+    if (isEditing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [isEditing]);
+
+  const cancelEdit = () => {
+    setIsEditing(false);
+    setEditValue(subCollection.title);
+  };
+
+  const commitEdit = () => {
+    const title = editValue.trim();
+    if (!title || title === subCollection.title) return cancelEdit();
+    rename({ id: subCollection.id, title });
+  };
+
+  if (isEditing) {
+    return (
+      <SidebarMenuSubItem>
+        <Input
+          ref={inputRef}
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitEdit();
+            else if (e.key === "Escape") cancelEdit();
+          }}
+          onBlur={commitEdit}
+          disabled={isRenaming}
+          aria-label="Sub-collection name"
+          className="h-7 text-sm px-2 py-0 focus-visible:ring-1"
+        />
+      </SidebarMenuSubItem>
+    );
+  }
+
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
         asChild
         isActive={isActive}
-        className={cn(isOver && "bg-secondary")}
+        className={cn(isOver && "bg-secondary", canRename && "pr-7")}
       >
         <Link
           ref={setNodeRef}
           to={`/dashboard/${parentId}?sub=${subCollection.id}`}
+          title={subCollection.title}
           className={cn(isOver && "animate-pulse")}
         >
           <Hash />
-          {subCollection.title}
+          <span>{subCollection.title}</span>
         </Link>
       </SidebarMenuSubButton>
+      {canRename && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 hover:bg-sidebar-accent focus-visible:opacity-100 group-hover/menu-sub-item:opacity-100 data-[state=open]:opacity-100 [&>svg]:size-4"
+            >
+              <Ellipsis />
+              <span className="sr-only">More</span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start">
+            <DropdownMenuItem onClick={() => setIsEditing(true)}>
+              <Pencil className="size-4" />
+              <span>Rename</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </SidebarMenuSubItem>
   );
 });
@@ -214,6 +290,7 @@ const CollectionMenuItem = memo(function CollectionMenuItem({
                 key={subCollection.id}
                 subCollection={subCollection}
                 parentId={collection.id}
+                canRename={canUpdateCollection(collection.role as Role)}
                 isActive={
                   pathname === `/dashboard/${collection.id}` &&
                   activeSubCollectionId === subCollection.id
