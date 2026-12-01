@@ -1,4 +1,4 @@
-import { useChat } from "@ai-sdk/react";
+import { Chat, type UIMessage } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { backendUrl } from "~/lib/backend-url";
 import {
@@ -10,10 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import { SUPPORTED_MODELS, type AiProvider } from "@repo/server/models";
-import { ChatContext, type ChatContextType } from "./chat-context";
+import {
+  ChatContext,
+  emptyRunInfo,
+  type ChatRegistryType,
+  type ChatRunInfo,
+} from "./chat-context";
 import { handleGlobalError } from "~/lib/global-error-handler";
 import { trpc } from "~/lib/trpc";
-import type { ProviderWait } from "~/lib/run-lifecycle";
 import type { RunStatus } from "@repo/server/run-status";
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const [selectedModel, setSelectedModel] = useState<string>(
@@ -67,43 +71,61 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     [],
   );
   const utils = trpc.useUtils();
-  const [stepLimitMessageId, setStepLimitMessageId] = useState<string | null>(
-    null,
-  );
-  const [stoppedMessageId, setStoppedMessageId] = useState<string | null>(null);
-  const [providerWait, setProviderWait] = useState<ProviderWait | null>(null);
-  const chat = useChat({
-    transport,
-    experimental_throttle: 400,
-    // The server announces provider waits as transient data parts.
-    onData: (part) => {
-      if (part.type !== "data-run-status") return;
-      setProviderWait({
-        status: part.data as RunStatus,
-        receivedAt: Date.now(),
+  const [runInfo, setRunInfo] = useState<Record<string, ChatRunInfo>>({});
+  // One chat per thread, so a run's state stays with the thread it ran in.
+  // A run left behind keeps streaming here (the server saves its reply).
+  const [chats] = useState(() => new Map<string, Chat<UIMessage>>());
+
+  const getChat = useCallback(
+    (id: string) => {
+      const existing = chats.get(id);
+      if (existing) return existing;
+      const update = (patch: Partial<ChatRunInfo>) =>
+        setRunInfo((all) => ({
+          ...all,
+          [id]: { ...(all[id] ?? emptyRunInfo), ...patch },
+        }));
+      const chat = new Chat<UIMessage>({
+        id,
+        transport,
+        // The server announces provider waits as transient data parts.
+        onData: (part) => {
+          if (part.type !== "data-run-status") return;
+          update({
+            providerWait: {
+              status: part.data as RunStatus,
+              receivedAt: Date.now(),
+            },
+          });
+        },
+        onFinish: ({ message, messages, finishReason, isAbort, isError }) => {
+          update({
+            providerWait: null,
+            // A run the user stopped is marked on the last message it left
+            // (the partial reply, or the user's message when nothing came
+            // back yet).
+            stoppedMessageId: isAbort ? (messages.at(-1)?.id ?? null) : null,
+            // A run that ends still wanting to call tools hit the step limit.
+            stepLimitMessageId:
+              finishReason === "tool-calls" && !isAbort && !isError
+                ? message.id
+                : null,
+          });
+          // A free prompt was taken (or given back): refresh what's left.
+          void utils.freeAllowance.status.invalidate();
+        },
+        onError: (error) => {
+          update({ providerWait: null });
+          console.log("error", error);
+          handleGlobalError(error);
+          void utils.freeAllowance.status.invalidate();
+        },
       });
+      chats.set(id, chat);
+      return chat;
     },
-    onFinish: ({ message, messages, finishReason, isAbort, isError }) => {
-      setProviderWait(null);
-      // A run the user stopped is marked on the last message it left (the
-      // partial reply, or the user's message when nothing came back yet).
-      setStoppedMessageId(isAbort ? (messages.at(-1)?.id ?? null) : null);
-      // A run that ends still wanting to call tools hit the step limit.
-      setStepLimitMessageId(
-        finishReason === "tool-calls" && !isAbort && !isError
-          ? message.id
-          : null,
-      );
-      // A free prompt was taken (or given back): refresh what's left.
-      void utils.freeAllowance.status.invalidate();
-    },
-    onError: (error) => {
-      setProviderWait(null);
-      console.log("error", error);
-      handleGlobalError(error);
-      void utils.freeAllowance.status.invalidate();
-    },
-  });
+    [chats, transport, utils],
+  );
 
   // Keep the provider in step with the chosen model. Stable identity:
   // consumers list it in effect dependencies, and a new function each render
@@ -115,13 +137,11 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     if (entry) setModelProvider(entry.provider);
   }, []);
 
-  const value: ChatContextType = {
-    ...chat,
+  const value: ChatRegistryType = {
     selectedModel,
     setSelectedModel: handleModelChange,
-    stepLimitMessageId,
-    stoppedMessageId,
-    providerWait,
+    getChat,
+    runInfo,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
