@@ -5,7 +5,7 @@ import {
 } from "@repo/ui/components/ai-elements/conversation";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
 import { ChatPromptInput } from "~/components/chat/chat-prompt-input";
@@ -21,7 +21,8 @@ import {
   ThreadChatContext,
   useThreadChat,
 } from "~/components/providers/chat-context";
-import { chatErrorMessage } from "~/lib/errors";
+import { chatErrorCallout } from "~/lib/errors";
+import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
 import { runLifecycleView } from "~/lib/run-lifecycle";
 import { Button } from "@repo/ui/components/ui/button";
 import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
@@ -278,15 +279,7 @@ export default function Thread() {
               )}
               {/* The last run failed; useChat clears this on the next send or retry. */}
               {showError && error && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-2 text-sm text-destructive"
-                >
-                  <span>{chatErrorMessage(error)}</span>
-                  <Button size="sm" variant="outline" onClick={handleRetry}>
-                    Try again
-                  </Button>
-                </div>
+                <RunErrorCallout error={error} onRetry={handleRetry} />
               )}
             </ConversationContent>
             <ConversationScrollButton />
@@ -322,4 +315,29 @@ function useNow(ticking: boolean) {
     return () => clearInterval(timer);
   }, [ticking]);
   return now;
+}
+
+/** The callout ending a failed run, with Try again and, for key problems, a link to the model keys page. */
+function RunErrorCallout({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { title, description, settingsLink } = chatErrorCallout(error);
+  return (
+    <ChatErrorCallout
+      title={title}
+      description={description}
+      onRetry={onRetry}
+      action={
+        settingsLink ? (
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/settings/model-keys">Model keys</Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  );
 }
