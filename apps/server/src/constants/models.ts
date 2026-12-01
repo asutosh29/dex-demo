@@ -14,6 +14,11 @@ export type Model = {
   description: string;
   reasoning?: boolean;
   toolCalling?: boolean;
+  /**
+   * The server-funded free model: offered only to users with no stored key,
+   * for a few lifetime prompts on the server's own provider key.
+   */
+  free?: boolean;
 };
 export const SUPPORTED_MODELS: Model[] = [
   // Groq
@@ -66,12 +71,13 @@ export const SUPPORTED_MODELS: Model[] = [
     description: "OpenAI's flagship open-weight model but smaller",
     reasoning: true,
     toolCalling: true,
+    free: true,
   },
   {
     provider: "groq",
-    id: "groq/qwen/qwen3-32b",
-    modelId: "qwen/qwen3-32b",
-    name: "Qwen3 32B",
+    id: "groq/qwen/qwen3.8-27b",
+    modelId: "qwen/qwen3.8-27b",
+    name: "Qwen3.8 27B",
     description: "Highly capable, especially strong in coding.",
     reasoning: true,
     toolCalling: true,
@@ -200,7 +206,27 @@ export const SUPPORTED_MODELS: Model[] = [
   },
 ];
 
+/** Whether `provider` is one of the supported AI providers. */
+export function isAiProvider(provider: string): provider is AiProvider {
+  return (AI_PROVIDERS as readonly string[]).includes(provider);
+}
+
 /** Whether `id` is a catalogue model served by `provider`. */
-export function isSupportedModel(provider: AiProvider, id: string) {
+export function isSupportedModel(provider: AiProvider, id: string): boolean {
   return SUPPORTED_MODELS.some((m) => m.provider === provider && m.id === id);
+}
+
+/** Whether catalogue model `id` under `provider` returns reasoning. Unknown models don't. */
+export function supportsReasoning(provider: AiProvider, id: string): boolean {
+  return SUPPORTED_MODELS.some(
+    (m) => m.provider === provider && m.id === id && m.reasoning === true,
+  );
+}
+
+/** The server-funded free model offered to keyless users. */
+export const FREE_MODEL = SUPPORTED_MODELS.find((m) => m.free)!;
+
+/** Whether `id` under `provider` is the server-funded free model. */
+export function isFreeModel(provider: string, id: string): boolean {
+  return FREE_MODEL.provider === provider && FREE_MODEL.id === id;
 }

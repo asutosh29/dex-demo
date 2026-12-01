@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { itemService } from "~/services/item.service";
-import { collectionScopeIds, type OperationActor } from "./actor";
-import { itemView } from "./item-view";
-import { fail, ok } from "./result";
+import { and, inArray } from "drizzle-orm";
+import { db } from "~/db/client";
+import { itemsTable } from "~/db/schema";
+import { itemIsAccessible } from "./access";
+import type { OperationActor } from "./actor";
+import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
+import { placedItemViews, type PlacedItemView } from "./item-view";
+import { ok, type OperationResult } from "./result";
 
 export const getItemsByIdTool = {
   name: "get_items_by_id",
@@ -11,10 +15,8 @@ export const getItemsByIdTool = {
   inputSchema: z.object({
     itemIds: z
       .array(z.string())
-      .min(1)
-      .max(5)
       .describe(
-        "List of item IDs to retrieve. Only provide valid IDs that you have obtained from other tools. Minimum 1 and Maximum 5",
+        `List of item IDs to retrieve: 1 to ${MAX_IDS_PER_CALL} IDs obtained from other tools. Duplicates are ignored.`,
       ),
   }),
 };
@@ -22,28 +24,33 @@ export const getItemsByIdTool = {
 export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 
 /**
- * The requested items the actor can reach through their collections, limited
- * to an API key's scope. Known gap, kept on purpose until phase 4: items that
- * live only in a sub-collection are not found.
+ * The requested items the actor can see (those in a root they're a member
+ * of or one of its sub-collections, limited to an API key's scope), in the
+ * order asked for, each with its `placements`. IDs it can't return, missing
+ * or not visible alike, are listed in `notFound`.
  */
 export async function getItemsById(
   actor: OperationActor,
-  { itemIds }: GetItemsByIdInput,
-) {
-  try {
-    const items = await itemService.getItemsByIds(
-      actor.userId,
-      itemIds,
-      collectionScopeIds(actor),
-    );
-    return ok({
-      success: true,
-      resultCount: items.length,
-      items: items.map(itemView),
-    });
-  } catch (error) {
-    return fail(
-      error instanceof Error ? error.message : "Failed to fetch items by ID",
-    );
-  }
+  input: GetItemsByIdInput,
+): Promise<
+  OperationResult<{
+    success: true;
+    resultCount: number;
+    items: PlacedItemView[];
+    notFound: string[];
+  }>
+> {
+  const itemIds = checkItemIds("itemIds", input.itemIds);
+  const items = await db
+    .select()
+    .from(itemsTable)
+    .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+  const found = new Map(items.map((item) => [item.id, item]));
+  const ordered = itemIds.flatMap((id) => found.get(id) ?? []);
+  return ok({
+    success: true as const,
+    resultCount: ordered.length,
+    items: await placedItemViews(actor, ordered),
+    notFound: itemIds.filter((id) => !found.has(id)),
+  });
 }

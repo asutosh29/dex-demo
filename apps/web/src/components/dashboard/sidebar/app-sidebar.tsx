@@ -242,16 +242,10 @@ const ThreadMenuItem = memo(function ThreadMenuItem({
 
   const { mutate: rename, isPending: isRenaming } =
     trpc.threads.rename.useMutation({
-      onSuccess: (newThread) => {
+      onSuccess: () => {
         setIsEditing(false);
         utils.threads.list.invalidate();
-        if (isActive) {
-          navigate(`/chat/${newThread.id}`, { replace: true });
-        }
         toast.success("Thread renamed");
-      },
-      onError: (err) => {
-        toast.error(err.message || "Failed to rename thread");
       },
     });
 
@@ -263,9 +257,6 @@ const ThreadMenuItem = memo(function ThreadMenuItem({
           navigate("/chat", { replace: true });
         }
         toast.success("Thread deleted");
-      },
-      onError: (err) => {
-        toast.error(err.message || "Failed to delete thread");
       },
     });
 

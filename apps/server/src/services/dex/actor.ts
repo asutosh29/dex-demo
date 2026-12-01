@@ -1,5 +1,4 @@
 import type { ApiKeyActor } from "~/services/rbac";
-import { fail } from "./result";
 
 /**
  * Who a Dex operation runs as.
@@ -30,22 +29,8 @@ export function collectionScope(
 }
 
 /** Ids from {@link collectionScope}. */
-export function collectionScopeIds(actor: OperationActor) {
-  return collectionScope(actor)?.map((c) => c.id);
-}
-
-/**
- * `fail(message, details)` when an API-key actor's scope doesn't include
- * `collectionId` (compared by id as given); `undefined` when allowed or when
- * the actor isn't scoped.
- */
-export function denyOutsideScope(
+export function collectionScopeIds(
   actor: OperationActor,
-  collectionId: string,
-  message: string,
-  details: Record<string, unknown> = { collectionId },
-) {
-  const scope = collectionScopeIds(actor);
-  if (scope && !scope.includes(collectionId)) return fail(message, details);
-  return undefined;
+): string[] | undefined {
+  return collectionScope(actor)?.map((c) => c.id);
 }

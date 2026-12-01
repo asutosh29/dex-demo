@@ -65,7 +65,6 @@ export function CollectionAddItemForm() {
         onError: (error) => {
           console.log(error);
           toast.dismiss(loadingToast);
-          toast.error("Failed to add item. Please try again.");
           setAddingItem(false);
         },
       },

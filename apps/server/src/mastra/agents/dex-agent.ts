@@ -8,11 +8,21 @@ import { aiKeyService } from "~/services/ai-key.service";
 import { resolveModel, DEFAULT_MODEL } from "~/lib/model-resolver";
 import {
   AI_PROVIDERS,
+  isFreeModel,
   isSupportedModel,
   type AiProvider,
 } from "~/constants/models";
-import { ReasoningToMessageProcessor } from "../processors/normalise-reasoning";
+import { freeModelApiKey } from "~/services/free-allowance.service";
+import { StripReasoningProcessor } from "../processors/strip-reasoning";
+import { RepeatFailureGuardProcessor } from "../processors/repeat-failure-guard";
 import { webFetch } from "../tools/web-fetch-tool";
+import { modelUnsupported } from "~/services/chat/errors";
+import {
+  RATE_LIMIT_WAIT_KEY,
+  type RunStatus,
+} from "~/services/chat/run-status";
+import type { MastraModelConfig } from "@mastra/core/llm";
+import type { Mastra } from "@mastra/core/mastra";
 
 /*
  ** Request Context Schema
@@ -29,7 +39,64 @@ export const dexRequestContextSchema = z.object({
     .string()
     .describe("The specific model ID to request from the provider"),
   userId: z.string().describe("The unique Better-Auth ID of the user"),
+  freeTier: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set by the chat route when the run uses a keyless user's free prompt",
+    ),
 });
+
+/**
+ * The model the user chose, with their key (or the free key). With
+ * `reportWaits`, a 429 that Mastra retries is reported to the chat route's
+ * listener in the request context.
+ */
+async function resolveUserModel(
+  {
+    requestContext,
+    mastra,
+  }: {
+    // The agent's typed request context and the title model's untyped one.
+    requestContext?: { get(key: string): unknown };
+    mastra?: Mastra;
+  },
+  { reportWaits }: { reportWaits: boolean },
+): Promise<MastraModelConfig> {
+  const provider = requestContext?.get("provider") as AiProvider | undefined;
+  const modelId = requestContext?.get("model") as string | undefined;
+  const userId = requestContext?.get("userId") as string | undefined;
+
+  const logger = mastra?.getLogger();
+  if (!provider || !modelId || !userId) {
+    logger?.warn(
+      "Failed to resolve dynamic model for user, using default model.",
+    );
+    return DEFAULT_MODEL;
+  }
+
+  // A user's request never falls back to the server-funded default model:
+  // key and model problems are domain errors the chat boundary reports.
+  if (!isSupportedModel(provider, modelId)) {
+    throw modelUnsupported(provider, modelId);
+  }
+  // Only the chat route sets `freeTier`, after taking a free prompt; the
+  // client can't supply request context.
+  const freeTier = requestContext?.get("freeTier") === true;
+  const apiKey =
+    freeTier && isFreeModel(provider, modelId)
+      ? freeModelApiKey()
+      : await aiKeyService.getDecryptedKey(userId, provider);
+  const onWait = requestContext?.get(RATE_LIMIT_WAIT_KEY);
+  const model = resolveModel(provider, modelId, apiKey, {
+    onRateLimitWait:
+      reportWaits && typeof onWait === "function"
+        ? (onWait as (status: RunStatus) => void)
+        : undefined,
+  });
+  logger?.info("Resolved model", { provider, modelId });
+  return model;
+}
 
 export const dexAgent = new Agent({
   id: "dex-agent",
@@ -42,46 +109,20 @@ export const dexAgent = new Agent({
     if (!userName) return DEX_PROMPT;
     return `${DEX_PROMPT}\n\nYou are currently helping ${userName}. Personalize your responses.`;
   },
-  inputProcessors: [new ReasoningToMessageProcessor()],
-  model: async ({ requestContext, mastra }) => {
-    const provider = requestContext?.get("provider") as AiProvider | undefined;
-    const modelId = requestContext?.get("model") as string | undefined;
-    const userId = requestContext?.get("userId") as string | undefined;
-
-    const logger = mastra?.getLogger();
-    if (!provider || !modelId || !userId) {
-      logger?.warn(
-        "Failed to resolve dynamic model for user, using default model.",
-      );
-      return DEFAULT_MODEL;
-    }
-
-    if (!isSupportedModel(provider, modelId)) {
-      logger?.warn(
-        `Requested unsupported model: ${modelId} from provider: ${provider}`,
-      );
-      return DEFAULT_MODEL;
-    }
-
-    try {
-      const apiKey = await aiKeyService.getDecryptedKey(userId, provider);
-      const model = resolveModel(provider, modelId, apiKey);
-      logger?.info("Resolved model", { provider, modelId });
-      return model;
-    } catch (e) {
-      logger?.error(
-        "Failed to resolve dynamic model for user, using default model.",
-        e,
-      );
-      // TODO:ADD Strict Logic and custom stream if keys are invalid...
-      return DEFAULT_MODEL; // fallback if no key stored
-    }
-  },
+  inputProcessors: [
+    new StripReasoningProcessor(),
+    new RepeatFailureGuardProcessor(),
+  ],
+  model: (args) => resolveUserModel(args, { reportWaits: true }),
 
   tools: { webSearch, webFetch, ...agentService.getTools() },
   memory: new Memory({
     options: {
-      generateTitle: true,
+      // The title is generated alongside the run, so its waits are not the
+      // run's and are not reported.
+      generateTitle: {
+        model: (args) => resolveUserModel(args, { reportWaits: false }),
+      },
       workingMemory: {
         enabled: true,
         scope: "thread",

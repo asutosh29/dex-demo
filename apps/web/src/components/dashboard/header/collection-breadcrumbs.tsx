@@ -7,14 +7,11 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/components/ui/breadcrumb";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { trpc } from "~/lib/trpc";
+import { useCollectionQuery } from "~/lib/hooks/use-collection-query";
 
 const CollectionBreadcrumbContent = () => {
   const { collectionId } = useParams();
-  const { data: collection } = trpc.collections.get.useQuery(
-    { id: collectionId! },
-    { enabled: !!collectionId },
-  );
+  const { data: collection } = useCollectionQuery(collectionId);
 
   return (
     <>

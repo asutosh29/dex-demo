@@ -21,29 +21,26 @@ import {
 import { Eye, EyeOff, AlertTriangle } from "@repo/ui/icons";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
+import { PROVIDER_LABELS } from "~/lib/ai-providers";
 
 type AiKey = RouterOutputs["aiKeys"]["list"][number];
-
-const PROVIDER_LABELS: Record<AiProvider, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  groq: "Groq",
-  openrouter: "OpenRouter",
-  google: "Google Gemini",
-};
 
 interface ModelKeysDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   // If editingKey is provided, we are in update mode
   editingKey?: AiKey | null;
+  // Provider preselected when adding a key (e.g. the one missing a key)
+  defaultProvider?: AiProvider | null;
 }
 
 export function ModelKeysDialog({
   open,
   onOpenChange,
   editingKey,
+  defaultProvider,
 }: ModelKeysDialogProps) {
+  const newKeyProvider = defaultProvider ?? "openai";
   const isUpdating = !!editingKey;
 
   const [provider, setProvider] = useState<AiProvider>("openai");
@@ -68,6 +65,7 @@ export function ModelKeysDialog({
   const storeMutation = trpc.aiKeys.store.useMutation({
     onSuccess: () => {
       utils.aiKeys.list.invalidate();
+      utils.freeAllowance.status.invalidate();
       toast.success(
         isUpdating
           ? "Model key updated successfully"
@@ -75,19 +73,20 @@ export function ModelKeysDialog({
       );
       handleClose();
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to save model key");
-    },
   });
 
   // Reset the form each time the dialog opens (or switches key), during
   // render rather than in an effect.
-  const formKey = open ? (editingKey?.provider ?? "new") : null;
+  const formKey = open
+    ? (editingKey?.provider ?? `new:${newKeyProvider}`)
+    : null;
   const [lastFormKey, setLastFormKey] = useState<string | null>(null);
   if (formKey !== lastFormKey) {
     setLastFormKey(formKey);
     if (open) {
-      setProvider(editingKey ? (editingKey.provider as AiProvider) : "openai");
+      setProvider(
+        editingKey ? (editingKey.provider as AiProvider) : newKeyProvider,
+      );
       setLabel(editingKey?.label || "");
       setKey(""); // Keys cannot be retrieved securely, remain blank
       setShowKey(false);

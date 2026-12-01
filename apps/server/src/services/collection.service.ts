@@ -1,4 +1,4 @@
-import { db } from "~/db/client";
+import { db, type DbTransaction } from "~/db/client";
 import {
   collectionsTable,
   collectionItemsTable,
@@ -23,6 +23,7 @@ import { TRPCError } from "@trpc/server";
 import { getActor, assertCan, Action } from "./rbac";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
+import { collectionNotFound, nestingTooDeep } from "./collection/errors";
 
 type DeleteCollectionOptions = {
   preserveItems?: boolean;
@@ -39,10 +40,7 @@ export class CollectionService {
     if (parentId) {
       const parent = await resolveCollection(parentId);
       if (!parent.isRoot) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Cannot nest sub-collections more than one level deep",
-        });
+        throw nestingTooDeep(parent.id, parent.rootId);
       }
 
       const actor = await getActor(userId, parent.id);
@@ -183,7 +181,7 @@ export class CollectionService {
     });
 
     if (!membership) {
-      throw new Error("Collection not found or access denied");
+      throw collectionNotFound(collectionId);
     }
 
     // Build base query conditions
@@ -202,7 +200,7 @@ export class CollectionService {
     });
 
     if (!collection) {
-      throw new Error("Collection not found or access denied");
+      throw collectionNotFound(collectionId);
     }
 
     const rawItemsQuery = db
@@ -366,21 +364,34 @@ export class CollectionService {
     const actor = await getActor(userId, collectionId);
     assertCan(actor, Action.ITEM_ADD);
 
-    const resolved = await resolveCollection(collectionId);
+    const { rootId } = await resolveCollection(collectionId);
 
-    await db.transaction(async (tx) => {
-      await tx
-        .insert(collectionItemsTable)
-        .values({ collectionId, itemId })
-        .onConflictDoNothing();
-
-      await tx
-        .update(collectionsTable)
-        .set({ updatedAt: new Date() })
-        .where(eq(collectionsTable.id, resolved.rootId));
-    });
+    await db.transaction((tx) =>
+      this.linkItem(tx, { collectionId, rootId }, itemId),
+    );
 
     return { success: true };
+  }
+
+  /**
+   * Puts an existing item in a collection within `tx` (a no-op if it's
+   * already there) and touches the root's updatedAt. No permission checks:
+   * callers do those.
+   */
+  async linkItem(
+    tx: DbTransaction,
+    placement: { collectionId: string; rootId: string },
+    itemId: string,
+  ): Promise<void> {
+    await tx
+      .insert(collectionItemsTable)
+      .values({ collectionId: placement.collectionId, itemId })
+      .onConflictDoNothing();
+
+    await tx
+      .update(collectionsTable)
+      .set({ updatedAt: new Date() })
+      .where(eq(collectionsTable.id, placement.rootId));
   }
 
   /**

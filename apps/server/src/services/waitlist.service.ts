@@ -1,12 +1,32 @@
 import { db } from "~/db/client";
 import { user as userTable } from "~/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { sendWaitlistApprovedEmail } from "~/services/utils/waitlist/mailer";
+import { DomainError, invalidInput } from "~/services/errors";
 
-interface WaitlistApprovalEvent {
-  name: string;
-  email: string;
-  approve: boolean;
+export type WaitlistErrorDetails = {
+  /** Approval events named emails with no matching user. */
+  WAITLIST_USER_NOT_FOUND: { emails: string[] };
+};
+
+const approvalEventsSchema = z.array(
+  z.object({
+    name: z.string().min(1),
+    email: z.string().min(1),
+    approve: z.boolean().nullish().transform(Boolean),
+  }),
+);
+
+type WaitlistApprovalEvent = z.infer<typeof approvalEventsSchema>[number];
+
+/** Validates a webhook body as approval events, or throws `INVALID_INPUT`. */
+export function parseApprovalEvents(body: unknown): WaitlistApprovalEvent[] {
+  const parsed = approvalEventsSchema.safeParse(body);
+  if (!parsed.success) {
+    throw invalidInput("Expected a list of events, each with a name and email");
+  }
+  return parsed.data;
 }
 
 export class WaitlistService {
@@ -14,14 +34,6 @@ export class WaitlistService {
    * Process multiple waitlist approval events in a batch
    */
   async processApprovals(events: WaitlistApprovalEvent[]) {
-    // Validate all events first
-    for (const event of events) {
-      const { name, email } = event;
-      if (!name || !email) {
-        throw new Error("Name and email are required for all events");
-      }
-    }
-
     // Fetch all users in parallel
     const userQueries = events.map((event) =>
       db.query.user.findFirst({
@@ -33,8 +45,12 @@ export class WaitlistService {
     // Check if all users exist
     const missingUsers = events.filter((event, index) => !users[index]);
     if (missingUsers.length > 0) {
-      throw new Error(
-        `Some users not found: ${missingUsers.map((e) => e.email).join(", ")}`,
+      const emails = missingUsers.map((e) => e.email);
+      throw new DomainError(
+        "not_found",
+        "WAITLIST_USER_NOT_FOUND",
+        `Some users not found: ${emails.join(", ")}`,
+        { details: { emails } },
       );
     }
 

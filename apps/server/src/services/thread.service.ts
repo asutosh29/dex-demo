@@ -1,47 +1,33 @@
 import { MastraError } from "@mastra/core/error";
-import { TRPCError } from "@trpc/server";
+import type { StorageThreadType } from "@mastra/core/memory";
 import { mastra } from "~/mastra/index";
+import {
+  threadNotFound,
+  threadStoreUnavailable,
+} from "~/services/thread/errors";
 
 async function getMastraMemory() {
   const agent = mastra.getAgent("dexAgent");
-  if (!agent) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Dex Agent not found instance",
-    });
-  }
+  if (!agent) throw threadStoreUnavailable("Dex agent not found");
   const memory = await agent.getMemory();
   if (!memory) {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Memory configuration not found on Dex Agent",
-    });
+    throw threadStoreUnavailable("Memory not configured on the Dex agent");
   }
   return memory;
 }
 
-type Memory = Awaited<ReturnType<typeof getMastraMemory>>;
-
 /**
- * The single ownership rule: the thread must exist and belong to the user.
- * `action` completes the UNAUTHORIZED message ("view" | "modify" | "delete").
+ * The single ownership guard: returns the thread when it exists and belongs
+ * to the user. A missing thread and someone else's thread both throw
+ * `THREAD_NOT_FOUND`, so a caller can never learn that a thread exists.
  */
-async function requireOwnedThread(
-  memory: Memory,
+export async function requireOwnedThread(
   userId: string,
   threadId: string,
-  action: "view" | "modify" | "delete",
-) {
+): Promise<StorageThreadType> {
+  const memory = await getMastraMemory();
   const thread = await memory.getThreadById({ threadId });
-  if (!thread) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
-  }
-  if (thread.resourceId !== userId) {
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: `You do not have permission to ${action} this thread`,
-    });
-  }
+  if (!thread || thread.resourceId !== userId) throw threadNotFound(threadId);
   return thread;
 }
 
@@ -75,54 +61,41 @@ export class ThreadService {
   }
 
   /**
-   * Ensures `threadId` can be used by the user: an existing thread must
-   * belong to them, and an unknown ID is created as their thread.
+   * Opens `threadId` for the user's chat message: an existing thread must
+   * pass the ownership guard, and an unknown ID is created as their thread
+   * (the first chat message is the only other way a thread starts).
    */
   async openOrCreate(userId: string, threadId: string) {
     const memory = await getMastraMemory();
     const existing = await memory.getThreadById({ threadId });
-    if (!existing) {
-      // TODO: Handle the non existent threads on frontend rather than creating it on backend
-      try {
-        return await memory.createThread({ threadId, resourceId: userId });
-      } catch (error) {
-        // Another user created this thread ID between the lookup and here.
-        if (isResourceMismatch(error)) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message: "You do not have permission to view this thread",
-          });
-        }
-        throw error;
-      }
+    if (existing) return requireOwnedThread(userId, threadId);
+    try {
+      return await memory.createThread({ threadId, resourceId: userId });
+    } catch (error) {
+      // Another user created this thread ID between the lookup and here.
+      if (isResourceMismatch(error)) throw threadNotFound(threadId);
+      throw error;
     }
-    return requireOwnedThread(memory, userId, threadId, "view");
   }
 
   async getHistory(userId: string, threadId: string) {
-    await this.openOrCreate(userId, threadId);
+    await requireOwnedThread(userId, threadId);
     const memory = await getMastraMemory();
     const { messages } = await memory.recall({ threadId, perPage: false });
     return { messages };
   }
 
+  /** Renames in place: the thread keeps its ID, messages and metadata. */
   async rename(userId: string, threadId: string, title: string) {
+    await requireOwnedThread(userId, threadId);
     const memory = await getMastraMemory();
-    await requireOwnedThread(memory, userId, threadId, "modify");
-    // Mastra's Memory API does not expose native updateThread.
-    // Clone the thread under a new id with the updated title, delete the old one.
-    const { thread: cloned } = await memory.cloneThread({
-      sourceThreadId: threadId,
-      title,
-      resourceId: userId,
-    });
-    await memory.deleteThread(threadId);
-    return cloned;
+    return memory.updateThread({ id: threadId, title });
   }
 
+  /** Deletes the thread and its messages. */
   async delete(userId: string, threadId: string) {
+    await requireOwnedThread(userId, threadId);
     const memory = await getMastraMemory();
-    await requireOwnedThread(memory, userId, threadId, "delete");
     await memory.deleteThread(threadId);
     return { success: true };
   }

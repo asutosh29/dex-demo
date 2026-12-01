@@ -15,7 +15,6 @@ import { cn } from "@repo/ui/lib/utils";
 import { Button } from "@repo/ui/components/ui/button";
 import { EditableField } from "@repo/ui/components/ui/editable-field";
 import { authClient } from "~/lib/auth-client";
-import { toast } from "@repo/ui/components/ui/sonner";
 
 interface PreviewDialogProps {
   open: boolean;
@@ -80,7 +79,7 @@ export default function PreviewDialog({
 
       return { previousData };
     },
-    onError: (err, _, context) => {
+    onError: (_error, _variables, context) => {
       // Rollback on error
       if (collectionId && context?.previousData) {
         utils.collections.get.setData(
@@ -88,7 +87,6 @@ export default function PreviewDialog({
           context.previousData,
         );
       }
-      toast.error(err.message || "Failed to update item");
     },
     onSettled: () => {
       // Refetch to ensure consistency

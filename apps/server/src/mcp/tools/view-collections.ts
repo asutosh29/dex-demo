@@ -4,7 +4,7 @@ import {
   viewCollectionsTool,
 } from "~/services/dex/view-collections";
 import { getMcpContext } from "../context";
-import { toMcpResult } from "./result";
+import { runMcpTool } from "./result";
 
 export function registerViewCollections(server: McpServer) {
   server.registerTool(
@@ -13,6 +13,9 @@ export function registerViewCollections(server: McpServer) {
       description: viewCollectionsTool.description,
       inputSchema: viewCollectionsTool.inputSchema,
     },
-    async () => toMcpResult(await viewCollections(getMcpContext().actor)),
+    async () =>
+      runMcpTool(viewCollectionsTool.name, () =>
+        viewCollections(getMcpContext().actor),
+      ),
   );
 }

@@ -1,13 +1,8 @@
-import { useState, type ChangeEvent, useEffect, useMemo } from "react";
+import { useState, type ChangeEvent, useEffect, useMemo, useRef } from "react";
 import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
-  PromptInputSelect,
-  PromptInputSelectContent,
-  PromptInputSelectItem,
-  PromptInputSelectTrigger,
-  PromptInputSelectValue,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -15,8 +10,10 @@ import {
 import { SUPPORTED_MODELS } from "@repo/server/models";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useChatContext } from "../providers/chat-context";
+import { ModelPicker } from "./model-picker";
 import { Button } from "@repo/ui/components/ui/button";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "@repo/ui/components/ui/sonner";
 import { CircleDashed, Square } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/ui/dialog";
+import { cn } from "@repo/ui/lib/utils";
+import { useKeyDialogStore } from "~/lib/stores/key-dialog-store";
+import { runLifecycleView } from "~/lib/run-lifecycle";
+import { createSendGuard } from "~/lib/send-guard";
 
 interface ChatPromptInputProps {
   className?: string;
@@ -36,10 +37,20 @@ export function ChatPromptInput({
   sendMessage,
 }: ChatPromptInputProps) {
   const [text, setText] = useState("");
-  const { selectedModel, setSelectedModel, status, stop } = useChatContext();
+  const { selectedModel, setSelectedModel, status, error, stop, messages } =
+    useChatContext();
+  const { threadId } = useParams<{ threadId: string }>();
+  // Threads already warned about a prompt-cache reset (once per thread)
+  const cacheNoticeShown = useRef(new Set<string>());
   const [showApiKeyAlert, setShowApiKeyAlert] = useState(false);
 
   const { data: aiKeys } = trpc.aiKeys.list.useQuery();
+  // Keyless users get a few free prompts on the server-funded free model.
+  const { data: freeAllowance } = trpc.freeAllowance.status.useQuery();
+  const freeOffered = freeAllowance?.offered === true;
+  const freePromptsLeft = freeOffered ? freeAllowance.promptsLeft : 0;
+  const freeExhausted = freeOffered && freePromptsLeft === 0;
+  const usingFree = freeOffered && selectedModel === freeAllowance.model;
   const availableProviders = useMemo(
     () =>
       new Set(
@@ -68,16 +79,51 @@ export function ChatPromptInput({
     }
   }, [aiKeys, availableProviders, selectedModel, setSelectedModel]);
 
-  const availableModels = SUPPORTED_MODELS.filter((m) =>
+  const hasKeyedModel = SUPPORTED_MODELS.some((m) =>
     availableProviders.has(m.provider),
   );
-  const unavailableModels = SUPPORTED_MODELS.filter(
-    (m) => !availableProviders.has(m.provider),
-  );
-  const sortedModels = [...availableModels, ...unavailableModels];
 
-  const isNoModelAvailable = availableModels.length === 0;
-  const isGenerating = status === "streaming" || status === "submitted";
+  // Without any key, start on the free model while prompts are left.
+  useEffect(() => {
+    if (
+      !hasKeyedModel &&
+      freeAllowance?.offered &&
+      freeAllowance.promptsLeft > 0 &&
+      selectedModel !== freeAllowance.model
+    ) {
+      setSelectedModel(freeAllowance.model);
+    }
+  }, [freeAllowance, hasKeyedModel, selectedModel, setSelectedModel]);
+
+  const isNoModelAvailable = !hasKeyedModel && freePromptsLeft === 0;
+  // A failed run shows the normal send button, not the SDK's error icon.
+  const { submitStatus, inProgress: isGenerating } = runLifecycleView({
+    status,
+    hasError: !!error,
+  });
+
+  // One message per run: Enter does nothing while a run is in progress (the
+  // typed text stays), including a quick second Enter before status flips.
+  const [sendGuard] = useState(createSendGuard);
+  useEffect(() => {
+    sendGuard.statusChanged();
+  }, [status, sendGuard]);
+
+  const handleModelChange = (model: string) => {
+    const key = threadId ?? "new";
+    const hasReplies = messages.some((m) => m.role === "assistant");
+    if (
+      model !== selectedModel &&
+      hasReplies &&
+      !cacheNoticeShown.current.has(key)
+    ) {
+      cacheNoticeShown.current.add(key);
+      toast.info(
+        "Switching models resets the provider's prompt cache. The next replies may be slower and cost more.",
+      );
+    }
+    setSelectedModel(model);
+  };
 
   const handleTextareaInteraction = (e: React.SyntheticEvent) => {
     if (isNoModelAvailable) {
@@ -85,14 +131,50 @@ export function ChatPromptInput({
       if ("blur" in e.target && typeof e.target.blur === "function") {
         e.target.blur();
       }
-      setShowApiKeyAlert(true);
+      if (freeExhausted) useKeyDialogStore.getState().openAny();
+      else setShowApiKeyAlert(true);
     }
   };
 
   return (
     <>
+      {freeExhausted ? (
+        <div
+          role="status"
+          className={cn(
+            className,
+            "mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted px-3 py-2 text-sm",
+          )}
+        >
+          <span>
+            You've used your {freeAllowance.promptLimit} free messages. Add an
+            API key from any supported provider to keep chatting.
+          </span>
+          <Button
+            size="sm"
+            onClick={() => useKeyDialogStore.getState().openAny()}
+          >
+            Add API key
+          </Button>
+        </div>
+      ) : (
+        usingFree &&
+        freePromptsLeft === 1 && (
+          <div
+            role="status"
+            className={cn(
+              className,
+              "mb-2 rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground",
+            )}
+          >
+            This is your last free message. Add your own API key to keep
+            chatting.
+          </div>
+        )
+      )}
       <PromptInput
         onSubmit={() => {
+          if (!sendGuard.trySend({ inProgress: isGenerating })) return;
           sendMessage(text);
           setText("");
         }}
@@ -105,6 +187,16 @@ export function ChatPromptInput({
               if (isNoModelAvailable) return;
               setText(e.target.value);
             }}
+            onKeyDown={(e) => {
+              // Stops the form submitting (and clearing the input) at all.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                sendGuard.blocks({ inProgress: isGenerating })
+              ) {
+                e.preventDefault();
+              }
+            }}
             onClick={handleTextareaInteraction}
             onFocus={handleTextareaInteraction}
             placeholder="Ask dex"
@@ -113,38 +205,16 @@ export function ChatPromptInput({
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
-            <PromptInputSelect
-              value={selectedModel}
-              onValueChange={setSelectedModel}
-            >
-              <PromptInputSelectTrigger>
-                <PromptInputSelectValue />
-              </PromptInputSelectTrigger>
-              <PromptInputSelectContent>
-                {sortedModels.map((m) => {
-                  const isAvailable = availableProviders.has(m.provider);
-                  return (
-                    <PromptInputSelectItem
-                      key={m.id}
-                      value={m.id}
-                      disabled={!isAvailable}
-                      className={!isAvailable ? "opacity-50" : ""}
-                    >
-                      <span>{m.name}</span>
-                      {!isAvailable && (
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          (Requires Key)
-                        </span>
-                      )}
-                    </PromptInputSelectItem>
-                  );
-                })}
-              </PromptInputSelectContent>
-            </PromptInputSelect>
+            <ModelPicker
+              aiKeys={aiKeys}
+              freeAllowance={freeAllowance}
+              selectedModel={selectedModel}
+              onSelect={handleModelChange}
+            />
           </PromptInputTools>
 
           <PromptInputSubmit
-            status={status}
+            status={submitStatus}
             onStop={() => {
               stop();
             }}

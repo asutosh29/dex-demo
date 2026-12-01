@@ -2,6 +2,8 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { tavily } from "@tavily/core";
 import { env } from "~/lib/env";
+import { toolErrorSchema } from "~/services/dex/result";
+import { takeFreeWebCall } from "./free-web-call";
 
 export const webFetch = createTool({
   id: "web-fetch",
@@ -14,13 +16,18 @@ export const webFetch = createTool({
       .max(20)
       .describe("An array of webpage URLs to extract content from"),
   }),
-  outputSchema: z.array(
-    z.object({
-      url: z.string(),
-      rawContent: z.string(),
-    }),
-  ),
-  execute: async (inputData) => {
+  outputSchema: z.union([
+    toolErrorSchema,
+    z.array(
+      z.object({
+        url: z.string(),
+        rawContent: z.string(),
+      }),
+    ),
+  ]),
+  execute: async (inputData, context) => {
+    const refused = await takeFreeWebCall(context);
+    if (refused) return refused;
     const tvly = tavily({ apiKey: env.TAVILY_API_KEY });
     // The extract endpoint accepts an array of URLs directly
     const response = await tvly.extract(inputData.urls);

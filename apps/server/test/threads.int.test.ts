@@ -1,6 +1,30 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createApp, type App } from "~/app";
+import { mastra } from "~/mastra/index";
 import { createSignedInUser } from "./helpers/auth";
+
+async function memory() {
+  const m = await mastra.getAgent("dexAgent").getMemory();
+  if (!m) throw new Error("Dex agent has no memory");
+  return m;
+}
+
+/** Stores plain user text messages in a thread, oldest first. */
+async function seedMessages(threadId: string, userId: string, texts: string[]) {
+  const mem = await memory();
+  const base = Date.now();
+  await mem.saveMessages({
+    messages: texts.map((text, i) => ({
+      id: randomUUID(),
+      threadId,
+      resourceId: userId,
+      role: "user" as const,
+      createdAt: new Date(base + i),
+      content: { format: 2 as const, parts: [{ type: "text" as const, text }] },
+    })),
+  });
+}
 
 async function call(
   app: App,
@@ -66,100 +90,134 @@ describe("threads router", () => {
     expect(r.data.total).toBe(1);
   });
 
-  it("returns empty history for an owned thread and creates a missing one", async () => {
+  it("returns empty history for an owned thread", async () => {
     const { app, a } = await twoUsers();
     const t = await call(app, a.headers, "mutation", "threads.create", {});
     const owned = await call(app, a.headers, "query", "threads.getHistory", {
       threadId: t.data.threadId,
     });
     expect(owned.data).toEqual({ messages: [] });
-
-    const fresh = `thread-not-yet-created-${Date.now()}`;
-    const missing = await call(app, a.headers, "query", "threads.getHistory", {
-      threadId: fresh,
-    });
-    expect(missing.data).toEqual({ messages: [] });
-    const list = await call(app, a.headers, "query", "threads.list", {});
-    expect(list.data.threads.map((x: { id: string }) => x.id)).toContain(fresh);
   });
 
-  it("renames by cloning under a new id and removing the old thread", async () => {
+  it("returns THREAD_NOT_FOUND for an unknown thread's history and creates nothing", async () => {
+    const { app, a } = await twoUsers();
+    const unknown = `thread-never-created-${Date.now()}`;
+    const r = await call(app, a.headers, "query", "threads.getHistory", {
+      threadId: unknown,
+    });
+    expect(r.status).toBe(404);
+    expect(r.error.data.code).toBe("THREAD_NOT_FOUND");
+    expect(r.error.message).toBe("Thread not found");
+    const list = await call(app, a.headers, "query", "threads.list", {});
+    expect(list.data.threads).toEqual([]);
+    expect(
+      await (await memory()).getThreadById({ threadId: unknown }),
+    ).toBeNull();
+  });
+
+  it("renames in place: same id, history and messages unchanged", async () => {
     const { app, a } = await twoUsers();
     const t = await call(app, a.headers, "mutation", "threads.create", {
       title: "old",
     });
+    const threadId = t.data.threadId;
+    await seedMessages(threadId, a.user.id, ["first", "second"]);
+    const before = await call(app, a.headers, "query", "threads.getHistory", {
+      threadId,
+    });
+    expect(before.data.messages).toHaveLength(2);
+
     const r = await call(app, a.headers, "mutation", "threads.rename", {
-      threadId: t.data.threadId,
+      threadId,
       title: "new",
     });
     expect(r.status).toBe(200);
+    expect(r.data.id).toBe(threadId);
     expect(r.data.title).toBe("new");
-    expect(r.data.id).not.toBe(t.data.threadId);
     expect(r.data.resourceId).toBe(a.user.id);
+
     const list = await call(app, a.headers, "query", "threads.list", {});
-    expect(list.data.threads.map((x: { id: string }) => x.id)).toEqual([
-      r.data.id,
-    ]);
+    expect(
+      list.data.threads.map((x: { id: string; title: string }) => [
+        x.id,
+        x.title,
+      ]),
+    ).toEqual([[threadId, "new"]]);
+    const after = await call(app, a.headers, "query", "threads.getHistory", {
+      threadId,
+    });
+    expect(after.data).toEqual(before.data);
   });
 
-  it("deletes an owned thread", async () => {
+  it("deletes the thread and its messages; deleting or reading again is THREAD_NOT_FOUND", async () => {
     const { app, a } = await twoUsers();
     const t = await call(app, a.headers, "mutation", "threads.create", {});
+    const threadId = t.data.threadId;
+    await seedMessages(threadId, a.user.id, ["hello"]);
+
     const r = await call(app, a.headers, "mutation", "threads.delete", {
-      threadId: t.data.threadId,
+      threadId,
     });
     expect(r.data).toEqual({ success: true });
+
     const list = await call(app, a.headers, "query", "threads.list", {});
     expect(list.data.threads).toEqual([]);
+    const hist = await call(app, a.headers, "query", "threads.getHistory", {
+      threadId,
+    });
+    expect(hist.error.data.code).toBe("THREAD_NOT_FOUND");
+    const again = await call(app, a.headers, "mutation", "threads.delete", {
+      threadId,
+    });
+    expect(again.status).toBe(404);
+    expect(again.error.data.code).toBe("THREAD_NOT_FOUND");
+
+    const store = await (await memory()).storage.getStore("memory");
+    const { messages } = await store!.listMessages({ threadId });
+    expect(messages).toEqual([]);
   });
 
-  it("rejects history/rename/delete of another user's thread as UNAUTHORIZED", async () => {
+  it("answers another user's thread exactly like a missing one for get, rename and delete", async () => {
     const { app, a, b } = await twoUsers();
     const t = await call(app, a.headers, "mutation", "threads.create", {
       title: "private",
     });
     const threadId = t.data.threadId;
+    await seedMessages(threadId, a.user.id, ["secret"]);
+    const missing = "thread-that-does-not-exist";
 
-    const hist = await call(app, b.headers, "query", "threads.getHistory", {
-      threadId,
-    });
-    expect(hist.error.data.code).toBe("UNAUTHORIZED");
-    expect(hist.error.message).toBe(
-      "You do not have permission to view this thread",
-    );
-    const ren = await call(app, b.headers, "mutation", "threads.rename", {
-      threadId,
-      title: "x",
-    });
-    expect(ren.error.data.code).toBe("UNAUTHORIZED");
-    expect(ren.error.message).toBe(
-      "You do not have permission to modify this thread",
-    );
-    const del = await call(app, b.headers, "mutation", "threads.delete", {
-      threadId,
-    });
-    expect(del.error.data.code).toBe("UNAUTHORIZED");
-    expect(del.error.message).toBe(
-      "You do not have permission to delete this thread",
-    );
+    const attempts = [
+      ["query", "threads.getHistory", {}],
+      ["mutation", "threads.rename", { title: "x" }],
+      ["mutation", "threads.delete", {}],
+    ] as const;
+    for (const [kind, path, extra] of attempts) {
+      const foreign = await call(app, b.headers, kind, path, {
+        threadId,
+        ...extra,
+      });
+      const absent = await call(app, b.headers, kind, path, {
+        threadId: missing,
+        ...extra,
+      });
+      expect(foreign.status, path).toBe(404);
+      expect(foreign.error.data.code, path).toBe("THREAD_NOT_FOUND");
+      expect(foreign.error.message, path).toBe("Thread not found");
+      expect(absent.status, path).toBe(foreign.status);
+      expect(absent.error.data.code, path).toBe(foreign.error.data.code);
+      expect(absent.error.message, path).toBe(foreign.error.message);
+    }
 
     const still = await call(app, a.headers, "query", "threads.list", {});
-    expect(still.data.threads.map((x: { id: string }) => x.id)).toEqual([
+    expect(
+      still.data.threads.map((x: { id: string; title: string }) => [
+        x.id,
+        x.title,
+      ]),
+    ).toEqual([[threadId, "private"]]);
+    const hist = await call(app, a.headers, "query", "threads.getHistory", {
       threadId,
-    ]);
-  });
-
-  it("returns NOT_FOUND when renaming or deleting a missing thread", async () => {
-    const { app, a } = await twoUsers();
-    const ren = await call(app, a.headers, "mutation", "threads.rename", {
-      threadId: "nope",
-      title: "x",
     });
-    expect(ren.error.data.code).toBe("NOT_FOUND");
-    expect(ren.error.message).toBe("Thread not found");
-    const del = await call(app, a.headers, "mutation", "threads.delete", {
-      threadId: "nope",
-    });
-    expect(del.error.data.code).toBe("NOT_FOUND");
+    expect(hist.data.messages).toHaveLength(1);
   });
 });

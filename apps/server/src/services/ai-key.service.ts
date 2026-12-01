@@ -3,6 +3,7 @@ import { aiProviderKeysTable } from "~/db/schema";
 import { encrypt, decrypt } from "~/lib/crypto";
 import type { AiProvider } from "~/constants/models";
 import { eq, and } from "drizzle-orm";
+import { aiKeyMissing } from "~/services/chat/errors";
 
 export class AiKeyService {
   /**
@@ -53,7 +54,8 @@ export class AiKeyService {
   }
 
   /**
-   * Decrypt and return a stored key. Throws if key not found or decryption fails.
+   * Decrypt and return a stored key. Throws AI_KEY_MISSING if none is stored,
+   * or a plain error if decryption fails.
    */
   async getDecryptedKey(userId: string, provider: AiProvider): Promise<string> {
     const record = await db.query.aiProviderKeysTable.findFirst({
@@ -63,9 +65,7 @@ export class AiKeyService {
       ),
     });
 
-    if (!record) {
-      throw new Error(`No API key found for provider: ${provider}`);
-    }
+    if (!record) throw aiKeyMissing(provider);
 
     try {
       return decrypt(record.encryptedKey, record.iv, record.authTag, userId);
@@ -127,6 +127,17 @@ export class AiKeyService {
           eq(aiProviderKeysTable.provider, provider),
         ),
       )
+      .limit(1);
+
+    return result.length > 0;
+  }
+
+  /** Whether the user has a stored key for any provider. */
+  async hasAnyKey(userId: string): Promise<boolean> {
+    const result = await db
+      .select({ id: aiProviderKeysTable.id })
+      .from(aiProviderKeysTable)
+      .where(eq(aiProviderKeysTable.userId, userId))
       .limit(1);
 
     return result.length > 0;

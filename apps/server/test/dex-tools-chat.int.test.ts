@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { createApp, type App } from "~/app";
 import { sendChat, signedInUserWithKey, toolOutput } from "./helpers/chat";
+import { shareCollection } from "./helpers/collections";
 import { blockExternalFetch, scriptedModel } from "./helpers/mock-model";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
 
@@ -48,6 +49,14 @@ type ToolItem = {
 };
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id).sort();
+
+/** A missing collection and an inaccessible one get the same refusal. */
+const notFound = (collectionId: string) => ({
+  error: {
+    code: "COLLECTION_NOT_FOUND",
+    message: `No collection ${collectionId} you can access. Call view_collections to list yours.`,
+  },
+});
 
 const addItem = (
   app: App,
@@ -112,23 +121,18 @@ describe("agent Dex tools via /chat", () => {
   }
 
   describe("viewCollections", () => {
-    it("returns the signed-in user's root collections with their role", async () => {
+    it("lists every accessible collection flat, sub-collections with parentId", async () => {
       const app = await createApp();
-      const { signedIn, alpha } = await seed(app);
+      const { signedIn, alpha, alphaChild } = await seed(app);
 
       const output = await runTool<{
-        collections: Array<Record<string, unknown>>;
+        collections: Collection[];
       }>(app, signedIn, "viewCollections", {});
 
-      // Current behaviour: roots only (no sub-collections), as listed by
-      // collections.getUserCollections.
+      // Same shape as an MCP full_access key; the stranger's is never listed.
       expect(output.collections).toEqual([
-        expect.objectContaining({
-          id: alpha.id,
-          title: "Alpha",
-          role: "owner",
-          isShared: false,
-        }),
+        { id: alpha.id, title: "Alpha", parentId: null },
+        { id: alphaChild.id, title: "Alpha child", parentId: alpha.id },
       ]);
     });
   });
@@ -183,6 +187,13 @@ describe("agent Dex tools via /chat", () => {
           url: "https://example.com/quantum-knitting",
           tldr: "Summary of quantum knitting",
           tags: ["test"],
+          placements: [
+            {
+              id: alphaChild.id,
+              name: "Alpha child",
+              parent: { id: alpha.id, name: "Alpha" },
+            },
+          ],
         },
       ]);
     });
@@ -195,14 +206,53 @@ describe("agent Dex tools via /chat", () => {
         collectionId: foreign.id,
       });
 
-      expect(output).toEqual({
-        error: "Collection not found or access denied",
+      expect(output).toEqual(notFound(foreign.id));
+    });
+  });
+
+  describe("shared roots", () => {
+    it("shows a member the root's sub-collection items, never a stranger's", async () => {
+      const app = await createApp();
+      const { signedIn, alpha, alphaChild, stranger, foreign } =
+        await seed(app);
+      const childItem = await addItem(
+        app,
+        signedIn.headers,
+        "quantum-knitting",
+        alphaChild.id,
+      );
+      const foreignItem = await addItem(
+        app,
+        stranger.headers,
+        "quantum-stranger",
+        foreign.id,
+      );
+      const member = await signedInUserWithKey(app);
+      await shareCollection(app, signedIn.headers, member, alpha.id);
+
+      const child = await runTool<{
+        collection: { role: string; items: ToolItem[] };
+      }>(app, member, "getCollectionItems", { collectionId: alphaChild.id });
+      expect(child.collection.role).toBe("member");
+      expect(ids(child.collection.items)).toEqual([childItem.id]);
+
+      const byId = await runTool<{ items: ToolItem[] }>(
+        app,
+        member,
+        "getItemsById",
+        { itemIds: [childItem.id, foreignItem.id] },
+      );
+      expect(ids(byId.items)).toEqual([childItem.id]);
+
+      const denied = await runTool(app, member, "getCollectionItems", {
+        collectionId: foreign.id,
       });
+      expect(denied).toEqual(notFound(foreign.id));
     });
   });
 
   describe("getItemsById", () => {
-    it("returns the user's items in root collections only", async () => {
+    it("returns the user's items in roots and sub-collections, never a stranger's", async () => {
       const app = await createApp();
       const { signedIn, alpha, alphaChild, stranger, foreign } =
         await seed(app);
@@ -233,17 +283,20 @@ describe("agent Dex tools via /chat", () => {
         itemIds: [alphaItem.id, childItem.id, foreignItem.id],
       });
 
-      // Known gap: items in sub-collections are not found (fixed in phase 4).
-      expect(output).toEqual({
-        success: true,
-        resultCount: 1,
-        items: [
+      expect(output.success).toBe(true);
+      expect(output.resultCount).toBe(2);
+      expect(ids(output.items)).toEqual(ids([alphaItem, childItem]));
+      expect(output.items.find((i) => i.id === childItem.id)).toEqual({
+        id: childItem.id,
+        title: "quantum knitting",
+        url: "https://example.com/quantum-knitting",
+        tldr: "Summary of quantum knitting",
+        tags: ["test"],
+        placements: [
           {
-            id: alphaItem.id,
-            title: "quantum gardening",
-            url: "https://example.com/quantum-gardening",
-            tldr: "Summary of quantum gardening",
-            tags: ["test"],
+            id: alphaChild.id,
+            name: "Alpha child",
+            parent: { id: alpha.id, name: "Alpha" },
           },
         ],
       });
@@ -251,7 +304,7 @@ describe("agent Dex tools via /chat", () => {
   });
 
   describe("searchItems", () => {
-    it("searches every item the user created, sub-collections included", async () => {
+    it("searches the user's roots and sub-collections, never a stranger's", async () => {
       const app = await createApp();
       const { signedIn, alpha, alphaChild, stranger, foreign } =
         await seed(app);
@@ -283,7 +336,271 @@ describe("agent Dex tools via /chat", () => {
         title: "quantum knitting",
         url: "https://example.com/quantum-knitting",
         tldr: "Summary of quantum knitting",
+        tags: ["test"],
+        placements: [
+          {
+            id: alphaChild.id,
+            name: "Alpha child",
+            parent: { id: alpha.id, name: "Alpha" },
+          },
+        ],
       });
+    });
+
+    it("finds items another member added to a shared root and its sub-collections", async () => {
+      const app = await createApp();
+      const { signedIn, alpha, alphaChild, stranger, foreign } =
+        await seed(app);
+      const beta = await trpcMutation<Collection>(
+        app,
+        signedIn.headers,
+        "collections.create",
+        { title: "Beta" },
+      );
+      const alphaItem = await addItem(
+        app,
+        signedIn.headers,
+        "quantum-gardening",
+        alpha.id,
+      );
+      await addItem(app, signedIn.headers, "quantum-baking", beta.id);
+      await addItem(app, stranger.headers, "quantum-stranger", foreign.id);
+      const member = await signedInUserWithKey(app);
+      await shareCollection(app, signedIn.headers, member, alpha.id);
+      const memberItem = await addItem(
+        app,
+        member.headers,
+        "quantum-weaving",
+        alphaChild.id,
+      );
+
+      const owner = await runTool<{ items: ToolItem[] }>(
+        app,
+        signedIn,
+        "searchItems",
+        { query: "weaving" },
+      );
+      expect(ids(owner.items)).toEqual([memberItem.id]);
+
+      const asMember = await runTool<{ items: ToolItem[] }>(
+        app,
+        member,
+        "searchItems",
+        { query: "quantum" },
+      );
+      expect(ids(asMember.items)).toEqual(ids([alphaItem, memberItem]));
+    });
+  });
+
+  describe("placements and pagination", () => {
+    type Placement = {
+      id: string;
+      name: string;
+      parent: { id: string; name: string } | null;
+    };
+    type PlacedItem = ToolItem & { placements: Placement[] };
+    type Page = {
+      pagination: { hasMore: boolean; nextCursor: string | null };
+      collection: { items: PlacedItem[] };
+    };
+    const byId = <T extends { id: string }>(list: T[]) =>
+      [...list].sort((a, b) => a.id.localeCompare(b.id));
+
+    /**
+     * Alpha holds `rootItem`; its two sub-collections hold `childItem` and
+     * `child2Item`; `multi` (oldest) is then linked into both
+     * sub-collections, so its latest add makes it the newest.
+     */
+    async function seedPlacements(app: App) {
+      const s = await seed(app);
+      const alphaChild2 = await trpcMutation<Collection>(
+        app,
+        s.signedIn.headers,
+        "collections.create",
+        { title: "Alpha second child", parentId: s.alpha.id },
+      );
+      const multi = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-juggling",
+        s.alpha.id,
+      );
+      const rootItem = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-gardening",
+        s.alpha.id,
+      );
+      const childItem = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-knitting",
+        s.alphaChild.id,
+      );
+      const child2Item = await addItem(
+        app,
+        s.signedIn.headers,
+        "quantum-baking",
+        alphaChild2.id,
+      );
+      for (const collectionId of [s.alphaChild.id, alphaChild2.id]) {
+        await trpcMutation(app, s.signedIn.headers, "collections.addItem", {
+          collectionId,
+          itemId: multi.id,
+        });
+      }
+      // A stranger's private link to the same item never shows.
+      await trpcMutation(app, s.stranger.headers, "collections.addItem", {
+        collectionId: s.foreign.id,
+        itemId: multi.id,
+      });
+      return { ...s, alphaChild2, multi, rootItem, childItem, child2Item };
+    }
+
+    it("lists each item once with every visible collection holding it", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const alpha = { id: s.alpha.id, name: "Alpha" };
+
+      const output = await runTool<{ items: PlacedItem[] }>(
+        app,
+        s.signedIn,
+        "getItemsById",
+        { itemIds: [s.multi.id, s.rootItem.id] },
+      );
+
+      expect(output.items.map((i) => i.id)).toEqual([
+        s.multi.id,
+        s.rootItem.id,
+      ]);
+      expect(byId(output.items[0].placements)).toEqual(
+        byId([
+          { id: s.alpha.id, name: "Alpha", parent: null },
+          { id: s.alphaChild.id, name: "Alpha child", parent: alpha },
+          { id: s.alphaChild2.id, name: "Alpha second child", parent: alpha },
+        ]),
+      );
+      expect(output.items[1].placements).toEqual([
+        { id: s.alpha.id, name: "Alpha", parent: null },
+      ]);
+    });
+
+    it("pages a root's and its sub-collections' items newest first with no repeats", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const page: Page = await runTool<Page>(
+          app,
+          s.signedIn,
+          "getCollectionItems",
+          { collectionId: s.alpha.id, limit: 2, ...(cursor ? { cursor } : {}) },
+        );
+        seen.push(...page.collection.items.map((i) => i.id));
+        cursor = page.pagination.nextCursor;
+        pages++;
+      } while (cursor && pages < 10);
+
+      expect(pages).toBe(2);
+      expect(seen).toEqual([
+        s.multi.id,
+        s.child2Item.id,
+        s.childItem.id,
+        s.rootItem.id,
+      ]);
+
+      const child = await runTool<Page>(app, s.signedIn, "getCollectionItems", {
+        collectionId: s.alphaChild2.id,
+      });
+      expect(child.collection.items.map((i) => i.id)).toEqual([
+        s.multi.id,
+        s.child2Item.id,
+      ]);
+    });
+
+    it("refuses a cursor issued for another collection", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const first = await runTool<Page>(app, s.signedIn, "getCollectionItems", {
+        collectionId: s.alpha.id,
+        limit: 1,
+      });
+
+      resolver.model = scriptedModel([
+        {
+          toolCall: {
+            toolName: "getCollectionItems",
+            input: {
+              collectionId: s.alphaChild.id,
+              cursor: first.pagination.nextCursor,
+            },
+          },
+        },
+        { text: "Done." },
+      ]);
+      const { status, body } = await sendChat(
+        app,
+        s.signedIn.headers,
+        "Please run getCollectionItems",
+      );
+
+      expect(status).toBe(200);
+      expect(toolOutput(body)).toEqual({
+        error: {
+          code: "INVALID_INPUT",
+          message:
+            "This cursor isn't valid for this request. Call again without a cursor to start from the first page.",
+        },
+      });
+    });
+
+    it("reports IDs getItemsById couldn't return in notFound", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+      const strangerItem = await addItem(
+        app,
+        s.stranger.headers,
+        "quantum-stranger",
+        s.foreign.id,
+      );
+
+      const output = await runTool<{ items: PlacedItem[]; notFound: string[] }>(
+        app,
+        s.signedIn,
+        "getItemsById",
+        { itemIds: [strangerItem.id, s.childItem.id] },
+      );
+
+      expect(output.items.map((i) => i.id)).toEqual([s.childItem.id]);
+      expect(output.notFound).toEqual([strangerItem.id]);
+    });
+
+    it("pages search results with limit and cursor", async () => {
+      const app = await createApp();
+      const s = await seedPlacements(app);
+
+      const first = await runTool<{
+        items: PlacedItem[];
+        pagination: { hasMore: boolean; nextCursor: string | null };
+      }>(app, s.signedIn, "searchItems", { query: "quantum", limit: 3 });
+      expect(first.items).toHaveLength(3);
+      expect(first.pagination.hasMore).toBe(true);
+
+      const second = await runTool<{
+        items: PlacedItem[];
+        pagination: { hasMore: boolean; nextCursor: string | null };
+      }>(app, s.signedIn, "searchItems", {
+        query: "quantum",
+        limit: 3,
+        cursor: first.pagination.nextCursor,
+      });
+      expect(second.pagination).toEqual({ hasMore: false, nextCursor: null });
+      expect(ids([...first.items, ...second.items])).toEqual(
+        ids([s.multi, s.rootItem, s.childItem, s.child2Item]),
+      );
     });
   });
 
@@ -296,17 +613,19 @@ describe("agent Dex tools via /chat", () => {
         app,
         signedIn,
         "addItemToCollection",
-        { collectionId: alpha.id, url: "example.com/quantum-sailing" },
+        { collectionId: alpha.id, url: "https://example.com/quantum-sailing" },
       );
 
       expect(output).toEqual({
         success: true,
+        alreadyExisted: false,
         item: {
           id: expect.any(String),
           title: "quantum sailing",
           url: "https://example.com/quantum-sailing",
           tldr: "Summary of quantum sailing",
           tags: ["test"],
+          placements: [{ id: alpha.id, name: "Alpha", parent: null }],
         },
       });
       const collection = await trpcQuery<{ items: Item[] }>(

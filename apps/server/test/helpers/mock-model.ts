@@ -10,12 +10,35 @@ const usage = {
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
 
-/** One scripted model step: answer with text, or call a tool. */
+/**
+ * One scripted model step: answer with text, call a tool, fail mid-stream
+ * after some text, fail before producing any output, or reject the call
+ * itself the way a provider SDK does on an HTTP error (`APICallError`).
+ * A step that answers can carry the provider's HTTP response headers.
+ */
 export type ScriptedStep =
-  | { text: string }
-  | { toolCall: { toolName: string; input: unknown; toolCallId?: string } };
+  | { text: string; responseHeaders?: Record<string, string> }
+  | {
+      toolCall: { toolName: string; input: unknown; toolCallId?: string };
+      responseHeaders?: Record<string, string>;
+    }
+  | { failWith: unknown }
+  | { failBeforeOutput: unknown }
+  | { rejectWith: unknown };
 
-function streamParts(step: ScriptedStep): StreamPart[] {
+function streamParts(
+  step: Exclude<ScriptedStep, { rejectWith: unknown }>,
+): StreamPart[] {
+  if ("failBeforeOutput" in step) {
+    return [{ type: "error", error: step.failBeforeOutput }];
+  }
+  if ("failWith" in step) {
+    return [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Partial answer" },
+      { type: "error", error: step.failWith },
+    ];
+  }
   if ("text" in step) {
     return [
       { type: "text-start", id: "t1" },
@@ -55,9 +78,13 @@ export function scriptedModel(steps: ScriptedStep[]) {
       const step: ScriptedStep = !tools?.length
         ? { text: TITLE }
         : (steps[calls++] ?? { text: "(end of script)" });
+      if ("rejectWith" in step) throw step.rejectWith;
       return {
         stream: simulateReadableStream<StreamPart>({
           chunks: streamParts(step),
+        }),
+        ...("responseHeaders" in step && {
+          response: { headers: step.responseHeaders },
         }),
       };
     },

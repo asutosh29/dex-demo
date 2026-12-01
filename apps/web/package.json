@@ -9,6 +9,7 @@
     "build:check": "tsc -b && vite build",
     "check-types": "tsc -b",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview",
     "deploy": "wrangler deploy"
   },

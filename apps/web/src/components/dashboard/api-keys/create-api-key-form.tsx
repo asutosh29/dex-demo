@@ -51,9 +51,6 @@ export function CreateApiKeyForm({
       utils.apiKeys.list.invalidate();
       toast.success("API key created successfully!");
     },
-    onError: (error) => {
-      toast.error(error.message || "Failed to create API key");
-    },
   });
 
   const filteredCollections = useMemo(() => {
