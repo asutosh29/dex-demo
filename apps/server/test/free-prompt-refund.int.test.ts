@@ -31,18 +31,16 @@ const FREE_MODEL = "groq/openai/gpt-oss-20b";
 function postFree(app: App, headers: Headers) {
   const h = new Headers(headers);
   h.set("Content-Type", "application/json");
-  return app.fetch(
-    new Request("http://localhost/chat", {
-      method: "POST",
-      headers: h,
-      body: JSON.stringify({
-        messages: [userMessage("Hi!")],
-        threadId: randomUUID(),
-        provider: FREE_PROVIDER,
-        model: FREE_MODEL,
-      }),
+  return app.request("/chat", {
+    method: "POST",
+    headers: h,
+    body: JSON.stringify({
+      messages: [userMessage("Hi!")],
+      threadId: randomUUID(),
+      provider: FREE_PROVIDER,
+      model: FREE_MODEL,
     }),
-  );
+  });
 }
 
 async function promptsLeft(app: App, headers: Headers) {
