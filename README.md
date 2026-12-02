@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/node-%3E%3D22.13-brightgreen" alt="Node.js 22.13 or newer">
-  <img src="https://img.shields.io/badge/pnpm-10.28.1-orange" alt="pnpm 10.28.1">
+  <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node Version">
+  <img src="https://img.shields.io/badge/pnpm-10.28.1-orange" alt="pnpm">
 </p>
 
 <p align="center">
@@ -21,118 +21,667 @@
   <a href="#contributing">Contributing</a>
 </p>
 
-Dex helps you save web links, organize them in collections, and find them again by title, summary, or tag. Use it as a personal reading list or as a shared collection for a project.
+---
 
-## Start using Dex
+## Table of Contents
 
-1. Open your Dex link and sign in with Google. On a waitlisted deployment, return after your access is approved.
-2. Create a collection for something you are working on. If the welcome screen closes after creation, open your new collection from the sidebar.
-3. Paste a public URL into the collection's **Add a link…** field. Dex fetches page metadata and generates a short summary and tags.
-4. Use **Search Dex** in the header to find the link again. On desktop, use **Ctrl+K** or **Cmd+K**.
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Quick Start](#quick-start)
+- [Project Structure](#project-structure)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [Database Setup](#database-setup)
+- [Extension Development](#extension-development)
+- [MCP Server Integration](#mcp-server-integration)
+- [Self-Hosting](#self-hosting)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
 
-You can group links in one level of sub-collections, edit summaries and tags, and copy or move links between collections as your role allows. To work together, invite another Dex user from a collection's member controls. They can accept in **Inbox**.
-
-The browser extension can save the page you are viewing. For in-app chat, open **API Keys → Model Keys**, add a key for a supported provider, then open **New Chat** and try “Find the links I saved about [topic].” External MCP clients use a separate **Dex API Key**. [MCP setup](docs/API.md#mcp-server-api)
+---
 
 ## Features
 
-- **Collections** group links by topic in root collections and one level of sub-collections.
-- **Summaries and tags** are generated when you save a link and can be edited afterward.
-- **Full-text search** finds links you saved by title, summary, or tag.
-- **Team collaboration** lets Dex users invite teammates into collections with owner, admin, and member roles.
-- **Browser extension** saves the active page to a collection. Open it with **Ctrl+Shift+X** or **Cmd+Shift+X** on macOS.
-- **Chat and MCP** let you work with collections from Dex chat or an external MCP client.
-- **Dark mode** is available in the web app.
+- **Smart Collections** - Organize bookmarks into collections with team collaboration
+- **Browser Extension** - Quick-save any webpage with Ctrl+Shift+X
+- **AI-Powered** - Automatic content summarization and intelligent tagging
+- **Full-Text Search** - Lightning-fast search across all your saved content
+- **Team Collaboration** - Share collections with role-based access control
+- **MCP Integration** - AI assistant integration via Model Context Protocol
+- **API Access** - Programmatic access with API keys for automation
+- **Dark Mode** - Beautiful interface with theme support
+- **Privacy-First** - Self-hostable with full data ownership
+
+---
 
 ## Tech Stack
 
-| Layer          | Technology                                  |
-| -------------- | ------------------------------------------- |
-| Frontend       | React, Vite, Tailwind CSS, Radix UI         |
-| Backend        | Hono, tRPC, Drizzle ORM, PostgreSQL         |
-| Extension      | WXT, Manifest V3 for Chrome                 |
-| Authentication | Better Auth, Google OAuth                   |
-| AI             | Mastra, AI SDK, Groq for link enrichment    |
-| Monorepo       | Turborepo, pnpm workspaces                  |
-| Deployment     | Docker, Cloudflare Workers, DigitalOcean CR |
+| Layer              | Technology                                |
+| ------------------ | ----------------------------------------- |
+| **Frontend**       | React 19, Vite 7, TailwindCSS 4, Radix UI |
+| **Backend**        | Hono, tRPC, Drizzle ORM, PostgreSQL 16    |
+| **Extension**      | WXT Framework, Manifest V3                |
+| **Authentication** | Better Auth, Google OAuth                 |
+| **AI**             | Groq API (summarization)                  |
+| **Monorepo**       | Turborepo, pnpm workspaces                |
+| **Deployment**     | Docker, DigitalOcean                      |
+
+---
 
 ## Quick Start
 
-Use Node.js 22.13 or newer, pnpm 10.28.1, and Docker for local PostgreSQL.
+### Prerequisites
 
-```sh
-git clone --branch shrishti https://github.com/asutosh29/dex-demo.git
-cd dex-demo
-pnpm install --frozen-lockfile
+- Node.js >= 22
+- pnpm >= 10.28.1
+- Docker (for PostgreSQL)
+
+### Installation
+
+```bash
+# Clone the repository
+git clone https://github.com/sdslabs/dex.git
+cd dex
+
+# Install dependencies
+pnpm install
+
+# Set up environment variables
 cp apps/server/sample.env apps/server/.env
 cp apps/web/sample.env apps/web/.env
-```
 
-Configure Google OAuth, the server Groq key for link enrichment, and the encryption secret before continuing. [Environment setup](docs/DEVELOPMENT.md#environment)
+# Edit .env files with your credentials (see Environment Variables section below)
 
-```sh
+# Start PostgreSQL database
 pnpm db:up
+
+# Run database migrations
 pnpm db:migrate
-pnpm --parallel --filter @repo/server --filter @repo/web dev
+
+# Start all applications
+pnpm dev
 ```
 
-Open the web app at <http://localhost:5173>. The API health check is at <http://localhost:8787/ping>.
+> **Note:** For detailed environment variable configuration, see the [Environment Variables](#environment-variables) section below.
+
+Access the application:
+
+- **Web App:** http://localhost:5173
+- **API Server:** http://localhost:8787
+
+---
 
 ## Project Structure
 
-| Path             | Contents                                                                |
-| ---------------- | ----------------------------------------------------------------------- |
-| `apps/web`       | React and Vite app for collections, search, invitations, keys, and chat |
-| `apps/server`    | Hono, Better Auth, tRPC, Drizzle, Mastra, and the MCP endpoint          |
-| `apps/extension` | WXT browser extension for saving the active tab                         |
-| `packages/ui`    | Shared React components and styles                                      |
-| `docker`         | Local PostgreSQL and web/server Compose configurations                  |
+```
+dex/
+├── apps/
+│   ├── web/              # React frontend application
+│   │   ├── src/          # Source code
+│   │   ├── public/       # Static assets (logo, etc.)
+│   │   └── Dockerfile    # Production container
+│   ├── server/           # Backend API server
+│   │   ├── src/
+│   │   │   ├── trpc/     # tRPC routers
+│   │   │   ├── db/       # Database schema & migrations
+│   │   │   ├── services/ # Business logic
+│   │   │   └── mcp/      # MCP server
+│   │   └── Dockerfile    # Production container
+│   └── extension/        # Browser extension
+│       ├── entrypoints/  # Content scripts & background
+│       └── components/   # React components
+├── packages/
+│   └── ui/               # Shared component library
+│       ├── components/   # Radix UI + custom components
+│       └── hooks/        # Shared React hooks
+├── docker/               # Docker Compose files
+│   ├── docker-compose.db.yml   # PostgreSQL only
+│   └── docker-compose.app.yml  # Full application stack
+└── docs/                 # Documentation
+```
+
+---
 
 ## Environment Variables
 
-Configure the [server and web environment files](docs/DEVELOPMENT.md#environment) before starting the app.
+### Server (`apps/server/.env`)
+
+```env
+# Database
+DB_URL=postgres://postgres:postgres@localhost:5432/postgres
+
+# Application URLs
+BACKEND_URL=http://localhost:8787
+FRONTEND_URL=http://localhost:5173
+
+# External APIs
+YOUTUBE_API_KEY=your_youtube_api_key
+GROQ_API_KEY=your_groq_api_key
+
+# Google OAuth (required for authentication)
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+
+# Waitlist feature (optional)
+WAITLIST_ENABLED=false
+```
+
+**Getting API Keys:**
+
+- **YouTube API:** [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+- **Groq API:** [Groq Console](https://console.groq.com/)
+- **Google OAuth:** [Google Cloud Console](https://console.cloud.google.com/apis/credentials) - Add redirect URI: `http://localhost:8787/api/auth/callback/google`
+
+### Web (`apps/web/.env`)
+
+```env
+VITE_BACKEND_URL=http://localhost:8787/
+```
+
+### Extension (`apps/extension/.env.local`)
+
+```env
+WXT_BACKEND_URL=http://localhost:8787
+WXT_FRONTEND_URL=http://localhost:5173
+```
+
+---
 
 ## Available Scripts
 
-| Command            | Purpose                                       |
-| ------------------ | --------------------------------------------- |
-| `pnpm dev`         | Starts the workspace apps in development mode |
-| `pnpm build`       | Builds the server, web app, and extension     |
-| `pnpm check-types` | Runs workspace TypeScript checks              |
-| `pnpm lint`        | Runs workspace lint checks                    |
-| `pnpm db:up`       | Starts local PostgreSQL in Docker             |
-| `pnpm db:migrate`  | Applies Drizzle migrations                    |
-| `pnpm db:studio`   | Opens Drizzle Studio                          |
+### Development & Build
+
+| Command            | Description                        |
+| ------------------ | ---------------------------------- |
+| `pnpm dev`         | Start all apps in development mode |
+| `pnpm build`       | Build all apps for production      |
+| `pnpm lint`        | Lint all code with ESLint          |
+| `pnpm format`      | Format code with Prettier          |
+| `pnpm check-types` | Run TypeScript type checking       |
+
+### Database Commands
+
+| Command            | Description                        |
+| ------------------ | ---------------------------------- |
+| `pnpm db:up`       | Start PostgreSQL container         |
+| `pnpm db:down`     | Stop PostgreSQL container          |
+| `pnpm db:migrate`  | Run database migrations            |
+| `pnpm db:generate` | Generate new migration             |
+| `pnpm db:push`     | Push schema to database (dev only) |
+| `pnpm db:studio`   | Open Drizzle Studio                |
+
+### UI Package Management
+
+| Command                   | Description                                                  |
+| ------------------------- | ------------------------------------------------------------ |
+| `pnpm ui-add <component>` | Add shadcn/ui component to shared @repo/ui (web & extension) |
+
+### Repository Utilities
+
+| Command          | Description                     |
+| ---------------- | ------------------------------- |
+| `pnpm reinstall` | Clean reinstall of dependencies |
+
+---
 
 ## Database Setup
 
-Use `pnpm db:up` to start the local PostgreSQL container and `pnpm db:migrate` to apply the schema. The [development guide](docs/DEVELOPMENT.md#run-and-verify) covers migration and verification commands.
+Dex uses PostgreSQL 16 for data storage.
+
+### Start Database
+
+```bash
+pnpm db:up
+```
+
+This starts a PostgreSQL container with:
+
+- User: `postgres`
+- Password: `postgres`
+- Database: `postgres`
+- Port: `5432`
+
+### Run Migrations
+
+```bash
+pnpm db:migrate
+```
+
+This creates all necessary tables, indexes, and constraints.
+
+### Database Browser
+
+Open Drizzle Studio to explore your database:
+
+```bash
+pnpm db:studio
+```
+
+Access at `https://local.drizzle.studio`
+
+### Stop Database
+
+```bash
+pnpm db:down
+```
+
+---
 
 ## Extension Development
 
-See the [extension setup](docs/DEVELOPMENT.md#extension-development) for local configuration, loading the unpacked Chrome extension, and Chrome and Firefox build commands.
+### Development Mode
+
+```bash
+cd apps/extension
+pnpm dev
+```
+
+### Load in Chrome
+
+1. Open `chrome://extensions/`
+2. Enable **Developer mode**
+3. Click **Load unpacked**
+4. Select `apps/extension/.output/chrome-mv3-dev/`
+
+### Usage
+
+- Click extension icon or press `Ctrl+Shift+X` (Windows/Linux) or `Cmd+Shift+X` (Mac)
+- Extension overlay appears in top-right corner
+- Select collections and save current page
+
+### Production Build
+
+```bash
+cd apps/extension
+pnpm build        # Build for Chrome
+pnpm zip          # Package as ZIP for Chrome Web Store
+```
+
+Output: `apps/extension/.output/chrome-mv3.zip`
+
+### Firefox
+
+```bash
+pnpm build:firefox
+pnpm zip:firefox
+```
+
+---
 
 ## MCP Server Integration
 
-Create a **Dex API Key** in the web app and configure your client to send it in the `X-API-Key` header. See the [MCP reference](docs/API.md#mcp-server-api) for the endpoint, key modes, client configuration, and available tools.
+Dex includes a Model Context Protocol (MCP) server that allows AI assistants like Claude to interact with your bookmarks directly from conversations.
+
+### What is MCP?
+
+The Model Context Protocol enables Claude Desktop to access your Dex collections, search saved content, and add new bookmarks during your conversations - making your knowledge base available to your AI assistant.
+
+### Setup with Claude Desktop
+
+#### 1. Create an API Key
+
+First, create an API key in the Dex web interface:
+
+1. Navigate to Settings → API Keys
+2. Click "Create API Key"
+3. Choose **Full Access** mode
+4. Copy the generated key
+
+#### 2. Configure Claude Desktop
+
+Edit your Claude Desktop configuration file:
+
+**macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+
+**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+
+Add the MCP server configuration:
+
+**For local development:**
+
+```json
+{
+  "mcpServers": {
+    "dex": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://localhost:8787/mcp",
+        "--header",
+        "X-API-Key: YOUR_API_KEY_HERE"
+      ]
+    }
+  }
+}
+```
+
+**For production (hosted Dex):**
+
+```json
+{
+  "mcpServers": {
+    "dex": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://apidex.sdslabs.co/mcp",
+        "--header",
+        "X-API-Key: YOUR_API_KEY_HERE"
+      ]
+    }
+  }
+}
+```
+
+Replace `YOUR_API_KEY_HERE` with the API key you generated in step 1.
+
+#### 3. Restart Claude Desktop
+
+Restart Claude Desktop to load the new MCP server configuration.
+
+### Available Commands
+
+Once configured, you can use these natural language commands in Claude:
+
+- "Save this article to my Reading List collection"
+- "Search my bookmarks for React tutorials"
+- "Show me my collections"
+- "Create a new collection called Research Papers"
+- "What bookmarks do I have about machine learning?"
+
+### Verify Integration
+
+Ask Claude: "Can you show me my Dex collections?"
+
+Claude should respond with your collections list, confirming the integration is working.
+
+### Troubleshooting
+
+**MCP server not connecting:**
+
+- Verify Dex server is running (`pnpm dev` for local or ensure production instance is up)
+- Check API key is valid and has not expired
+- Ensure the MCP URL is correct (`http://localhost:8787/mcp` for local, `https://apidex.sdslabs.co/mcp` for production)
+- Check Claude Desktop logs for error messages
+
+**API key issues:**
+
+- Generate a new API key in Dex settings
+- Ensure you selected "Full Access" mode
+- Copy the entire API key and paste it in the configuration
+
+**For more details on MCP integration, see the [API Documentation](docs/API.md#mcp-server-api).**
+
+---
 
 ## Self-Hosting
 
-The app Compose configuration runs the web and server containers and needs a reachable PostgreSQL instance. See the [deployment guide](docs/DEVELOPMENT.md#deployment) for the build-time API URL, Google OAuth callback, and migration steps.
+Dex can be easily self-hosted using Docker Compose for complete control over your data.
+
+### Prerequisites
+
+- Docker and Docker Compose installed
+- Domain name (optional, but recommended)
+- SSL certificate (optional, use Let's Encrypt with Certbot)
+
+### Quick Self-Host Setup
+
+#### 1. Clone the Repository
+
+```bash
+git clone https://github.com/sdslabs/dex.git
+cd dex
+```
+
+#### 2. Configure Environment Variables
+
+Create production environment files:
+
+```bash
+# Server environment
+cp apps/server/sample.env apps/server/.env
+```
+
+Edit `apps/server/.env` with your production values:
+
+```env
+DB_URL=postgres://postgres:your_secure_password@db:5432/postgres
+BACKEND_URL=https://api.yourdomain.com
+FRONTEND_URL=https://yourdomain.com
+YOUTUBE_API_KEY=your_youtube_api_key
+GROQ_API_KEY=your_groq_api_key
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+WAITLIST_ENABLED=false
+```
+
+**Important:**
+
+- Change PostgreSQL password in both `.env` and `docker-compose.app.yml`
+- Update `BACKEND_URL` and `FRONTEND_URL` to your domain
+- Set up Google OAuth with your production redirect URI: `https://api.yourdomain.com/api/auth/callback/google`
+
+#### 3. Update Docker Compose
+
+Edit `docker/docker-compose.app.yml` to set your backend URL:
+
+```yaml
+services:
+  web:
+    build:
+      args:
+        VITE_BACKEND_URL: https://api.yourdomain.com/
+```
+
+#### 4. Start the Stack
+
+```bash
+docker compose -f docker/docker-compose.app.yml up -d
+```
+
+This starts:
+
+- **PostgreSQL 16** - Database on port 5432
+- **Backend API** - Hono server on port 8787
+- **Frontend Web** - Nginx serving React app on port 3000
+
+#### 5. Run Database Migrations
+
+```bash
+# Connect to the server container
+docker compose -f docker/docker-compose.app.yml exec server sh
+
+# Run migrations
+pnpm db:migrate
+
+# Exit container
+exit
+```
+
+#### 6. Access Your Instance
+
+- Frontend: `http://localhost:3000` (or your domain)
+- API: `http://localhost:8787` (or your API domain)
+
+### Production Considerations
+
+#### Reverse Proxy Setup
+
+Use Nginx or Caddy as a reverse proxy for SSL termination:
+
+**Example Nginx configuration:**
+
+```nginx
+# Frontend
+server {
+    listen 443 ssl http2;
+    server_name yourdomain.com;
+
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+# Backend API
+server {
+    listen 443 ssl http2;
+    server_name api.yourdomain.com;
+
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+
+    location / {
+        proxy_pass http://localhost:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+#### Database Backups
+
+Set up regular PostgreSQL backups:
+
+```bash
+# Manual backup
+docker compose -f docker/docker-compose.app.yml exec db \
+  pg_dump -U postgres postgres > backup_$(date +%Y%m%d).sql
+
+# Restore from backup
+docker compose -f docker/docker-compose.app.yml exec -T db \
+  psql -U postgres postgres < backup_20240101.sql
+```
+
+#### Persistent Data
+
+Data is stored in Docker volumes:
+
+- `postgres_data` - Database files
+- Ensure regular backups of this volume
+
+#### Resource Requirements
+
+Minimum recommended resources:
+
+- **CPU:** 2 cores
+- **RAM:** 4GB
+- **Storage:** 20GB (plus space for your bookmarks)
+
+#### Security Checklist
+
+- [ ] Change default PostgreSQL password
+- [ ] Use HTTPS with valid SSL certificates
+- [ ] Set up firewall rules (only expose ports 80 and 443)
+- [ ] Keep Docker images updated
+- [ ] Regular database backups
+- [ ] Monitor logs for suspicious activity
+- [ ] Use strong Google OAuth credentials
+
+### Development with Docker
+
+For local development with Docker:
+
+```bash
+# Start database only
+docker compose -f docker/docker-compose.db.yml up -d
+
+# Run app locally
+pnpm dev
+```
+
+### Updating Your Instance
+
+```bash
+# Pull latest changes
+git pull origin main
+
+# Rebuild and restart containers
+docker compose -f docker/docker-compose.app.yml up -d --build
+
+# Run new migrations
+docker compose -f docker/docker-compose.app.yml exec server pnpm db:migrate
+```
+
+### Troubleshooting
+
+**Containers won't start:**
+
+```bash
+# Check logs
+docker compose -f docker/docker-compose.app.yml logs
+
+# Check specific service
+docker compose -f docker/docker-compose.app.yml logs server
+```
+
+**Database connection failed:**
+
+- Verify DB_URL in `apps/server/.env`
+- Ensure database container is healthy: `docker ps`
+- Check database logs: `docker compose -f docker/docker-compose.app.yml logs db`
+
+**Cannot log in:**
+
+- Verify Google OAuth credentials
+- Check redirect URI matches: `{BACKEND_URL}/api/auth/callback/google`
+- Ensure FRONTEND_URL and BACKEND_URL are correct
+
+---
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Development and deployment](docs/DEVELOPMENT.md)
-- [API and MCP reference](docs/API.md)
-- [Mastra observability and Studio](docs/OBSERVABILITY.md)
-- [Pilot and landing-page plan](docs/PILOT.md)
+Comprehensive documentation is available in the `/docs` folder:
+
+- **[Architecture](docs/ARCHITECTURE.md)** - System design, data flow, and technical decisions
+- **[Development Guide](docs/DEVELOPMENT.md)** - Detailed setup and development workflow
+- **[API Reference](docs/API.md)** - Complete API documentation with examples
+- **[Contributing](docs/CONTRIBUTING.md)** - How to contribute to the project
+
+---
 
 ## Contributing
 
-`shrishti` is the active development branch for this work. The checked-in automatic CI, deployment, and migration workflows target `main`.
+We welcome contributions! Please see our [Contributing Guide](docs/CONTRIBUTING.md) for details.
 
-See the [Contributing Guide](docs/CONTRIBUTING.md) for branch, commit, and review conventions.
+### Quick Contribution Steps
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature/your-feature`
+3. Make your changes
+4. Run quality checks: `pnpm format && pnpm lint && pnpm build`
+5. Commit with conventional commits: `git commit -m "feat: add new feature"`
+6. Push and create a Pull Request
+
+### Development Workflow
+
+```bash
+# Start database
+pnpm db:up
+
+# Start development
+pnpm dev
+
+# Make changes...
+
+# Format code
+pnpm format
+
+# Commit changes
+git commit -m "feat(web): add dark mode toggle"
+```
+
+---
 
 ## Acknowledgments
 

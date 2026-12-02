@@ -1,58 +1,412 @@
 # Architecture
 
-Dex is a TypeScript monorepo managed with pnpm and Turborepo. React clients share UI through `@repo/ui` and tRPC types through `@repo/server/trpc`. Hono runs the API and hosts Mastra in the same Node.js process.
+## Overview
 
-```mermaid
-flowchart LR
-  Web["React web app"]
-  Extension["WXT extension"]
-  Client["External MCP client"]
-  Studio["Mastra Studio"]
-  Hono["Hono API"]
-  Services["Dex services and RBAC"]
-  Agent["Mastra Dex agent"]
-  DB[("PostgreSQL")]
-  Providers["Model and web providers"]
+DEX is a full-stack TypeScript application designed for bookmark and link management with AI-powered organization. The system follows a modern monorepo architecture with clear separation of concerns between the web interface, API server, and browser extension.
 
-  Web -->|"Session, tRPC and streaming chat"| Hono
-  Extension -->|"Session and tRPC"| Hono
-  Client -->|"Dex API key and MCP"| Hono
-  Studio -->|"Admin session and Mastra API"| Hono
-  Hono --> Services
-  Hono --> Agent
-  Agent --> Services
-  Agent --> DB
-  Agent --> Providers
-  Services --> DB
-  Services -->|"Link enrichment"| Providers
+**Design Philosophy:**
+
+- Type-safe end-to-end communication via tRPC
+- Monorepo structure for code sharing and consistency
+- Modular architecture with clear boundaries
+- PostgreSQL for robust data persistence with full-text search
+- Docker-first deployment strategy
+
+---
+
+## System Architecture
+
+```
+┌─────────────────┐     ┌─────────────────┐
+│   Web App       │     │   Extension     │
+│  (React/Vite)   │     │    (WXT)        │
+│  Port: 5173     │     │  Ctrl+Shift+X   │
+└────────┬────────┘     └────────┬────────┘
+         │                       │
+         │    HTTP/tRPC          │
+         └───────────┬───────────┘
+                     │
+                     ▼
+         ┌───────────────────────┐
+         │   tRPC API Layer      │
+         │   (Type-safe RPC)     │
+         └───────────┬───────────┘
+                     │
+                     ▼
+         ┌───────────────────────┐
+         │   Hono Server         │
+         │   Port: 8787          │
+         │                       │
+         │   /api/auth/*         │  Better Auth
+         │   /api/trpc/*         │  tRPC Router
+         │   /mcp                │  MCP Server
+         └───────────┬───────────┘
+                     │
+                     ▼
+         ┌───────────────────────┐
+         │   PostgreSQL 16       │
+         │   (Drizzle ORM)       │
+         │   Port: 5432          │
+         └───────────────────────┘
 ```
 
-## Web and extension
+---
 
-The public route `/` renders the Google sign-in screen and waitlist confirmation. `/login` redirects to it. Authenticated routes include `/dashboard`, `/dashboard/:collectionId`, `/dashboard/api-keys`, and `/chat/:threadId?`. A sub-collection is selected with `?sub=<id>` on its root dashboard route. The legacy two-ID route redirects to that shape.
+## Package Structure
 
-The dashboard offers new-user onboarding, recent captures, a collection sidebar, global search, and an invitation/activity inbox. WXT renders a separate in-page overlay for the active tab and uses the same backend session and collection APIs.
+### apps/web
 
-## Collections and links
+**Frontend Application**
 
-- `collections.parent_id` links a sub-collection to a root. The service and a database trigger limit nesting to one level. The root's membership determines a user's role in its children.
-- `user_collections` holds root memberships. Owners, admins, and members have different capabilities. Invitations target existing Dex users. Accepting an invitation adds the recipient to the root collection.
-- `collection_items` links items to collections. Copying a link adds a second association to the same item. Moving changes the association subject to source and destination permissions.
-- A save checks collection permissions, normalizes the URL, and tries Open Graph, oEmbed, and page-content extraction. A server-side Groq model generates a TLDR and tags. The service writes the item and collection association in a transaction. The YouTube Data API can enrich supported videos.
-- PostgreSQL full-text search ranks matches against the titles, TLDRs, and tags of links the current user saved. To browse links teammates saved, open the shared collection. The collection UI also offers tag filters and layout choices.
+- **Framework:** React 19 with Vite 7
+- **Routing:** React Router v7
+- **Styling:** Tailwind CSS 4 with custom design system
+- **State Management:** Zustand for global state
+- **Data Fetching:** TanStack Query (React Query) with tRPC
+- **UI Components:** Radix UI primitives via @repo/ui
+- **Authentication:** Better Auth client
+- **Key Features:**
+  - Collection management interface
+  - Full-text search with highlighting
+  - Drag-and-drop item organization
+  - Collaborative collection sharing
+  - Dark mode support
 
-The Drizzle schema and migration journal live under `apps/server/src/db`. Better Auth, collection data, invitations, notifications, activity, API key grants, and encrypted model credentials use the application PostgreSQL database.
+### apps/server
 
-## Chat and integrations
+**Backend API Server**
 
-The web app streams AI SDK v6 messages through `POST /chat`. Hono middleware validates the Dex session and populates Mastra's request context with the session user and requested model. The Dex agent calls collection and item services through tools and can use Tavily web search and page fetch. Mastra stores conversation history and thread-scoped working memory in PostgreSQL. The `threads` tRPC router handles thread management.
+- **HTTP Framework:** Hono (lightweight, edge-compatible)
+- **RPC Layer:** tRPC for type-safe API endpoints
+- **Database:** PostgreSQL 16 with Drizzle ORM
+- **Authentication:** Better Auth with Google OAuth
+- **AI Integration:** Groq API for content summarization
+- **Key Features:**
+  - RESTful auth endpoints (`/api/auth/*`)
+  - tRPC procedures (`/api/trpc/*`)
+  - MCP server for AI assistant integration (`/mcp`)
+  - Full-text search using PostgreSQL tsvector
+  - OpenGraph/oEmbed metadata parsing
+  - API key management with rate limiting
 
-The server checks the requested model against its supported list and loads the signed-in user's provider credential. Keys are encrypted at rest with AES-256-GCM. The web chat composer requires a configured Model Key for the selected provider. Model choices are stored in the browser. The working-tree changes also restore the choice when returning to a thread. The server's Groq configuration also powers link enrichment independently of these user credentials.
+### apps/extension
 
-External clients use the stateless Streamable HTTP endpoint at `/mcp`. It authenticates with `X-API-Key` and scopes each tool using the key owner's collection memberships or explicit grants. Sub-collection access varies by tool. The Studio and observability API uses the `/mastra` prefix. The working-tree Studio auth uses a verified Dex session and a server-side admin allowlist. [API reference](API.md) · [Observability](OBSERVABILITY.md)
+**Browser Extension**
 
-## Access and deployment
+- **Framework:** WXT (Web Extension Toolkit)
+- **UI:** React 19 with Shadow DOM isolation
+- **Build Tool:** Vite via WXT
+- **Manifest:** V3 (Chrome, Firefox compatible)
+- **Key Features:**
+  - Quick save with Ctrl+Shift+X (Cmd+Shift+X on Mac)
+  - Content script overlay UI
+  - Background service worker for API communication
+  - Collection selection and creation
+  - Duplicate URL detection
 
-Better Auth handles Google OAuth via `/api/auth/*`. Protected tRPC procedures require a session and services check collection permissions. The production web router uses account status to gate onboarding. Google sign-in creates accounts in `waitlist` status, and the Grist approval flow can activate them. Turning off the Grist integration with `WAITLIST_ENABLED=false` leaves the production web gate in effect.
+### packages/ui
 
-For local use, Vite serves the web app on port 5173 and Hono serves on port 8787. The checked-in release workflows publish the web to Cloudflare Workers, push the backend image to DigitalOcean Container Registry, and run database migrations as a separate job. The app Compose file provides a web/server stack that needs a reachable PostgreSQL deployment. [Development and deployment](DEVELOPMENT.md)
+**Shared Component Library**
+
+- **Components:** Radix UI primitives + custom components
+- **Styling:** Tailwind CSS 4 + PostCSS
+- **Exports:**
+  - Button, Input, Checkbox, Dialog, Dropdown Menu
+  - Select, Tooltip, Popover, Avatar, Badge
+  - Icons (Lucide React)
+  - Toast notifications (Sonner)
+  - Theme provider
+- **Distribution:** Source code (no build step)
+
+---
+
+## Data Flow
+
+### Authentication Flow
+
+```
+1. User clicks "Sign in with Google"
+   ↓
+2. Frontend redirects to /api/auth/sign-in/google
+   ↓
+3. Better Auth handles OAuth flow
+   ↓
+4. Google redirects back with auth code
+   ↓
+5. Backend exchanges code for tokens
+   ↓
+6. Session created in database
+   ↓
+7. User redirected to app with session cookie
+```
+
+### tRPC Request/Response Cycle
+
+```
+Frontend:
+  trpc.collections.getUserCollections.useQuery()
+       ↓
+  tRPC Client serializes request
+       ↓
+  HTTP POST to /api/trpc/collections.getUserCollections
+       ↓
+Backend:
+  Hono receives request
+       ↓
+  tRPC middleware authenticates user
+       ↓
+  Procedure handler queries database via Drizzle
+       ↓
+  Response serialized and sent back
+       ↓
+Frontend:
+  TanStack Query caches response
+       ↓
+  React component re-renders with data
+```
+
+### Extension Save Flow
+
+```
+1. User presses Ctrl+Shift+X on a webpage
+   ↓
+2. Background script sends MOUNT_UI to content script
+   ↓
+3. Content script shows React overlay UI
+   ↓
+4. User selects collections
+   ↓
+5. Content script sends ADD_ITEM_TO_COLLECTION to background
+   ↓
+6. Background script calls tRPC mutation
+   ↓
+7. Server creates item with OpenGraph metadata
+   ↓
+8. Item added to selected collections
+   ↓
+9. Success feedback shown in extension UI
+```
+
+---
+
+## Database Schema
+
+### Core Tables
+
+#### users
+
+- `id` (uuid v7, primary key)
+- `name`, `email` (unique), `emailVerified`
+- `image`, `status` (waitlist/active/suspended)
+- `createdAt`, `updatedAt`
+
+#### collections
+
+- `id` (uuid v7, primary key)
+- `title`
+- `createdAt`, `updatedAt`
+
+#### items
+
+- `id` (uuid v7, primary key)
+- `type` (link/note)
+- `url`, `title`, `tldr`
+- `tags` (text array)
+- `favicon`, `image`
+- `searchVector` (tsvector for full-text search)
+- `creatorId` (foreign key to users)
+- `createdAt`, `updatedAt`
+- **Indexes:**
+  - GIN index on `searchVector` for fast full-text search
+  - B-tree index on `creatorId`
+
+#### session
+
+- `id`, `token` (unique), `userId`, `expiresAt`
+- `ipAddress`, `userAgent`
+
+#### account
+
+- `id`, `accountId`, `providerId`, `userId`
+- `tokens`, `scope`, `password`
+
+#### apikey
+
+- `id`, `name`, `key` (indexed), `prefix`, `start`
+- `userId` (foreign key)
+- `mode` (full_access/collection_specific)
+- Rate limiting: `enabled`, `timeWindow`, `max`, `refillInterval`, `refillAmount`
+- `expiresAt`, `lastRequest`, `requestCount`, `remaining`
+- `permissions`, `metadata`, `enabled`
+
+### Junction Tables (Many-to-Many)
+
+#### user_collections
+
+- `userId` + `collectionId` (composite primary key)
+- `role` (owner/admin/member)
+- Manages collection access and permissions
+
+#### collection_items
+
+- `collectionId` + `itemId` (composite primary key)
+- Links items to collections
+- Unique constraint prevents duplicates
+
+#### api_key_collections
+
+- `apiKeyId` + `collectionId` (composite primary key)
+- Grants API key access to specific collections
+
+### Full-Text Search
+
+Items use PostgreSQL's `tsvector` for efficient full-text search:
+
+- Index on `search_vector` column (GIN)
+- Searches across: `title`, `tldr`, `tags`, `url`
+- Results ranked by relevance
+
+---
+
+## Authentication & Authorization
+
+### Better Auth
+
+**Configuration:**
+
+- Provider: Google OAuth 2.0
+- Session storage: PostgreSQL via Drizzle adapter
+- Cookie-based sessions with secure httpOnly flags
+- CSRF protection enabled
+
+**Endpoints:**
+
+- `/api/auth/sign-in/google` - Initiate OAuth
+- `/api/auth/sign-out` - Destroy session
+- `/api/auth/session` - Get current session
+
+### Role-Based Access Control (RBAC)
+
+Collections use a three-tier permission system:
+
+| Role       | Permissions                                                      |
+| ---------- | ---------------------------------------------------------------- |
+| **Owner**  | Full control: edit, delete, manage members, transfer ownership   |
+| **Admin**  | Edit collection, manage items, add/remove members (except owner) |
+| **Member** | View collection, add items (read-only on collection settings)    |
+
+**Permission Checks:**
+
+- Enforced at tRPC procedure level
+- RBAC service validates user role before operations
+- Cascade delete: removing owner removes entire collection
+
+### API Key Authentication
+
+Two authentication modes:
+
+1. **Full Access Mode**
+   - Access to all user collections
+   - Can create new collections
+   - Used for MCP server integration
+
+2. **Collection-Specific Mode**
+   - Access limited to specified collections
+   - Cannot create new collections
+   - Ideal for third-party integrations
+
+**Rate Limiting:**
+
+- Default: 100 requests per time window
+- Configurable per API key
+- Token bucket algorithm with refill
+
+---
+
+## Key Design Decisions
+
+### Why Hono over Express?
+
+- **Performance:** 3-4x faster than Express
+- **Edge compatibility:** Works on Cloudflare Workers, Deno, Bun
+- **Modern API:** Better TypeScript support
+- **Lightweight:** Minimal dependencies
+
+### Why tRPC for API Layer?
+
+- **End-to-end type safety:** Compile-time guarantees
+- **No code generation:** Direct TypeScript inference
+- **Developer experience:** Autocomplete, inline docs
+- **Refactoring confidence:** Breaking changes caught immediately
+
+### Why Drizzle over Prisma?
+
+- **Performance:** No query engine overhead
+- **SQL-like syntax:** More control over queries
+- **TypeScript-first:** Better type inference
+- **Lightweight:** Smaller bundle size
+- **Flexibility:** Direct SQL access when needed
+
+### UUID v7 for IDs
+
+- **Sortable:** Lexicographically ordered by creation time
+- **Indexable:** Better B-tree index performance than UUID v4
+- **Unique:** No collision risk across distributed systems
+- **Time-aware:** Can extract creation timestamp
+
+### PostgreSQL Full-Text Search
+
+- **Native support:** No external search engine needed
+- **tsvector + GIN index:** Fast search performance
+- **Ranking:** Built-in relevance scoring
+- **Simple deployment:** One less service to manage
+
+---
+
+## MCP Server Integration
+
+The Model Context Protocol (MCP) server enables AI assistants to interact with DEX:
+
+**Available Tools:**
+
+- `test_echo` - Connection test
+- `view_collections` - List accessible collections
+- `add_items_to_collection` - Batch add URLs
+- `search_items` - Full-text search across items
+- `create_collection` - Create new collection (full_access only)
+
+**Authentication:**
+
+- Uses API keys with X-API-Key header
+- Respects API key mode (full_access vs collection_specific)
+- Rate limiting applies
+
+**Use Cases:**
+
+- AI assistant can save links during conversations
+- Organize research materials automatically
+- Search saved content for context
+
+---
+
+## Deployment Architecture
+
+### Development
+
+- Database: Docker Compose (PostgreSQL)
+- Server: tsx watch mode on port 8787
+- Web: Vite dev server on port 5173
+- Extension: WXT dev mode with hot reload
+
+### Production
+
+- Database: Managed PostgreSQL
+- Server: Docker container on DigitalOcean
+- Web: Docker container with Nginx on DigitalOcean
+- Extension: Packaged as ZIP for Chrome Web Store
+
+**CI/CD:**
+
+- GitHub Actions for automated builds
+- Docker images pushed to DigitalOcean Registry
+- Separate workflows for web and server deployments

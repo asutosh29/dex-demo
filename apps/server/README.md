@@ -1,11 +1,21 @@
-# Dex server
+```txt
+npm install
+npm run dev
+```
 
-The Node.js server uses Hono, Better Auth, tRPC, Drizzle, and Mastra. It hosts application chat and a Streamable HTTP MCP endpoint.
+```txt
+npm run deploy
+```
 
-From the repository root, configure `apps/server/.env`, start PostgreSQL, and run `pnpm db:migrate` followed by `pnpm --filter @repo/server dev`. The API listens on port 8787 by default. Use `GET /ping` for a health check.
+[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
 
-- `pnpm --filter @repo/server build` bundles the server with tsup.
-- `pnpm --filter @repo/server trpc-typegen` emits the client-facing API declarations.
-- [Environment and migrations](../../docs/DEVELOPMENT.md)
-- [API and MCP](../../docs/API.md)
-- [Mastra Studio and observability](../../docs/OBSERVABILITY.md)
+```txt
+npm run cf-typegen
+```
+
+Pass the `CloudflareBindings` as generics when instantiation `Hono`:
+
+```ts
+// src/index.ts
+const app = new Hono<{ Bindings: CloudflareBindings }>();
+```
