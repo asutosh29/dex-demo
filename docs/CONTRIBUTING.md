@@ -29,7 +29,7 @@ Before contributing code, set up your development environment:
 1. Read the [Development Guide](./DEVELOPMENT.md)
 2. Fork the repository
 3. Clone your fork locally
-4. Install dependencies: `pnpm install`
+4. Install dependencies with `pnpm install --frozen-lockfile`
 5. Set up environment variables
 6. Start the database: `pnpm db:up && pnpm db:migrate`
 7. Run the app: `pnpm dev`
@@ -40,7 +40,8 @@ Before contributing code, set up your development environment:
 
 We use a simple branching model:
 
-- **`main`** - Stable production branch
+- **`shrishti`** is the active development branch for this work.
+- **`main`** receives the checked-in automatic CI, deployment, and migration workflows.
 - **`feature/*`** - New features (e.g., `feature/add-export-functionality`)
 - **`fix/*`** - Bug fixes (e.g., `fix/collection-delete-error`)
 - **`docs/*`** - Documentation updates (e.g., `docs/update-api-guide`)
@@ -124,7 +125,7 @@ git commit -m "feat(db): add full-text search index to items table"
 ### Before Submitting
 
 1. **Fork the repository** to your GitHub account
-2. **Create a feature branch** from `main`
+2. **Create a feature branch** from `shrishti`
 3. **Make your changes** with clear, logical commits
 4. **Write or update tests** (when applicable)
 5. **Update documentation** if you changed functionality
@@ -143,7 +144,7 @@ git commit -m "feat(db): add full-text search index to items table"
    git push origin feature/your-feature-name
    ```
 
-2. **Open a Pull Request** against the `main` branch
+2. **Open a Pull Request** against `shrishti` for this development line
 
 3. **Fill out the PR template** with:
    - Clear description of changes
@@ -151,10 +152,8 @@ git commit -m "feat(db): add full-text search index to items table"
    - Screenshots (for UI changes)
    - Testing instructions
 
-4. **Wait for CI checks** to pass:
-   - Build success
-   - Type checking
-   - Linting
+4. **Verify build, lint, and tests.** Run `pnpm build`, `pnpm lint`, and `pnpm test` locally or run CI manually. The checked-in workflow runs those checks automatically for pull requests targeting `main`.
+   Run `pnpm check-types` locally as a separate step.
 
 5. **Respond to review feedback** promptly and professionally
 
@@ -257,7 +256,7 @@ export async function getCollection(id: any) {
 pnpm test
 ```
 
-(Note: Test suite is currently under development)
+Run the PostgreSQL-backed observability test separately. [Test setup](OBSERVABILITY.md#verification)
 
 ### Writing Tests
 
