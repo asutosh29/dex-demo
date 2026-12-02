@@ -48,7 +48,10 @@ export function ChatPromptInput({
   // Keyless users get a few free prompts on the server-funded free model.
   const { data: freeAllowance } = trpc.freeAllowance.status.useQuery();
   const freeOffered = freeAllowance?.offered === true;
-  const freePromptsLeft = freeOffered ? freeAllowance.promptsLeft : 0;
+  // Null prompts left means unlimited free prompts.
+  const freePromptsLeft = freeOffered
+    ? (freeAllowance.promptsLeft ?? Infinity)
+    : 0;
   const freeExhausted = freeOffered && freePromptsLeft === 0;
   const usingFree = freeOffered && selectedModel === freeAllowance.model;
   const availableProviders = useMemo(
@@ -63,6 +66,8 @@ export function ChatPromptInput({
 
   // Sync initial model selection if the current selected model isn't available
   useEffect(() => {
+    // The free model stays selected while it's offered (to admins with keys).
+    if (usingFree) return;
     if (aiKeys && aiKeys.length > 0) {
       const currentModel = SUPPORTED_MODELS.find((m) => m.id === selectedModel);
       const isCurrentAvailable =
@@ -77,7 +82,7 @@ export function ChatPromptInput({
         }
       }
     }
-  }, [aiKeys, availableProviders, selectedModel, setSelectedModel]);
+  }, [aiKeys, availableProviders, selectedModel, setSelectedModel, usingFree]);
 
   const hasKeyedModel = SUPPORTED_MODELS.some((m) =>
     availableProviders.has(m.provider),
@@ -88,12 +93,18 @@ export function ChatPromptInput({
     if (
       !hasKeyedModel &&
       freeAllowance?.offered &&
-      freeAllowance.promptsLeft > 0 &&
+      freePromptsLeft > 0 &&
       selectedModel !== freeAllowance.model
     ) {
       setSelectedModel(freeAllowance.model);
     }
-  }, [freeAllowance, hasKeyedModel, selectedModel, setSelectedModel]);
+  }, [
+    freeAllowance,
+    freePromptsLeft,
+    hasKeyedModel,
+    selectedModel,
+    setSelectedModel,
+  ]);
 
   const isNoModelAvailable = !hasKeyedModel && freePromptsLeft === 0;
   // A failed run shows the normal send button, not the SDK's error icon.

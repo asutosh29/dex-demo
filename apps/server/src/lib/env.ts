@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
+import { AI_PROVIDERS, OPENAI_COMPATIBLE } from "~/constants/models";
 
 // DO NOT use this flag in development/prod, had to use it for migrating db schema automatically to supabase in github workflow.
 const skipValidation = process.env.SKIP_ENV_VALIDATION === "true";
@@ -29,6 +30,35 @@ export const env = createEnv({
     YOUTUBE_API_KEY: z.string(),
     GROQ_API_KEY: z.string(),
     TAVILY_API_KEY: z.string(),
+
+    // The server-funded free model. Defaults to Groq's GPT-OSS 20B on
+    // GROQ_API_KEY; `openai-compatible` sends it to FREE_MODEL_ENDPOINT
+    // (any Chat Completions server, e.g. TokenRouter or a local proxy).
+    FREE_MODEL_PROVIDER: blankAsUnset(
+      z.enum([...AI_PROVIDERS, OPENAI_COMPATIBLE]).default("groq"),
+    ),
+    FREE_MODEL_ENDPOINT: blankAsUnset(z.url().optional()),
+    FREE_MODEL: blankAsUnset(z.string().default("openai/gpt-oss-20b")),
+    FREE_MODEL_API_KEY: blankAsUnset(z.string().optional()),
+    FREE_MODEL_NAME: blankAsUnset(z.string().optional()),
+    // Lifetime free prompts per user: a positive whole number, or `unlimited`.
+    FREE_PROMPT_LIMIT: blankAsUnset(
+      z
+        .union([z.literal("unlimited"), z.coerce.number().int().positive()])
+        .default(3)
+        .transform((v) => (v === "unlimited" ? null : v)),
+    ),
+    // Comma-separated emails with no free-tier limits (prompts or web calls)
+    // who are always offered the free model. Matched trimmed and lowercased.
+    FREE_UNLIMITED_EMAILS: z
+      .string()
+      .default("")
+      .transform((s) =>
+        s
+          .split(",")
+          .map((e) => e.trim().toLowerCase())
+          .filter(Boolean),
+      ),
 
     // auth
     GOOGLE_CLIENT_ID: z.string(),
@@ -69,6 +99,23 @@ export const env = createEnv({
         ctx.addIssue({
           code: "custom",
           message: "MASTRA_DEV must not be set when NODE_ENV is production",
+        });
+        return z.NEVER;
+      }
+      if (
+        env.FREE_MODEL_PROVIDER === OPENAI_COMPATIBLE &&
+        !env.FREE_MODEL_ENDPOINT
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: `FREE_MODEL_ENDPOINT is required when FREE_MODEL_PROVIDER is ${OPENAI_COMPATIBLE}`,
+        });
+        return z.NEVER;
+      }
+      if (env.FREE_MODEL_PROVIDER !== "groq" && !env.FREE_MODEL_API_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          message: `FREE_MODEL_API_KEY is required when FREE_MODEL_PROVIDER is ${env.FREE_MODEL_PROVIDER}`,
         });
         return z.NEVER;
       }

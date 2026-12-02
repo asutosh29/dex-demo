@@ -25,8 +25,8 @@ vi.mock("@mastra/ai-sdk", async (importOriginal) => ({
   },
 }));
 
-const FREE_PROVIDER = "groq";
-const FREE_MODEL = "groq/openai/gpt-oss-20b";
+const FREE_PROVIDER = "free";
+const FREE_MODEL = "free/openai/gpt-oss-20b";
 
 function postFree(app: App, headers: Headers) {
   const h = new Headers(headers);

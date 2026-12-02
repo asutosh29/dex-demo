@@ -8,7 +8,10 @@ import {
   it,
   vi,
 } from "vitest";
+import { eq } from "drizzle-orm";
 import { createApp, type App } from "~/app";
+import { db } from "~/db/client";
+import { freeUsageTable } from "~/db/schema";
 import { env } from "~/lib/env";
 import { mastra } from "~/mastra";
 import { createSignedInUser } from "./helpers/auth";
@@ -35,8 +38,12 @@ vi.mock("~/lib/model-resolver", async (importOriginal) => ({
   },
 }));
 
-const FREE_PROVIDER = "groq";
-const FREE_MODEL = "groq/openai/gpt-oss-20b";
+// The free model as chat requests name it; it runs on Groq's GPT-OSS 20B
+// (the FREE_MODEL_* defaults in the test env).
+const FREE_PROVIDER = "free";
+const FREE_MODEL = "free/openai/gpt-oss-20b";
+// In FREE_UNLIMITED_EMAILS in .env.test, written there as " Free-Admin@Example.TEST ".
+const ADMIN_EMAIL = "free-admin@example.test";
 
 /** Sends one message on the free model. */
 function sendFree(app: App, headers: Headers, text = "Hi!") {
@@ -51,9 +58,18 @@ function sendFree(app: App, headers: Headers, text = "Hi!") {
 type FreeStatus = {
   offered: boolean;
   model: string;
-  promptLimit: number;
-  promptsLeft: number;
+  modelName: string;
+  modelId: string;
+  promptLimit: number | null;
+  promptsLeft: number | null;
 };
+
+async function promptsUsed(userId: string) {
+  const row = await db.query.freeUsageTable.findFirst({
+    where: eq(freeUsageTable.userId, userId),
+  });
+  return row?.promptsUsed;
+}
 
 function freeStatus(app: App, headers: Headers) {
   return trpcQuery<FreeStatus>(app, headers, "freeAllowance.status");
@@ -102,8 +118,8 @@ describe("free allowance for keyless users", () => {
       expect(body).toContain("Free reply.");
     }
     expect(resolver.calls).toContainEqual({
-      provider: FREE_PROVIDER,
-      modelId: FREE_MODEL,
+      provider: "groq",
+      modelId: "openai/gpt-oss-20b",
       apiKey: env.GROQ_API_KEY,
     });
     resolver.calls = [];
@@ -125,6 +141,8 @@ describe("free allowance for keyless users", () => {
     expect(await freeStatus(app, headers)).toEqual({
       offered: true,
       model: FREE_MODEL,
+      modelName: "GPT-OSS 20B",
+      modelId: "openai/gpt-oss-20b",
       promptLimit: 3,
       promptsLeft: 3,
     });
@@ -196,10 +214,7 @@ describe("free allowance for keyless users", () => {
     const { status, body } = await sendFree(app, headers);
 
     expect(status).toBe(400);
-    expect(errorOf(body)).toMatchObject({
-      code: "AI_KEY_MISSING",
-      details: { provider: FREE_PROVIDER },
-    });
+    expect(errorOf(body)).toMatchObject({ code: "FREE_MODEL_NOT_OFFERED" });
     expect(resolver.calls).toEqual([]);
     expect(await freeStatus(app, headers)).toMatchObject({
       offered: false,
@@ -207,22 +222,84 @@ describe("free allowance for keyless users", () => {
     });
   });
 
-  it("runs the free model on the user's own key once they store one for its provider", async () => {
+  it("refuses a free model ID other than the configured one with MODEL_UNSUPPORTED", async () => {
     const app = await createApp();
     const { headers } = await createSignedInUser();
-    await trpcMutation(app, headers, "aiKeys.store", {
+    useScript([{ text: "should not run" }]);
+
+    const { status, body } = await postChat(app, headers, {
+      messages: [userMessage("Hi")],
+      threadId: randomUUID(),
       provider: FREE_PROVIDER,
-      key: "gsk_test_not_a_real_key",
+      model: "free/some-other-model",
     });
-    useScript([{ text: "Own-key reply." }]);
 
-    const { status } = await sendFree(app, headers);
-
-    expect(status).toBe(200);
-    expect(resolver.calls[0]).toMatchObject({
-      apiKey: "gsk_test_not_a_real_key",
-    });
+    expect(status).toBe(400);
+    expect(errorOf(body)).toMatchObject({ code: "MODEL_UNSUPPORTED" });
+    expect(resolver.calls).toEqual([]);
     expect(await freeStatus(app, headers)).toMatchObject({ promptsLeft: 3 });
+  });
+
+  it("offers a FREE_UNLIMITED_EMAILS admin the free model even with their own key, with no prompt limit", async () => {
+    const app = await createApp();
+    const { user, headers } = await createSignedInUser({ email: ADMIN_EMAIL });
+    await trpcMutation(app, headers, "aiKeys.store", {
+      provider: "openai",
+      key: "sk_test_not_a_real_key",
+    });
+
+    expect(await freeStatus(app, headers)).toMatchObject({
+      offered: true,
+      model: FREE_MODEL,
+      promptLimit: null,
+      promptsLeft: null,
+    });
+
+    for (let i = 0; i < 5; i++) {
+      useScript([{ text: "Admin reply." }]);
+      const { status, body } = await sendFree(app, headers);
+      expect(status).toBe(200);
+      expect(body).toContain("Admin reply.");
+    }
+    expect(resolver.calls).toContainEqual({
+      provider: "groq",
+      modelId: "openai/gpt-oss-20b",
+      apiKey: env.GROQ_API_KEY,
+    });
+    expect(await promptsUsed(user.id)).toBe(0);
+  });
+
+  it("gives an admin's failed run no refund, since no prompt was taken", async () => {
+    const app = await createApp();
+    const { user, headers } = await createSignedInUser({
+      email: "Free-Admin-Refund@Example.test",
+    });
+    const agentErrors = quietAgentErrors();
+    useScript([{ failBeforeOutput: new Error("provider unavailable") }]);
+
+    try {
+      const { status } = await sendFree(app, headers);
+      expect(status).toBe(200);
+      expect(await promptsUsed(user.id)).toBe(0);
+    } finally {
+      agentErrors.mockRestore();
+    }
+  });
+
+  it("still stops a user outside FREE_UNLIMITED_EMAILS at the limit", async () => {
+    const app = await createApp();
+    const { headers } = await createSignedInUser({
+      email: "not-an-admin@example.test",
+    });
+    for (let i = 0; i < 3; i++) {
+      useScript([{ text: "Free reply." }]);
+      expect((await sendFree(app, headers)).status).toBe(200);
+    }
+
+    const { status, body } = await sendFree(app, headers);
+
+    expect(status).toBe(429);
+    expect(errorOf(body)).toMatchObject({ code: "FREE_ALLOWANCE_EXHAUSTED" });
   });
 
   it("refuses other models to a keyless user with AI_KEY_MISSING and takes no prompt", async () => {
