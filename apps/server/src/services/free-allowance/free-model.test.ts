@@ -72,11 +72,11 @@ describe("free model from FREE_MODEL_* env", () => {
   it("names a model with no FREE_MODEL_NAME and no catalogue entry by its ID", async () => {
     const { freeModel } = await loadFreeModel({
       FREE_MODEL_PROVIDER: "openai-compatible",
-      FREE_MODEL_ENDPOINT: "http://127.0.0.1:8317/v1",
-      FREE_MODEL: "deepseek-free",
-      FREE_MODEL_API_KEY: "sk-local",
+      FREE_MODEL_ENDPOINT: "https://api.tokenrouter.com/v1",
+      FREE_MODEL: "deepseek/deepseek-v4.1-flash-1017-free",
+      FREE_MODEL_API_KEY: "sk-free",
     });
 
-    expect(freeModel.name).toBe("deepseek-free");
+    expect(freeModel.name).toBe("deepseek/deepseek-v4.1-flash-1017-free");
   });
 });
