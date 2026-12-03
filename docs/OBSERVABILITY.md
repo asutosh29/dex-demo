@@ -1,6 +1,6 @@
 # Mastra observability
 
-Dex uses the latest stable Mastra releases checked on November 20, 2026:
+The table lists the Mastra versions resolved in this branch's `pnpm-lock.yaml`.
 
 | Package                 | Version |
 | ----------------------- | ------- |
@@ -14,6 +14,14 @@ The lockfile records the complete compatible dependency set. Use Node.js
 22.13 or newer and pnpm 10.28.1.
 
 ## Start the app and Studio
+
+Before running migrations or starting the app, configure `apps/server/.env` and
+`apps/web/.env` using the [Development Guide](./DEVELOPMENT.md#environment-configuration).
+
+For Studio access, set `MASTRA_ADMIN_PASSWORD` in `apps/server/.env` before
+starting the server. Use at least 32 characters, such as the output of
+`openssl rand -hex 32`. The server registers the Studio API only when this
+variable is set.
 
 From the repository root:
 
@@ -34,9 +42,10 @@ pnpm --filter @repo/server mastra:studio
 - API: http://localhost:8787
 - Studio: http://localhost:3002
 
-The Studio script connects to port 8787 with the `/mastra` API prefix. Open
-Studio's Observability pages to inspect traces, logs, and metrics after running
-an agent. Normal chat still requires a configured AI provider key.
+Studio connects to port 8787 with the `/mastra` API prefix. Enter the admin
+password in Studio, then open its Observability pages to inspect traces, logs,
+and metrics after running an agent. Dex chat uses the server-funded model when
+available or a saved AI provider key.
 
 ## Storage and configuration
 
@@ -74,10 +83,11 @@ metrics, and complete AI SDK v6 chat streaming through Hono. It drops its test
 schemas afterward. Model responses are mocked, so the test does not call a
 paid model provider or require a model API key.
 
-To inspect the running API:
+To inspect the running API, set `MASTRA_ADMIN_PASSWORD` in your current shell to the same value as the server.
 
 ```sh
 pnpm --filter @repo/server exec mastra api \
   --url http://localhost:8787 --server-api-prefix /mastra \
+  --header "Authorization: Bearer ${MASTRA_ADMIN_PASSWORD}" \
   trace list '{"page":0,"perPage":10}'
 ```

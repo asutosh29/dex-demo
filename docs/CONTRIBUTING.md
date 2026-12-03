@@ -253,11 +253,14 @@ export async function getCollection(id: any) {
 
 ### Running Tests
 
+Run workspace tests with `pnpm test`. To run the server unit and integration suites separately:
+
 ```bash
-pnpm test
+pnpm --filter @repo/server test:unit
+pnpm --filter @repo/server test:int
 ```
 
-(Note: Test suite is currently under development)
+The integration suite creates a throwaway database using `TEST_DATABASE_ADMIN_URL`. It defaults to the local PostgreSQL instance started by `pnpm db:up`.
 
 ### Writing Tests
 

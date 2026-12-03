@@ -1,21 +1,16 @@
-```txt
-npm install
-npm run dev
+# Dex server
+
+Install dependencies, configure the server environment, and run database migrations as described in the [Development Guide](../../docs/DEVELOPMENT.md).
+
+Start the server in development mode from the repository root:
+
+```bash
+pnpm --filter @repo/server dev
 ```
 
-```txt
-npm run deploy
-```
+Build and start the production server locally:
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
-
-```txt
-npm run cf-typegen
-```
-
-Pass the `CloudflareBindings` as generics when instantiation `Hono`:
-
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>();
+```bash
+pnpm --filter @repo/server build
+pnpm --filter @repo/server start
 ```

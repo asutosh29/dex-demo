@@ -1,6 +1,6 @@
 # API Documentation
 
-DEX provides a type-safe API built with tRPC for client-server communication. This document covers all available endpoints and their usage.
+DEX provides a type-safe API built with tRPC for client-server communication. This guide covers selected Dex tRPC procedures and the MCP tool contracts.
 
 ---
 
@@ -10,9 +10,11 @@ DEX provides a type-safe API built with tRPC for client-server communication. Th
 
 **Protocol:** tRPC (Type-safe Remote Procedure Call)
 
-**Authentication:** Session-based via Better Auth or API Key (X-API-Key header)
+**Authentication:** Protected tRPC procedures require a Better Auth session cookie.
 
 **Content Type:** `application/json`
+
+The documented return shapes use server-side types. Dates are serialized as strings in JSON responses.
 
 ---
 
@@ -24,9 +26,9 @@ DEX uses Better Auth for session-based authentication:
 
 **Endpoints:**
 
-- `POST /api/auth/sign-in/google` - Initiate Google OAuth flow
+- `POST /api/auth/sign-in/social` with `{"provider":"google"}` - Initiate Google OAuth flow
 - `POST /api/auth/sign-out` - Sign out and destroy session
-- `GET /api/auth/session` - Get current user session
+- `GET /api/auth/get-session` - Get current user session
 
 **Flow:**
 
@@ -35,16 +37,16 @@ DEX uses Better Auth for session-based authentication:
 3. Google redirects back with authorization code
 4. Backend exchanges code for tokens and creates session
 5. Session cookie stored in browser
-6. Subsequent requests include session cookie automatically
+6. The browser sends the session cookie with credentialed API requests
 
 ### API Key Authentication
 
-For programmatic access (e.g., MCP server, CLI tools):
+MCP clients send a Dex API key to `/mcp` in the `X-API-Key` header.
 
 **Header Format:**
 
 ```
-X-API-Key: dex_live_abc123...
+X-API-Key: YOUR_DEX_API_KEY
 ```
 
 **Creating API Keys:**
@@ -171,7 +173,7 @@ Get recently created items.
 
 ```typescript
 {
-  limit?: number; // Default: 10
+  limit?: number; // Default: 5
 }
 ```
 
@@ -197,11 +199,9 @@ Check if a URL already exists in user's collections.
 
 ```typescript
 {
-  exists: boolean;
-  collections: Array<{
-    id: string;
-    title: string;
-  }>;
+  itemExists: boolean;
+  itemId: string | null;
+  collectionIds: string[];
 }
 ```
 
@@ -213,7 +213,7 @@ Manage collections of items.
 
 #### `collections.getUserCollections`
 
-Get all collections accessible by the current user.
+Get the root collections accessible by the current user.
 
 **Type:** `query`
 
@@ -233,10 +233,8 @@ Array<{
   id: string;
   title: string;
   createdAt: Date;
-  updatedAt: Date;
   role: "owner" | "admin" | "member";
   isShared: boolean;
-  memberCount: number;
 }>;
 ```
 
@@ -244,7 +242,7 @@ Array<{
 
 #### `collections.get`
 
-Get a single collection with all its items.
+Get a root collection or sub-collection with its items. Root collections also include items from their sub-collections.
 
 **Type:** `query`
 
@@ -264,11 +262,17 @@ Get a single collection with all its items.
   title: string;
   createdAt: Date;
   updatedAt: Date;
-  items: Array<Item>;
-  members: Array<{
-    userId: string;
-    role: "owner" | "admin" | "member";
+  parentId: string | null;
+  role: "owner" | "admin" | "member";
+  items: Array<Item & { subCollection: { id: string; title: string } | null }>;
+  children: Array<{
+    id: string;
+    title: string;
+    createdAt: Date;
+    updatedAt: Date;
+    itemCount: number;
   }>;
+  pagination: { hasMore: false; nextCursor: null };
 }
 ```
 
@@ -315,7 +319,7 @@ Update collection details.
 
 #### `collections.delete`
 
-Delete a collection and all its contents.
+Delete a collection. Deleting a root also deletes its sub-collections. Dex deletes items that lose their last collection link.
 
 **Type:** `mutation`
 
@@ -324,12 +328,16 @@ Delete a collection and all its contents.
 ```typescript
 {
   id: string;
+  preserveItems?: boolean;
+  destinationCollectionId?: string;
 }
 ```
 
 **Returns:** Success confirmation
 
-**Permissions:** Owner only
+**Permissions:** Owner or Admin
+
+**Note:** When deleting a sub-collection, set `preserveItems: true` to move its items to the root by default. To use another destination in the same root, pass `destinationCollectionId` with `preserveItems: true`.
 
 ---
 
@@ -369,7 +377,7 @@ Remove an item from a collection.
 
 **Returns:** Success confirmation
 
-**Note:** This doesn't delete the item, just removes it from the collection.
+**Note:** Dex deletes the item when this removes its last collection link.
 
 ---
 
@@ -419,7 +427,7 @@ Move an item from one collection to another.
 
 #### `collections.getCollectionsAndItemsCount`
 
-Get count of collections and total items.
+Get the distinct item count for each accessible root collection, including its sub-collections.
 
 **Type:** `query`
 
@@ -428,10 +436,10 @@ Get count of collections and total items.
 **Returns:**
 
 ```typescript
-{
-  collectionsCount: number;
-  itemsCount: number;
-}
+Array<{
+  id: string;
+  itemCount: number;
+}>;
 ```
 
 ---
@@ -442,7 +450,7 @@ Manage collection sharing and permissions.
 
 #### `collectionAccess.getMembers`
 
-Get all members of a collection.
+Get all members of a root collection.
 
 **Type:** `query`
 
@@ -459,10 +467,9 @@ Get all members of a collection.
 ```typescript
 Array<{
   userId: string;
-  userName: string;
-  userEmail: string;
-  userImage: string | null;
   role: "owner" | "admin" | "member";
+  user: { id: string; name: string; email: string; image: string | null } | null;
+  joinedAt: Date;
 }>;
 ```
 
@@ -511,7 +518,7 @@ Remove a member from a collection.
 
 **Permissions:** Owner or Admin
 
-**Note:** Cannot remove the owner.
+**Note:** The target must have the `member` role.
 
 ---
 
@@ -532,7 +539,7 @@ Promote a member to admin role.
 
 **Returns:** Success confirmation
 
-**Permissions:** Owner only
+**Permissions:** Owner or Admin
 
 ---
 
@@ -553,7 +560,7 @@ Demote an admin to member role.
 
 **Returns:** Success confirmation
 
-**Permissions:** Owner only
+**Permissions:** Owner or Admin
 
 ---
 
@@ -596,7 +603,7 @@ Leave a collection (remove self).
 
 **Returns:** Success confirmation
 
-**Note:** Cannot leave if you're the owner. Transfer ownership first.
+**Note:** The last owner must transfer ownership before leaving.
 
 ---
 
@@ -634,8 +641,8 @@ Create a new API key.
 {
   name: string;                    // Descriptive name
   mode: 'full_access' | 'collection_specific';
-  expiresIn?: number;              // Seconds (optional, null = never expires)
-  collectionIds?: string[];        // Required if mode is collection_specific
+  expiresIn?: number;              // Seconds (omit for no expiry)
+  collectionIds?: string[];        // Optional root collection grants for collection_specific mode
 }
 ```
 
@@ -646,9 +653,7 @@ Create a new API key.
   id: string;
   name: string;
   key: string; // Full key (shown only once!)
-  prefix: string; // e.g., "dex_live_"
-  mode: string;
-  expiresAt: Date | null;
+  mode: "full_access" | "collection_specific";
   createdAt: Date;
 }
 ```
@@ -783,7 +788,7 @@ Fetch metadata and embedding information for URLs.
 
 #### `ogp.getOembed`
 
-Get OpenGraph/oEmbed metadata for a URL.
+Get oEmbed data for a URL.
 
 **Type:** `query` (public, no auth required)
 
@@ -800,12 +805,11 @@ Get OpenGraph/oEmbed metadata for a URL.
 ```typescript
 {
   title?: string;
+  author_name?: string;
+  html?: string;
   description?: string;
-  image?: string;
-  favicon?: string;
-  author?: string;
-  siteName?: string;
-}
+  [key: string]: unknown;
+} | null
 ```
 
 ---
@@ -842,6 +846,8 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 
 ### Available Tools
 
+The return examples show the JSON payload after parsing the MCP text result in `content[0].text`.
+
 #### `test_echo`
 
 Echo test for connection verification.
@@ -858,7 +864,11 @@ Echo test for connection verification.
 
 ```json
 {
-  "message": "Hello"
+  "echoedMessage": "Hello",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "serverName": "dex-mcp-server",
+  "actorType": "api_key",
+  "actorMode": "full_access"
 }
 ```
 
@@ -866,9 +876,9 @@ Echo test for connection verification.
 
 #### `view_collections`
 
-List all collections accessible by the API key.
+List the root collections accessible by the API key and their sub-collections. Root collections have `parentId: null`.
 
-**Input:** None
+**Input:** `{}`
 
 **Returns:**
 
@@ -876,9 +886,14 @@ List all collections accessible by the API key.
 {
   "collections": [
     {
-      "id": "col_123",
+      "id": "01963354-9110-7494-b31b-c2747768e101",
       "title": "Reading List",
-      "itemCount": 42
+      "parentId": null
+    },
+    {
+      "id": "01963354-9110-7494-b31b-c2747768e102",
+      "title": "JavaScript",
+      "parentId": "01963354-9110-7494-b31b-c2747768e101"
     }
   ]
 }
@@ -886,16 +901,16 @@ List all collections accessible by the API key.
 
 ---
 
-#### `add_items_to_collection`
+#### `add_item_to_collection`
 
-Add multiple URLs to a collection.
+Add one HTTP or HTTPS URL to a collection. Pass a collection ID returned by `view_collections`.
 
 **Input:**
 
 ```json
 {
-  "collectionId": "col_123",
-  "urls": ["https://example.com/1", "https://example.com/2"]
+  "collectionId": "01963354-9110-7494-b31b-c2747768e101",
+  "url": "https://example.com/js"
 }
 ```
 
@@ -903,9 +918,15 @@ Add multiple URLs to a collection.
 
 ```json
 {
-  "added": 2,
-  "failed": 0,
-  "items": [...]
+  "success": true,
+  "alreadyExisted": false,
+  "item": {
+    "id": "01963354-9110-7494-b31b-c2747768e104",
+    "title": "JavaScript Tutorial",
+    "url": "https://example.com/js",
+    "tldr": "Learn JavaScript basics...",
+    "tags": ["javascript"]
+  }
 }
 ```
 
@@ -913,7 +934,7 @@ Add multiple URLs to a collection.
 
 #### `search_items`
 
-Full-text search across items.
+Search accessible items by relevance. Pass a nonblank query of up to 200 characters, an optional whole-number `limit` from 1 to 50 (default 25), and the previous page’s `pagination.nextCursor` as `cursor` to continue the same search.
 
 **Input:**
 
@@ -928,14 +949,22 @@ Full-text search across items.
 
 ```json
 {
-  "results": [
+  "query": "javascript",
+  "resultCount": 1,
+  "items": [
     {
-      "id": "item_123",
+      "id": "01963354-9110-7494-b31b-c2747768e104",
       "title": "JavaScript Tutorial",
       "url": "https://example.com/js",
-      "tldr": "Learn JavaScript basics..."
+      "tldr": "Learn JavaScript basics...",
+      "tags": ["javascript"],
+      "placements": [
+        { "id": "01963354-9110-7494-b31b-c2747768e101", "name": "Reading List", "parent": null }
+      ]
     }
-  ]
+  ],
+  "pagination": { "hasMore": false, "nextCursor": null },
+  "message": "No more items after this page."
 }
 ```
 
@@ -943,7 +972,7 @@ Full-text search across items.
 
 #### `create_collection`
 
-Create a new collection.
+Create a root collection. Pass an existing root collection's ID as `parentId` to create a sub-collection.
 
 **Input:**
 
@@ -957,12 +986,30 @@ Create a new collection.
 
 ```json
 {
-  "id": "col_456",
-  "title": "New Reading List"
+  "success": true,
+  "collection": {
+    "id": "01963354-9110-7494-b31b-c2747768e103",
+    "title": "New Reading List",
+    "parentId": null
+  }
 }
 ```
 
 **Note:** Only available for full_access mode API keys.
+
+---
+
+#### `get_collection_items`
+
+List items newest first. A root collection includes items from its sub-collections, with each item appearing once. Pass `collectionId` and an optional whole-number `limit` from 1 to 50 (default 25). For the next page, pass the previous response's `pagination.nextCursor` as `cursor`.
+
+The response contains `success`, `pagination` (`hasMore` and `nextCursor`), and `collection` (`id`, `title`, `role`, `resultCount`, and `items`). Items include their accessible `placements`.
+
+---
+
+#### `get_items_by_id`
+
+Retrieve accessible items by passing `itemIds`, an array of one to five distinct IDs. The response contains `success`, `resultCount`, `items` with their accessible `placements`, and `notFound` with the IDs that were not returned.
 
 ---
 
@@ -994,8 +1041,8 @@ Create a new collection.
 
 **401 Unauthorized:**
 
-- No valid session or API key
-- API key expired or revoked
+- A protected tRPC request has no valid session.
+- An MCP request has a missing, invalid, expired, revoked, or rate-limited API key.
 
 **403 Forbidden:**
 
@@ -1016,28 +1063,18 @@ Create a new collection.
 
 ## Rate Limiting
 
-**API Key Rate Limits:**
+Better Auth configures new MCP API keys with `maxRequests: 100` and `timeWindow: 60` (milliseconds). Existing keys use their stored settings.
 
-- Default: 100 requests per minute
-- Configurable per API key
-- Uses token bucket algorithm with refill
-
-**Rate Limit Headers:**
-
-```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 95
-X-RateLimit-Reset: 1634567890
-```
-
-**Rate Limit Exceeded Response:**
+When key verification fails, including when the limit is exceeded, `/mcp` returns HTTP `401` with the generic JSON-RPC error below. The response carries no rate-limit headers.
 
 ```json
 {
+  "jsonrpc": "2.0",
   "error": {
-    "code": "TOO_MANY_REQUESTS",
-    "message": "Rate limit exceeded. Try again in 42 seconds."
-  }
+    "code": -32600,
+    "message": "Invalid request: Invalid or expired API key"
+  },
+  "id": null
 }
 ```
 
@@ -1047,17 +1084,17 @@ X-RateLimit-Reset: 1634567890
 
 ### Setup
 
+This browser example uses the existing Dex sign-in session.
+
 ```typescript
 import { createTRPCProxyClient, httpBatchLink } from "@trpc/client";
-import type { AppRouter } from "@repo/server";
+import type { AppRouter } from "@repo/server/trpc";
 
 const trpc = createTRPCProxyClient<AppRouter>({
   links: [
     httpBatchLink({
       url: "http://localhost:8787/api/trpc",
-      headers: {
-        "X-API-Key": "dex_live_your_key_here", // Or use session cookies
-      },
+      fetch: (url, options) => fetch(url, { ...options, credentials: "include" }),
     }),
   ],
 });

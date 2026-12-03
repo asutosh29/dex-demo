@@ -8,7 +8,7 @@ This guide covers everything you need to set up and develop DEX locally.
 
 Before you begin, ensure you have the following installed:
 
-- **Node.js** >= 22 (check with `node --version`)
+- **Node.js** >= 22.13.0 (check with `node --version`)
 - **pnpm** >= 10.28.1 (check with `pnpm --version`)
 - **Docker** and **Docker Compose** (for PostgreSQL)
 - **Git**
@@ -25,8 +25,8 @@ Before you begin, ensure you have the following installed:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/sdslabs/cms.git
-cd cms
+git clone --branch shrishti https://github.com/asutosh29/dex-demo.git
+cd dex-demo
 ```
 
 ### 2. Install Dependencies
@@ -71,10 +71,18 @@ DB_URL=postgres://postgres:postgres@localhost:5432/postgres
 # Application URLs
 BACKEND_URL=http://localhost:8787
 FRONTEND_URL=http://localhost:5173
+MASTRA_STUDIO_URL=http://localhost:3002
 
 # External API Keys
 YOUTUBE_API_KEY=your_youtube_api_key_here
 GROQ_API_KEY=your_groq_api_key_here
+TAVILY_API_KEY=your_tavily_api_key_here
+
+# Encryption key for saved AI provider keys (generate before running migrations)
+AI_KEY_ENCRYPTION_SECRET=
+
+# Better Auth session secret (generate separately with openssl rand -hex 32)
+BETTER_AUTH_SECRET=
 
 # Google OAuth (required for authentication)
 GOOGLE_CLIENT_ID=your_google_client_id
@@ -83,6 +91,12 @@ GOOGLE_CLIENT_SECRET=your_google_client_secret
 # Waitlist feature (optional)
 WAITLIST_ENABLED=false
 ```
+
+Before running `pnpm db:migrate` or starting the server, run `openssl rand -hex 32` and set `AI_KEY_ENCRYPTION_SECRET` to its output. Keep the same secret across restarts so saved AI provider keys remain readable.
+
+See the [Mastra observability guide](./OBSERVABILITY.md) for Studio access and optional observability database configuration.
+
+Set `GROQ_API_KEY` for the default free chat model. To use TokenRouter instead, uncomment its `FREE_MODEL` and `FREE_MODEL_*` settings in the sample and supply `FREE_MODEL_API_KEY`.
 
 **Getting API Keys:**
 
@@ -120,11 +134,17 @@ Edit `apps/web/.env`:
 VITE_BACKEND_URL=http://localhost:8787/
 ```
 
-**Note:** The trailing slash is important!
+A trailing slash is optional.
 
 ### Extension Environment (`apps/extension/.env.local`)
 
-For local development, create `apps/extension/.env.local`:
+For local development, copy the sample file:
+
+```bash
+cp apps/extension/sample.env apps/extension/.env.local
+```
+
+The sample uses these local URLs:
 
 ```env
 WXT_BACKEND_URL=http://localhost:8787
@@ -241,7 +261,7 @@ pnpm dev
 
 - **Web Interface:** http://localhost:5173
 - **API Server:** http://localhost:8787
-- **API Documentation:** http://localhost:8787/api/trpc (tRPC endpoints)
+- **tRPC endpoint:** http://localhost:8787/api/trpc (see the [API reference](./API.md))
 - **Authentication:** http://localhost:8787/api/auth/\*
 
 ---
@@ -288,7 +308,7 @@ Load in Firefox:
 
 1. Navigate to `about:debugging#/runtime/this-firefox`
 2. Click **Load Temporary Add-on**
-3. Select any file in `apps/extension/.output/firefox-mv3-dev/`
+3. Select `apps/extension/.output/firefox-mv2-dev/manifest.json`
 
 ### Production Build
 
@@ -303,11 +323,12 @@ pnpm zip          # Package as ZIP for Chrome Web Store
 **Firefox:**
 
 ```bash
+cd apps/extension
 pnpm build:firefox
 pnpm zip:firefox
 ```
 
-Output location: `apps/extension/.output/[browser]-mv3.zip`
+The Chrome build outputs to `apps/extension/.output/chrome-mv3/` and the Firefox build outputs to `apps/extension/.output/firefox-mv2/`. The ZIP commands create `apps/extension/.output/dex-<version>-<browser>.zip`.
 
 ---
 
@@ -322,14 +343,9 @@ Dex uses Drizzle ORM for type-safe database migrations. The migration workflow i
 Edit schema files in `apps/server/src/db/schema/`:
 
 ```typescript
-// apps/server/src/db/schema/collections.ts
-export const collections = pgTable("collections", {
-  id: text("id").primaryKey(),
-  title: text("title").notNull(),
-  description: text("description"), // ← New field added
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+// Add this field inside the collectionsTable column definitions
+// in apps/server/src/db/schema/collection-schema.ts.
+description: text("description"),
 ```
 
 #### 2. Generate Migration File
@@ -340,9 +356,9 @@ pnpm db:generate
 
 This command:
 
-- Compares your schema with the database
+- Compares a snapshot of your current schema with the latest saved migration snapshot
 - Generates SQL migration files in `apps/server/src/db/drizzle/`
-- Creates timestamped files like `0005_cool_name.sql`
+- Creates numbered files like `0005_cool_name.sql`
 
 **Always review the generated SQL** before proceeding to ensure it matches your intent.
 
@@ -362,14 +378,12 @@ This command:
 
 ```bash
 # 1. Make schema changes
-# Edit apps/server/src/db/schema/collections.ts
+# Edit apps/server/src/db/schema/collection-schema.ts
 
 # 2. Generate migration
 pnpm db:generate
-# Output: ✓ Generated migration: 0005_add_collection_description.sql
 
-# 3. Review the SQL file
-cat apps/server/src/db/drizzle/0005_add_collection_description.sql
+# 3. Review the SQL file at the path printed by db:generate
 
 # 4. Apply migration
 pnpm db:migrate
@@ -545,8 +559,7 @@ This script:
 
 1. Removes all `node_modules/` directories
 2. Removes `pnpm-lock.yaml`
-3. Clears pnpm store cache
-4. Reinstalls everything fresh
+3. Reinstalls dependencies with `pnpm install`
 
 ### Extension Not Loading
 
@@ -560,7 +573,7 @@ This script:
 After changing server procedures:
 
 1. Stop the dev server
-2. Run `pnpm build` to regenerate types
+2. Run `pnpm --filter @repo/server trpc-typegen` to regenerate declarations
 3. Restart `pnpm dev`
 
 ### Environment Variable Not Found
@@ -621,7 +634,7 @@ Aliases are configured in each app's `tsconfig.json`.
 pnpm db:up
 
 # 2. Pull latest changes
-git pull origin main
+git pull origin shrishti
 
 # 3. Install new dependencies (if any)
 pnpm install
