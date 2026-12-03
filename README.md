@@ -696,5 +696,3 @@ Special thanks to all contributors who have helped make Dex better!
 </p>
 
 <!-- Second mock PR for GitHub integration testing. -->
-
-<!-- Integration test push 1. -->
