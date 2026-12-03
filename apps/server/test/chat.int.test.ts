@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { inspect } from "node:util";
@@ -23,8 +24,8 @@ import {
   CHAT_MODEL,
   CHAT_PROVIDER,
   CHAT_PROVIDER_KEY,
-  postChat,
-  sendChat,
+  postChat as postChatRequest,
+  sendChat as sendChatRequest,
   streamErrors,
   signedInUserWithKey,
   toolOutput,
@@ -37,19 +38,46 @@ import {
 } from "./helpers/mock-model";
 import { trpcMutation, trpcQuery } from "./helpers/trpc";
 
-// Model resolution's single entry point: whatever the agent resolves for the
-// user's stored key comes from the current test's scripted mock. It is not
-// cleared between tests, so late background calls still hit a mock.
-const resolver = vi.hoisted(() => ({
-  model: undefined as ReturnType<typeof scriptedModel> | undefined,
-  calls: [] as { provider: string; modelId: string; apiKey: string }[],
-}));
+type ModelResolution = {
+  model?: ReturnType<typeof scriptedModel>;
+  calls: { provider: string; modelId: string; apiKey: string }[];
+};
+
+// A timed-out request or background title generation keeps the model and
+// call log it started with, even after the next test installs its script.
+const requestModel = new AsyncLocalStorage<ModelResolution>();
+let resolver: ModelResolution = { calls: [] };
+
+function withRequestModel<T>(request: (signal: AbortSignal) => Promise<T>) {
+  return requestModel.run({ ...resolver }, () =>
+    request(AbortSignal.timeout(20_000)),
+  );
+}
+
+function postChat(app: App, headers: Headers, body: unknown) {
+  return withRequestModel((signal) =>
+    postChatRequest(app, headers, body, signal),
+  );
+}
+
+function sendChat(
+  app: App,
+  headers: Headers,
+  text: string,
+  options?: { threadId?: string },
+) {
+  return withRequestModel((signal) =>
+    sendChatRequest(app, headers, text, { ...options, signal }),
+  );
+}
+
 vi.mock("~/lib/model-resolver", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/model-resolver")>()),
   resolveModel: (provider: string, modelId: string, apiKey: string) => {
-    resolver.calls.push({ provider, modelId, apiKey });
-    if (!resolver.model) throw new Error("No scripted model for this test");
-    return resolver.model;
+    const request = requestModel.getStore();
+    request?.calls.push({ provider, modelId, apiKey });
+    if (!request?.model) throw new Error("No scripted model for this request");
+    return request.model;
   },
 }));
 
@@ -107,7 +135,7 @@ describe("chat endpoint driven by a mock model", () => {
     blocked = blockExternalFetch();
   });
   afterEach(() => {
-    resolver.calls = [];
+    resolver = { calls: [] };
     expectNoProviderRequest();
   });
   afterAll(() => {
@@ -384,16 +412,19 @@ describe("chat endpoint driven by a mock model", () => {
       );
       const h = new Headers(caller.headers);
       h.set("Content-Type", "application/json");
-      const res = await app.fetch(
-        new Request(`http://localhost/chat?requestContext=${clientContext}`, {
-          method: "POST",
-          headers: h,
-          body: JSON.stringify(validBody()),
-        }),
-      );
-      const body = await res.text();
+      const { status, body } = await withRequestModel(async (signal) => {
+        const response = await app.fetch(
+          new Request(`http://localhost/chat?requestContext=${clientContext}`, {
+            method: "POST",
+            headers: h,
+            body: JSON.stringify(validBody()),
+            signal,
+          }),
+        );
+        return { status: response.status, body: await response.text() };
+      });
 
-      expect(res.status).toBe(200);
+      expect(status).toBe(200);
       const output = toolOutput<{ collections: Collection[] }>(body);
       expect(JSON.stringify(output)).not.toContain("Owner's private list");
     });
