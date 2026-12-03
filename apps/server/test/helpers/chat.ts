@@ -27,13 +27,19 @@ export function userMessage(text: string) {
 }
 
 /** Posts a raw body (object, or a string sent as-is) to the chat endpoint. */
-export async function postChat(app: App, headers: Headers, body: unknown) {
+export async function postChat(
+  app: App,
+  headers: Headers,
+  body: unknown,
+  signal?: AbortSignal,
+) {
   const h = new Headers(headers);
   h.set("Content-Type", "application/json");
   const res = await app.fetch(
     new Request("http://localhost/chat", {
       method: "POST",
       headers: h,
+      signal,
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -111,14 +117,22 @@ export async function sendChat(
   app: App,
   headers: Headers,
   text: string,
-  { threadId = randomUUID() }: { threadId?: string } = {},
+  {
+    threadId = randomUUID(),
+    signal,
+  }: { threadId?: string; signal?: AbortSignal } = {},
 ) {
-  return postChat(app, headers, {
-    messages: [userMessage(text)],
-    threadId,
-    provider: CHAT_PROVIDER,
-    model: CHAT_MODEL,
-  });
+  return postChat(
+    app,
+    headers,
+    {
+      messages: [userMessage(text)],
+      threadId,
+      provider: CHAT_PROVIDER,
+      model: CHAT_MODEL,
+    },
+    signal,
+  );
 }
 
 type StreamChunk = {
