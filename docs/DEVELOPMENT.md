@@ -81,6 +81,9 @@ TAVILY_API_KEY=your_tavily_api_key_here
 # Encryption key for saved AI provider keys (generate before running migrations)
 AI_KEY_ENCRYPTION_SECRET=
 
+# Better Auth session secret (generate separately with openssl rand -hex 32)
+BETTER_AUTH_SECRET=
+
 # Google OAuth (required for authentication)
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
@@ -93,7 +96,7 @@ Before running `pnpm db:migrate` or starting the server, run `openssl rand -hex 
 
 See the [Mastra observability guide](./OBSERVABILITY.md) for Studio access and optional observability database configuration.
 
-The server sample selects TokenRouter for the free chat model. Set `FREE_MODEL_API_KEY` for that configuration. To use the built-in Groq default, leave the `FREE_MODEL_*` variables unset and configure `GROQ_API_KEY`.
+Set `GROQ_API_KEY` for the default free chat model. To use TokenRouter instead, uncomment its `FREE_MODEL` and `FREE_MODEL_*` settings in the sample and supply `FREE_MODEL_API_KEY`.
 
 **Getting API Keys:**
 
@@ -135,7 +138,13 @@ A trailing slash is optional.
 
 ### Extension Environment (`apps/extension/.env.local`)
 
-For local development, create `apps/extension/.env.local`:
+For local development, copy the sample file:
+
+```bash
+cp apps/extension/sample.env apps/extension/.env.local
+```
+
+The sample uses these local URLs:
 
 ```env
 WXT_BACKEND_URL=http://localhost:8787

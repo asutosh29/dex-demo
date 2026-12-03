@@ -89,6 +89,7 @@ pnpm install
 # Set up environment variables
 cp apps/server/sample.env apps/server/.env
 cp apps/web/sample.env apps/web/.env
+cp apps/extension/sample.env apps/extension/.env.local
 
 # Edit .env files with your credentials (see Environment Variables section below)
 
@@ -163,6 +164,9 @@ TAVILY_API_KEY=your_tavily_api_key
 # Encryption key for saved AI provider keys (generate before running migrations)
 AI_KEY_ENCRYPTION_SECRET=
 
+# Better Auth session secret (generate separately with openssl rand -hex 32)
+BETTER_AUTH_SECRET=
+
 # Google OAuth (required for authentication)
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
@@ -173,7 +177,7 @@ WAITLIST_ENABLED=false
 
 Before running `pnpm db:migrate` or starting the server, run `openssl rand -hex 32` and set `AI_KEY_ENCRYPTION_SECRET` to its output. Keep the same secret across restarts so saved AI provider keys remain readable.
 
-The server sample selects TokenRouter for the free chat model. Set `FREE_MODEL_API_KEY` for that configuration. To use the built-in Groq default, leave the `FREE_MODEL_*` variables unset and configure `GROQ_API_KEY`.
+Set `GROQ_API_KEY` for the default free chat model. To use TokenRouter instead, uncomment its `FREE_MODEL` and `FREE_MODEL_*` settings in the sample and supply `FREE_MODEL_API_KEY`.
 
 See the [Mastra observability guide](docs/OBSERVABILITY.md) for Studio access and optional observability database configuration.
 
@@ -190,6 +194,8 @@ VITE_BACKEND_URL=http://localhost:8787/
 ```
 
 ### Extension (`apps/extension/.env.local`)
+
+Copy `apps/extension/sample.env` to `apps/extension/.env.local`. The sample uses these local URLs:
 
 ```env
 WXT_BACKEND_URL=http://localhost:8787
@@ -462,6 +468,8 @@ cp apps/server/sample.env apps/server/.env
 Edit `apps/server/.env` with your production values:
 
 ```env
+NODE_ENV=production
+BETTER_AUTH_SECRET=
 DB_URL=postgres://dex:your_secure_password@postgres.yourdomain.com:5432/dex
 BACKEND_URL=https://api.yourdomain.com
 FRONTEND_URL=https://yourdomain.com
@@ -481,6 +489,8 @@ WAITLIST_ENABLED=false
 - Update `BACKEND_URL` and `FRONTEND_URL` to your domain
 - Set `MASTRA_STUDIO_URL` to the browser-facing Studio origin. Keep `http://localhost:3002` if you use Studio locally or leave it off. See the [Mastra observability guide](docs/OBSERVABILITY.md) for access and storage settings.
 - Run `openssl rand -hex 32` and set `AI_KEY_ENCRYPTION_SECRET` to its output before starting the stack or running migrations. Keep the value across deployments.
+- Generate a separate `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Keep it stable across deployments.
+- Set `GROQ_API_KEY` for free chat, or configure the commented TokenRouter settings and supply its API key.
 - Set up Google OAuth with your production redirect URI: `https://api.yourdomain.com/api/auth/callback/google`
 
 #### 3. Build the Images
