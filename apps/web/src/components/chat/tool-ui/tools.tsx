@@ -7,6 +7,7 @@ import {
   Globe,
   Hash,
   Library,
+  Repeat,
   Search,
   Wrench,
 } from "@repo/ui/icons";
@@ -17,7 +18,7 @@ import type { FetchedPage } from "./page-reader";
 import { CollectionRows } from "./collection-rows";
 import type { ToolLineState } from "./tool-line";
 import { PanelQuery, ToolPanel, ToolRow, ToolRows } from "./tool-panel";
-import { ItemRows, WebFetchPanel } from "./tool-panels";
+import { EchoPanel, ItemRows, WebFetchPanel } from "./tool-panels";
 
 /*
  * Shapes of what each agent tool takes and returns, as they arrive in the
@@ -42,6 +43,12 @@ export type ToolCollection = {
   title: string;
   parentId: string | null;
 };
+/** What the testEcho debug tool returns (agent.service.ts). */
+export type EchoOutput = {
+  echoedMessage: string;
+  timestamp: string;
+  serverName: string;
+};
 export type WebResult = {
   title: string | null;
   url: string;
@@ -57,7 +64,8 @@ export type ToolName =
   | "addItemToCollection"
   | "createCollection"
   | "webSearch"
-  | "webFetch";
+  | "webFetch"
+  | "testEcho";
 
 export type ToolCall = {
   id: string;
@@ -335,6 +343,28 @@ const SPECS: Record<ToolName, ToolSpec> = {
       />
     ),
     group: (calls) => `Read ${plural(calls.length, "page")}`,
+  },
+
+  // A debug tool: the agent calls it when asked to test. The panel puts
+  // what was sent beside what came back.
+  testEcho: {
+    icon: <Repeat />,
+    running: () => "Echoing…",
+    done: () => "Echoed your message",
+    failed: () => "Echo failed",
+    interrupted: "Echo interrupted",
+    subtitle: (c) =>
+      c.state === "done"
+        ? (c.output as EchoOutput | undefined)?.serverName
+        : undefined,
+    panel: (c) => (
+      <EchoPanel
+        sent={String(c.input?.message ?? "")}
+        output={c.output as EchoOutput | undefined}
+        raw={{ input: c.input, output: c.output }}
+      />
+    ),
+    group: (calls) => `Echoed ${calls.length}×`,
   },
 };
 

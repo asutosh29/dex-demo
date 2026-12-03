@@ -2,7 +2,7 @@ import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { ArrowRight, Globe } from "@repo/ui/icons";
-import { useState, lazy, Suspense } from "react";
+import { useState, lazy, Suspense, type ReactNode } from "react";
 import type { RouterOutputs } from "~/lib/trpc";
 
 const PreviewDialog = lazy(
@@ -14,7 +14,7 @@ import { WelcomeState } from "~/components/dashboard/onboarding";
 import { useOnboardingStore } from "~/lib/stores/onboarding-store";
 import { getTimeBasedGreeting } from "~/lib/utils";
 
-type RecentItem = RouterOutputs["items"]["getRecents"][number];
+export type RecentItem = RouterOutputs["items"]["getRecents"][number];
 
 const formatDate = (date: Date | string) => {
   const d = new Date(date);
@@ -29,13 +29,14 @@ const getDomain = (url: string) => {
   }
 };
 
-function RecentItemRow({ item }: { item: RecentItem }) {
+export function RecentItemRow({ item }: { item: RecentItem }) {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <>
       <div
         onClick={() => setDialogOpen(true)}
+        data-feed-row
         className="group py-4 rounded-md cursor-pointer hover:bg-muted/30 transition-colors -mx-4 px-4"
       >
         <div className="flex items-start gap-3">
@@ -99,7 +100,6 @@ function RecentItemRow({ item }: { item: RecentItem }) {
 }
 
 export default function Dashboard() {
-  const greeting = getTimeBasedGreeting();
   const { data: session } = authClient.useSession();
   const firstName = session?.user.name?.split(" ")[0];
 
@@ -109,12 +109,8 @@ export default function Dashboard() {
 
   const { data: counts } =
     trpc.collections.getCollectionsAndItemsCount.useQuery();
-  const totalCollections = counts?.reduce((acc: number) => acc + 1, 0);
-  const totalItems = counts?.reduce(
-    (acc: number, curr: { itemCount: number }) => acc + curr.itemCount,
-    0,
-  );
-  console.log({ counts });
+  const totalCollections = counts?.length;
+  const totalItems = counts?.reduce((acc, curr) => acc + curr.itemCount, 0);
 
   const { hasCompletedOnboarding } = useOnboardingStore();
   const isNewUser = totalCollections === 0 && totalItems === 0;
@@ -123,6 +119,41 @@ export default function Dashboard() {
   if (shouldShowOnboarding) {
     return <WelcomeState />;
   }
+
+  return (
+    <DashboardHome
+      firstName={firstName}
+      totalItems={totalItems}
+      totalCollections={totalCollections}
+      recentItems={recentItems}
+      isLoading={isLoading}
+    />
+  );
+}
+
+// An ellipsis until the count loads, so it never reads "undefined items".
+const plural = (n: number | undefined, word: string) =>
+  n === undefined ? "…" : `${n} ${n === 1 ? word : `${word}s`}`;
+
+/** The home feed: greeting, counts and the latest saves. */
+export function DashboardHome({
+  firstName,
+  totalItems,
+  totalCollections,
+  recentItems,
+  isLoading = false,
+  children,
+}: {
+  firstName: string | undefined;
+  totalItems: number | undefined;
+  totalCollections: number | undefined;
+  recentItems: RecentItem[] | undefined;
+  isLoading?: boolean;
+  /** Shown between the greeting and the feed. */
+  children?: ReactNode;
+}) {
+  // Picked once: the greeting is random, so re-renders would reshuffle it.
+  const [greeting] = useState(getTimeBasedGreeting);
 
   return (
     <main className="max-w-4xl mx-auto p-6 space-y-12">
@@ -134,13 +165,16 @@ export default function Dashboard() {
         </h1>
         <p className="text-muted-foreground 2xl:text-lg">
           Your second brain holds{" "}
-          <span className="text-foreground">{totalItems} items</span> across{" "}
+          <span className="text-foreground">{plural(totalItems, "item")}</span>{" "}
+          across{" "}
           <span className="text-foreground">
-            {totalCollections} collections
+            {plural(totalCollections, "collection")}
           </span>
           .
         </p>
       </div>
+
+      {children}
 
       {/* Recent Captures Section */}
       {recentItems && recentItems.length > 0 && (

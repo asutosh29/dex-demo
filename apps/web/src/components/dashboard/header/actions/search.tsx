@@ -52,7 +52,11 @@ export function Search() {
 
   return (
     <>
-      <Button variant={"outline"} onClick={() => setOpen(true)}>
+      <Button
+        variant={"outline"}
+        onClick={() => setOpen(true)}
+        data-tour="search"
+      >
         <SearchIcon />
         <span className="text-muted-foreground text-sm">Search Dex...</span>
         <Kbd className="ml-4">⌘ + K</Kbd>

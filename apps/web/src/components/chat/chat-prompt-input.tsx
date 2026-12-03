@@ -190,6 +190,7 @@ export function ChatPromptInput({
           setText("");
         }}
         className={className}
+        data-tour="chat-input"
       >
         <PromptInputBody>
           <PromptInputTextarea

@@ -510,7 +510,7 @@ function CollectionsList({
 }) {
   return (
     <>
-      <SidebarGroup>
+      <SidebarGroup data-tour="private">
         <SidebarGroupLabel>Private</SidebarGroupLabel>
         <AddCollectionDialogTrigger>
           <SidebarGroupAction title="Add Collection">
@@ -539,7 +539,7 @@ function CollectionsList({
       </SidebarGroup>
 
       {sharedCollections.length > 0 && (
-        <SidebarGroup>
+        <SidebarGroup data-tour="shared">
           <SidebarGroupLabel>Shared</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -634,7 +634,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <TabsTrigger value="collections" className="flex-1">
                 Collections
               </TabsTrigger>
-              <TabsTrigger value="chats" className="flex-1">
+              <TabsTrigger
+                value="chats"
+                className="flex-1"
+                data-tour="chats-tab"
+              >
                 Chats
               </TabsTrigger>
             </TabsList>
@@ -660,6 +664,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       {session?.user && (
         <SidebarFooter>
+          {/* Pages can portal a card above the account pill into this slot. */}
+          <div id="sidebar-footer-slot" className="empty:hidden" />
           <NavUser user={session.user} />
         </SidebarFooter>
       )}

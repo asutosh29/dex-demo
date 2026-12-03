@@ -31,12 +31,35 @@ import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
 /** How many messages a long thread shows at first, and adds per scroll-up. */
 const MESSAGE_PAGE_SIZE = 20;
 
+// Dev-only, and a constant so production builds drop the import entirely.
+const loadChatTour = import.meta.env.DEV
+  ? () => import("~/pages/ui-review/onboarding/chat-tour")
+  : null;
+
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { data: session } = authClient.useSession();
   const userName = session?.user?.name?.split(" ")[0] ?? "there";
+
+  // Dev-only: the onboarding prototype opens the seeded chat with ?tour=chat.
+  const tour = new URLSearchParams(location.search).get("tour");
+  useEffect(() => {
+    if (!loadChatTour || tour !== "chat") return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void loadChatTour().then((m) => {
+      if (cancelled) return;
+      stop = m.startChatTour({
+        onNewChat: () => navigate("/ui/onboarding?screen=chat&guide=1"),
+      });
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [tour, threadId, navigate]);
 
   // A new chat gets its id up front, so its first send keeps the same chat
   // (and stream) when the page moves to /chat/:id. Each visit to /chat
