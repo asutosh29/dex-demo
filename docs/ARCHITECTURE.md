@@ -39,6 +39,8 @@ DEX is a full-stack TypeScript application designed for bookmark and link manage
          │                       │
          │   /api/auth/*         │  Better Auth
          │   /api/trpc/*         │  tRPC Router
+         │   /chat               │  Dex chat stream
+         │   /mastra/*           │  Mastra API for Studio
          │   /mcp                │  MCP Server
          └───────────┬───────────┘
                      │
@@ -80,7 +82,7 @@ DEX is a full-stack TypeScript application designed for bookmark and link manage
 - **RPC Layer:** tRPC for type-safe API endpoints
 - **Database:** PostgreSQL 16 with Drizzle ORM
 - **Authentication:** Better Auth with Google OAuth
-- **AI Integration:** Groq API for content summarization
+- **AI Integration:** Groq for bookmark summarization and tagging, Mastra for Dex chat
 - **Key Features:**
   - RESTful auth endpoints (`/api/auth/*`)
   - tRPC procedures (`/api/trpc/*`)
@@ -127,7 +129,7 @@ DEX is a full-stack TypeScript application designed for bookmark and link manage
 ```
 1. User clicks "Sign in with Google"
    ↓
-2. Frontend redirects to /api/auth/sign-in/google
+2. Frontend sends POST /api/auth/sign-in/social with provider: "google"
    ↓
 3. Better Auth handles OAuth flow
    ↓
@@ -193,9 +195,9 @@ Frontend:
 
 ### Core Tables
 
-#### users
+#### user
 
-- `id` (uuid v7, primary key)
+- `id` (text primary key)
 - `name`, `email` (unique), `emailVerified`
 - `image`, `status` (waitlist/active/suspended)
 - `createdAt`, `updatedAt`
@@ -204,6 +206,7 @@ Frontend:
 
 - `id` (uuid v7, primary key)
 - `title`
+- `parentId` (nullable foreign key to `collections.id`, supports one level of sub-collections)
 - `createdAt`, `updatedAt`
 
 #### items
@@ -214,11 +217,9 @@ Frontend:
 - `tags` (text array)
 - `favicon`, `image`
 - `searchVector` (tsvector for full-text search)
-- `creatorId` (foreign key to users)
+- `creatorId` (foreign key to `user.id`)
 - `createdAt`, `updatedAt`
-- **Indexes:**
-  - GIN index on `searchVector` for fast full-text search
-  - B-tree index on `creatorId`
+- B-tree index on `creatorId`
 
 #### session
 
@@ -233,7 +234,7 @@ Frontend:
 #### apikey
 
 - `id`, `name`, `key` (indexed), `prefix`, `start`
-- `userId` (foreign key)
+- `referenceId` (owning user's ID, stored as `reference_id` in PostgreSQL)
 - `mode` (full_access/collection_specific)
 - Rate limiting: `enabled`, `timeWindow`, `max`, `refillInterval`, `refillAmount`
 - `expiresAt`, `lastRequest`, `requestCount`, `remaining`
@@ -260,11 +261,9 @@ Frontend:
 
 ### Full-Text Search
 
-Items use PostgreSQL's `tsvector` for efficient full-text search:
+On insert or update, a PostgreSQL trigger builds the `search_vector` from `title`, `tldr`, and `tags`. Search results are ranked by relevance.
 
-- Index on `search_vector` column (GIN)
-- Searches across: `title`, `tldr`, `tags`, `url`
-- Results ranked by relevance
+Migration `0013` restores the GIN index on `search_vector`.
 
 ---
 
@@ -281,9 +280,9 @@ Items use PostgreSQL's `tsvector` for efficient full-text search:
 
 **Endpoints:**
 
-- `/api/auth/sign-in/google` - Initiate OAuth
-- `/api/auth/sign-out` - Destroy session
-- `/api/auth/session` - Get current session
+- `POST /api/auth/sign-in/social` with `{"provider":"google"}` - Initiate Google OAuth
+- `POST /api/auth/sign-out` - Destroy session
+- `GET /api/auth/get-session` - Get current session
 
 ### Role-Based Access Control (RBAC)
 
@@ -357,7 +356,7 @@ Two authentication modes:
 ### PostgreSQL Full-Text Search
 
 - **Native support:** No external search engine needed
-- **tsvector + GIN index:** Fast search performance
+- **tsvector:** PostgreSQL text-search representation
 - **Ranking:** Built-in relevance scoring
 - **Simple deployment:** One less service to manage
 
@@ -371,9 +370,11 @@ The Model Context Protocol (MCP) server enables AI assistants to interact with D
 
 - `test_echo` - Connection test
 - `view_collections` - List accessible collections
-- `add_items_to_collection` - Batch add URLs
+- `add_item_to_collection` - Add one URL to a collection
 - `search_items` - Full-text search across items
 - `create_collection` - Create new collection (full_access only)
+- `get_collection_items` - List items in a collection with pagination
+- `get_items_by_id` - Retrieve up to five items by ID
 
 **Authentication:**
 
@@ -402,7 +403,7 @@ The Model Context Protocol (MCP) server enables AI assistants to interact with D
 
 - Database: Managed PostgreSQL
 - Server: Docker container on DigitalOcean
-- Web: Docker container with Nginx on DigitalOcean
+- Web: Cloudflare Workers via Wrangler
 - Extension: Packaged as ZIP for Chrome Web Store
 
 **CI/CD:**

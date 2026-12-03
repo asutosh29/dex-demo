@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node Version">
+  <img src="https://img.shields.io/badge/node-%3E%3D22.13.0-brightgreen" alt="Node Version">
   <img src="https://img.shields.io/badge/pnpm-10.28.1-orange" alt="pnpm">
 </p>
 
@@ -72,7 +72,7 @@
 
 ### Prerequisites
 
-- Node.js >= 22
+- Node.js >= 22.13.0
 - pnpm >= 10.28.1
 - Docker (for PostgreSQL)
 
@@ -80,8 +80,8 @@
 
 ```bash
 # Clone the repository
-git clone https://github.com/sdslabs/dex.git
-cd dex
+git clone --branch shrishti https://github.com/asutosh29/dex-demo.git
+cd dex-demo
 
 # Install dependencies
 pnpm install
@@ -153,10 +153,15 @@ DB_URL=postgres://postgres:postgres@localhost:5432/postgres
 # Application URLs
 BACKEND_URL=http://localhost:8787
 FRONTEND_URL=http://localhost:5173
+MASTRA_STUDIO_URL=http://localhost:3002
 
 # External APIs
 YOUTUBE_API_KEY=your_youtube_api_key
 GROQ_API_KEY=your_groq_api_key
+TAVILY_API_KEY=your_tavily_api_key
+
+# Encryption key for saved AI provider keys (generate before running migrations)
+AI_KEY_ENCRYPTION_SECRET=
 
 # Google OAuth (required for authentication)
 GOOGLE_CLIENT_ID=your_google_client_id
@@ -165,6 +170,12 @@ GOOGLE_CLIENT_SECRET=your_google_client_secret
 # Waitlist feature (optional)
 WAITLIST_ENABLED=false
 ```
+
+Before running `pnpm db:migrate` or starting the server, run `openssl rand -hex 32` and set `AI_KEY_ENCRYPTION_SECRET` to its output. Keep the same secret across restarts so saved AI provider keys remain readable.
+
+The server sample selects TokenRouter for the free chat model. Set `FREE_MODEL_API_KEY` for that configuration. To use the built-in Groq default, leave the `FREE_MODEL_*` variables unset and configure `GROQ_API_KEY`.
+
+See the [Mastra observability guide](docs/OBSERVABILITY.md) for Studio access and optional observability database configuration.
 
 **Getting API Keys:**
 
@@ -297,14 +308,17 @@ pnpm build        # Build for Chrome
 pnpm zip          # Package as ZIP for Chrome Web Store
 ```
 
-Output: `apps/extension/.output/chrome-mv3.zip`
+ZIP output: `apps/extension/.output/dex-<version>-chrome.zip`
 
 ### Firefox
 
 ```bash
+cd apps/extension
 pnpm build:firefox
 pnpm zip:firefox
 ```
+
+Firefox builds to `apps/extension/.output/firefox-mv2/`. The ZIP is `apps/extension/.output/dex-<version>-firefox.zip`.
 
 ---
 
@@ -322,7 +336,7 @@ The Model Context Protocol enables Claude Desktop to access your Dex collections
 
 First, create an API key in the Dex web interface:
 
-1. Navigate to Settings → API Keys
+1. Navigate to Settings → MCP
 2. Click "Create API Key"
 3. Choose **Full Access** mode
 4. Copy the generated key
@@ -423,6 +437,7 @@ Dex can be easily self-hosted using Docker Compose for complete control over you
 ### Prerequisites
 
 - Docker and Docker Compose installed
+- A PostgreSQL database reachable from the server container
 - Domain name (optional, but recommended)
 - SSL certificate (optional, use Let's Encrypt with Certbot)
 
@@ -431,8 +446,8 @@ Dex can be easily self-hosted using Docker Compose for complete control over you
 #### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/sdslabs/dex.git
-cd dex
+git clone --branch shrishti https://github.com/asutosh29/dex-demo.git
+cd dex-demo
 ```
 
 #### 2. Configure Environment Variables
@@ -447,11 +462,14 @@ cp apps/server/sample.env apps/server/.env
 Edit `apps/server/.env` with your production values:
 
 ```env
-DB_URL=postgres://postgres:your_secure_password@db:5432/postgres
+DB_URL=postgres://dex:your_secure_password@postgres.yourdomain.com:5432/dex
 BACKEND_URL=https://api.yourdomain.com
 FRONTEND_URL=https://yourdomain.com
+MASTRA_STUDIO_URL=https://studio.yourdomain.com
 YOUTUBE_API_KEY=your_youtube_api_key
 GROQ_API_KEY=your_groq_api_key
+TAVILY_API_KEY=your_tavily_api_key
+AI_KEY_ENCRYPTION_SECRET=
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 WAITLIST_ENABLED=false
@@ -459,46 +477,34 @@ WAITLIST_ENABLED=false
 
 **Important:**
 
-- Change PostgreSQL password in both `.env` and `docker-compose.app.yml`
+- Set `DB_URL` to your PostgreSQL connection string, including any TLS options required by your database host.
 - Update `BACKEND_URL` and `FRONTEND_URL` to your domain
+- Set `MASTRA_STUDIO_URL` to the browser-facing Studio origin. Keep `http://localhost:3002` if you use Studio locally or leave it off. See the [Mastra observability guide](docs/OBSERVABILITY.md) for access and storage settings.
+- Run `openssl rand -hex 32` and set `AI_KEY_ENCRYPTION_SECRET` to its output before starting the stack or running migrations. Keep the value across deployments.
 - Set up Google OAuth with your production redirect URI: `https://api.yourdomain.com/api/auth/callback/google`
 
-#### 3. Update Docker Compose
+#### 3. Build the Images
 
-Edit `docker/docker-compose.app.yml` to set your backend URL:
-
-```yaml
-services:
-  web:
-    build:
-      args:
-        VITE_BACKEND_URL: https://api.yourdomain.com/
-```
-
-#### 4. Start the Stack
+Set `VITE_BACKEND_URL` to the backend URL that browsers can reach. A trailing slash is optional.
 
 ```bash
-docker compose -f docker/docker-compose.app.yml up -d
+VITE_BACKEND_URL=https://api.yourdomain.com/ docker compose -f docker/docker-compose.app.yml build
 ```
 
-This starts:
-
-- **PostgreSQL 16** - Database on port 5432
-- **Backend API** - Hono server on port 8787
-- **Frontend Web** - Nginx serving React app on port 3000
-
-#### 5. Run Database Migrations
+#### 4. Run Database Migrations
 
 ```bash
-# Connect to the server container
-docker compose -f docker/docker-compose.app.yml exec server sh
-
-# Run migrations
-pnpm db:migrate
-
-# Exit container
-exit
+docker compose -f docker/docker-compose.app.yml run --rm --no-deps server \
+  npm --prefix /app/apps/server run db:migrate
 ```
+
+#### 5. Start the Stack
+
+```bash
+docker compose -f docker/docker-compose.app.yml up -d --no-build
+```
+
+This starts the backend API on port 8787 and the frontend on port 3000.
 
 #### 6. Access Your Instance
 
@@ -551,24 +557,19 @@ server {
 
 #### Database Backups
 
-Set up regular PostgreSQL backups:
+Use your database host's backup tools, or run the following with PostgreSQL client tools and `DB_URL` set to the database connection string:
 
 ```bash
 # Manual backup
-docker compose -f docker/docker-compose.app.yml exec db \
-  pg_dump -U postgres postgres > backup_$(date +%Y%m%d).sql
+pg_dump "$DB_URL" > "backup_$(date +%Y%m%d).sql"
 
 # Restore from backup
-docker compose -f docker/docker-compose.app.yml exec -T db \
-  psql -U postgres postgres < backup_20240101.sql
+psql --set=ON_ERROR_STOP=1 "$DB_URL" < backup_20240101.sql
 ```
 
 #### Persistent Data
 
-Data is stored in Docker volumes:
-
-- `postgres_data` - Database files
-- Ensure regular backups of this volume
+Application data is stored in the PostgreSQL database configured by `DB_URL`.
 
 #### Resource Requirements
 
@@ -604,13 +605,13 @@ pnpm dev
 
 ```bash
 # Pull latest changes
-git pull origin main
+git pull origin shrishti
 
-# Rebuild and restart containers
-docker compose -f docker/docker-compose.app.yml up -d --build
-
-# Run new migrations
-docker compose -f docker/docker-compose.app.yml exec server pnpm db:migrate
+# Rebuild, apply migrations, then restart with the new images
+VITE_BACKEND_URL=https://api.yourdomain.com/ docker compose -f docker/docker-compose.app.yml build &&
+  docker compose -f docker/docker-compose.app.yml run --rm --no-deps server \
+    npm --prefix /app/apps/server run db:migrate &&
+  docker compose -f docker/docker-compose.app.yml up -d --no-build
 ```
 
 ### Troubleshooting
@@ -627,9 +628,8 @@ docker compose -f docker/docker-compose.app.yml logs server
 
 **Database connection failed:**
 
-- Verify DB_URL in `apps/server/.env`
-- Ensure database container is healthy: `docker ps`
-- Check database logs: `docker compose -f docker/docker-compose.app.yml logs db`
+- Verify `DB_URL` in `apps/server/.env`, including any required TLS options.
+- Check that PostgreSQL is reachable from the server container and review the logs on the database host.
 
 **Cannot log in:**
 
@@ -645,7 +645,7 @@ Comprehensive documentation is available in the `/docs` folder:
 
 - **[Architecture](docs/ARCHITECTURE.md)** - System design, data flow, and technical decisions
 - **[Development Guide](docs/DEVELOPMENT.md)** - Detailed setup and development workflow
-- **[API Reference](docs/API.md)** - Complete API documentation with examples
+- **[API Reference](docs/API.md)** - Selected tRPC procedures and MCP tool contracts
 - **[Contributing](docs/CONTRIBUTING.md)** - How to contribute to the project
 
 ---
