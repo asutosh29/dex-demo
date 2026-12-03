@@ -109,6 +109,7 @@ Access the application:
 
 - **Web App:** http://localhost:5173
 - **API Server:** http://localhost:8787
+- **API health check:** http://localhost:8787/ping (returns `pong`)
 
 ---
 
