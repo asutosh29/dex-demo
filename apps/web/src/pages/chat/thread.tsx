@@ -38,6 +38,25 @@ export default function Thread() {
   const { data: session } = authClient.useSession();
   const userName = session?.user?.name?.split(" ")[0] ?? "there";
 
+  // The onboarding tour opens the seeded chat with ?tour=chat. Loaded on
+  // demand, so the tour isn't in the chat page's bundle.
+  const tour = new URLSearchParams(location.search).get("tour");
+  useEffect(() => {
+    if (tour !== "chat") return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import("~/components/dashboard/onboarding/chat-tour").then((m) => {
+      if (cancelled) return;
+      stop = m.startChatTour({
+        onNewChat: () => navigate("/chat"),
+      });
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [tour, threadId, navigate]);
+
   // A new chat gets its id up front, so its first send keeps the same chat
   // (and stream) when the page moves to /chat/:id. Each visit to /chat
   // starts a fresh one.
