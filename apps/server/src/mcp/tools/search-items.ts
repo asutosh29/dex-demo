@@ -8,6 +8,7 @@ export function registerSearchItems(server: McpServer) {
     searchItemsTool.name,
     {
       description: searchItemsTool.description,
+      annotations: { readOnlyHint: true },
       inputSchema: searchItemsTool.inputSchema,
     },
     async (input) =>

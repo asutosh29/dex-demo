@@ -114,13 +114,14 @@ it("advertises only search and fetch and refuses direct write calls for a valid 
   const token = await signAccessToken();
   const list = await rpc(app, token, "tools/list");
   expect(list.status).toBe(200);
-  const message = (await rpcMessage(list)) as {
-    result: { tools: { name: string }[] };
-  };
-  expect(message.result.tools.map(({ name }) => name)).toEqual([
-    "search_items",
-    "get_items_by_id",
-  ]);
+  expect(await rpcMessage(list)).toMatchObject({
+    result: {
+      tools: [
+        { name: "search_items", annotations: { readOnlyHint: true } },
+        { name: "get_items_by_id", annotations: { readOnlyHint: true } },
+      ],
+    },
+  });
 
   for (const [name, args] of [
     ["create_collection", { title: "Denied write" }],

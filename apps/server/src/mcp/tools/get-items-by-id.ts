@@ -8,6 +8,7 @@ export function registerGetItemsById(server: McpServer) {
     getItemsByIdTool.name,
     {
       description: getItemsByIdTool.description,
+      annotations: { readOnlyHint: true },
       inputSchema: getItemsByIdTool.inputSchema,
     },
     async (input) =>

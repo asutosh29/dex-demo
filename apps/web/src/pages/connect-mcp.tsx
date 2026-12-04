@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { z } from "zod";
 import { Button } from "@repo/ui/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { backendUrl } from "~/lib/backend-url";
 
+const completionSchema = z.object({
+  redirectUri: z.string().url().startsWith("https://"),
+});
 const expired = "Start the connection again from your MCP client.";
 
 function submitConnection(body: { externalAuthId?: string } = {}) {
@@ -35,8 +39,11 @@ async function continueToWorkos(signIn: boolean) {
   if (res.status === 403)
     throw new Error("Sign in with the configured DEX demo account.");
   if (!res.ok) throw new Error(expired);
-  const { redirectUri }: { redirectUri: string } = await res.json();
-  window.location.assign(redirectUri);
+  const completion = completionSchema.safeParse(
+    await res.json().catch(() => null),
+  );
+  if (!completion.success) throw new Error(expired);
+  window.location.assign(completion.data.redirectUri);
 }
 
 export default function ConnectMcp() {

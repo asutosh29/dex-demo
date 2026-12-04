@@ -11,7 +11,7 @@ import { logger } from "~/lib/logger";
 
 export const createMcpServer = (
   actorType: McpContext["Variables"]["actor"]["type"] = "api_key",
-) => {
+): McpServer => {
   const server = new McpServer(
     {
       name: "dex-mcp-server",

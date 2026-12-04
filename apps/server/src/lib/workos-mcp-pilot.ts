@@ -3,7 +3,15 @@ import { db } from "~/db/client";
 import { user } from "~/db/schema";
 import { env } from "./env";
 
-export function getWorkosMcpPilot() {
+type WorkosMcpPilot = {
+  apiKey: string;
+  issuer: string;
+  resource: string;
+  userId: string;
+  collectionId: string;
+};
+
+export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
   const {
     WORKOS_API_KEY: apiKey,
     WORKOS_ISSUER: issuer,
@@ -34,7 +42,9 @@ export function getWorkosMcpPilot() {
   return { apiKey, issuer, resource, userId, collectionId };
 }
 
-export async function findActiveMcpPilotUser(userId: string) {
+export async function findActiveMcpPilotUser(
+  userId: string,
+): Promise<Pick<typeof user.$inferSelect, "id" | "email"> | undefined> {
   const [activeUser] = await db
     .select({ id: user.id, email: user.email })
     .from(user)
@@ -43,6 +53,6 @@ export async function findActiveMcpPilotUser(userId: string) {
   return activeUser;
 }
 
-export function workosConnectCallbackUrl() {
+export function workosConnectCallbackUrl(): string {
   return new URL("/connect/mcp?resume=1", env.FRONTEND_URL).href;
 }

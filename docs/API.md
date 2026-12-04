@@ -41,7 +41,7 @@ DEX uses Better Auth for session-based authentication:
 
 ### API Key Authentication
 
-MCP clients send a Dex API key to `/mcp` in the `X-API-Key` header.
+MCP clients can send a Dex API key to `/mcp` in the `X-API-Key` header. The [WorkOS MCP pilot](#workos-mcp-pilot) also accepts bearer tokens when enabled.
 
 **Header Format:**
 
@@ -840,9 +840,16 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 
 **Endpoint:** `POST /mcp`
 
-**Authentication:** API Key (X-API-Key header)
+**Authentication:** Dex API key (`X-API-Key` header) or WorkOS bearer token when the pilot is enabled
 
 **Protocol:** JSON-RPC 2.0
+
+### WorkOS MCP pilot
+
+Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the HTTPS issuer), `MCP_RESOURCE_URL` (the public HTTPS `/mcp` URL), `MCP_DEMO_USER_ID`, and `MCP_DEMO_COLLECTION_ID`. A WorkOS access token in `Authorization: Bearer <token>` gives the active demo account access to `search_items` and `get_items_by_id` within the configured collection.
+
+- `GET /.well-known/oauth-protected-resource/mcp` publicly advertises the protected resource and its WorkOS authorization server when the pilot is enabled.
+- `/connect/mcp` is the browser sign-in page for the WorkOS handoff. It uses `POST /api/mcp/connect` to start and complete the connection with the signed-in demo account.
 
 ### Available Tools
 
