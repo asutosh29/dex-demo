@@ -3,7 +3,7 @@ import { and, inArray } from "drizzle-orm";
 import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { ReadOperationActor } from "./actor";
 import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
 import { ok, type OperationResult } from "./result";
@@ -25,12 +25,12 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 
 /**
  * The requested items the actor can see (those in a root they're a member
- * of or one of its sub-collections, limited to an API key's scope), in the
- * order asked for, each with its `placements`. IDs it can't return, missing
- * or not visible alike, are listed in `notFound`.
+ * of or one of its sub-collections, limited to the actor's collection scope),
+ * in the order asked for, each with its `placements`. Missing or inaccessible
+ * IDs are listed in `notFound`.
  */
 export async function getItemsById(
-  actor: OperationActor,
+  actor: ReadOperationActor,
   input: GetItemsByIdInput,
 ): Promise<
   OperationResult<{

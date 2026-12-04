@@ -109,7 +109,7 @@ function rpc(
   });
 }
 
-it("advertises only search and refuses direct write calls for a valid WorkOS access token", async () => {
+it("advertises only search and fetch and refuses direct write calls for a valid WorkOS access token", async () => {
   const app = await createApp();
   const token = await signAccessToken();
   const list = await rpc(app, token, "tools/list");
@@ -119,13 +119,31 @@ it("advertises only search and refuses direct write calls for a valid WorkOS acc
   };
   expect(message.result.tools.map(({ name }) => name)).toEqual([
     "search_items",
+    "get_items_by_id",
   ]);
 
-  const write = await rpc(app, token, "tools/call", {
-    name: "create_collection",
-    arguments: { title: "Denied write" },
-  });
-  expect(await rpcMessage(write)).toMatchObject({ result: { isError: true } });
+  for (const [name, args] of [
+    ["create_collection", { title: "Denied write" }],
+    [
+      "add_item_to_collection",
+      {
+        collectionId: config.MCP_DEMO_COLLECTION_ID,
+        url: "https://example.test/denied-write",
+      },
+    ],
+  ] as const) {
+    const write = await rpc(app, token, "tools/call", {
+      name,
+      arguments: args,
+    });
+    expect(write.status).toBe(200);
+    expect(await rpcMessage(write)).toMatchObject({
+      result: {
+        isError: true,
+        content: [{ text: expect.stringContaining(`Tool ${name} not found`) }],
+      },
+    });
+  }
 });
 
 it.each([
@@ -185,7 +203,7 @@ it.each(["waitlist", "suspended"] as const)(
   },
 );
 
-it("searches the demo root and its child and honors live membership changes", async () => {
+it("searches and fetches within the demo root and its child while membership is active", async () => {
   const app = await createApp();
   const rootId = config.MCP_DEMO_COLLECTION_ID;
   const childId = "oauth-child";
@@ -199,10 +217,13 @@ it("searches the demo root and its child and honors live membership changes", as
     { userId: config.MCP_DEMO_USER_ID, collectionId: rootId },
     { userId: config.MCP_DEMO_USER_ID, collectionId: otherId },
   ]);
+  const demoItemId = "00000000-0000-4000-8000-000000000001";
+  const sharedItemId = "00000000-0000-4000-8000-000000000002";
+  const outsideItemId = "00000000-0000-4000-8000-000000000003";
   const fixtures = [
-    { id: "demo-item", title: "Quantum root", collectionId: rootId },
-    { id: "shared-item", title: "Quantum child", collectionId: childId },
-    { id: "outside-item", title: "Quantum elsewhere", collectionId: otherId },
+    { id: demoItemId, title: "Quantum root", collectionId: rootId },
+    { id: sharedItemId, title: "Quantum child", collectionId: childId },
+    { id: outsideItemId, title: "Quantum elsewhere", collectionId: otherId },
   ];
   await db.insert(itemsTable).values(
     fixtures.map(({ id, title }) => ({
@@ -217,34 +238,42 @@ it("searches the demo root and its child and honors live membership changes", as
       itemId,
       collectionId,
     })),
-    { itemId: "shared-item", collectionId: otherId },
+    { itemId: sharedItemId, collectionId: otherId },
   ]);
 
   const token = await signAccessToken();
-  const search = async () => {
+  const callReadTool = async (name: string, args: object) => {
     const response = await rpc(app, token, "tools/call", {
-      name: "search_items",
-      arguments: { query: "quantum" },
+      name,
+      arguments: args,
     });
     expect(response.status).toBe(200);
     const { result } = (await rpcMessage(response)) as {
-      result: { content: { text: string }[] };
+      result: { isError?: boolean; content: { text: string }[] };
     };
+    expect(result.isError, result.content[0].text).not.toBe(true);
     return JSON.parse(result.content[0].text) as {
       items: { id: string; placements: { id: string }[] }[];
+      notFound?: string[];
     };
   };
+  const search = () => callReadTool("search_items", { query: "quantum" });
 
   const { items } = await search();
-  expect(items.map(({ id }) => id).sort()).toEqual([
-    "demo-item",
-    "shared-item",
-  ]);
+  expect(items.map(({ id }) => id).sort()).toEqual([demoItemId, sharedItemId]);
   expect(
-    items
-      .find(({ id }) => id === "shared-item")
-      ?.placements.map(({ id }) => id),
+    items.find(({ id }) => id === sharedItemId)?.placements.map(({ id }) => id),
   ).toEqual([childId]);
+
+  const itemIds = [...items.map(({ id }) => id).sort(), outsideItemId];
+  const fetchItems = () => callReadTool("get_items_by_id", { itemIds });
+  const fetched = await fetchItems();
+  expect(fetched.items.map(({ id }) => id)).toEqual([demoItemId, sharedItemId]);
+  expect(fetched.items[0]).toMatchObject({
+    url: `https://example.test/${demoItemId}`,
+  });
+  expect(fetched.items[1].placements.map(({ id }) => id)).toEqual([childId]);
+  expect(fetched.notFound).toEqual([outsideItemId]);
 
   await db
     .delete(userCollectionsTable)
@@ -255,4 +284,5 @@ it("searches the demo root and its child and honors live membership changes", as
       ),
     );
   expect((await search()).items).toEqual([]);
+  expect(await fetchItems()).toMatchObject({ items: [], notFound: itemIds });
 });

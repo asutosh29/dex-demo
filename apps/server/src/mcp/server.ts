@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { mcpAuthMiddleware, type McpContext } from "./middleware";
 import { registerDexTools } from "./tools";
+import { registerGetItemsById } from "./tools/get-items-by-id";
 import { registerSearchItems } from "./tools/search-items";
 import { logger } from "~/lib/logger";
 
@@ -26,6 +27,7 @@ export const createMcpServer = (
 
   if (actorType === "oauth") {
     registerSearchItems(server);
+    registerGetItemsById(server);
     return server;
   }
 
