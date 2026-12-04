@@ -113,6 +113,20 @@
       "when": 1796034760755,
       "tag": "0015_free_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796341314894,
+      "tag": "0016_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796342174058,
+      "tag": "0017_checklist_ticked",
+      "breakpoints": true
     }
   ]
 }

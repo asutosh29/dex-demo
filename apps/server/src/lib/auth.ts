@@ -7,6 +7,8 @@ import { createAuthMiddleware } from "better-auth/api";
 import { addUserToGristWaitlist } from "~/services/utils/waitlist/grist";
 import { sendWaitlistConfirmationEmail } from "~/services/utils/waitlist/mailer";
 import { env } from "./env";
+import { logger } from "./logger";
+import { seedNewUser } from "~/services/onboarding/seed.service";
 import { apiKey } from "@better-auth/api-key";
 import { testUtils } from "better-auth/plugins";
 
@@ -63,6 +65,13 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
+          // Starter collections and chat. A failed seed must not fail the
+          // sign-up: the account just starts empty.
+          if (env.SEED_NEW_USERS) {
+            await seedNewUser(user.id).catch((err: unknown) =>
+              logger.error({ err, userId: user.id }, "new-user seed failed"),
+            );
+          }
           // Add user to Grist waitlist
           if (env.WAITLIST_ENABLED) {
             await addUserToGristWaitlist(user);

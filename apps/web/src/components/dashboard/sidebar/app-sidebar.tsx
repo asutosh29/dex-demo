@@ -39,6 +39,7 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { AddCollectionDialogTrigger } from "./add-collection-dialog";
 import { NavUser } from "./nav-user";
+import { ChecklistCard } from "../onboarding/checklist";
 import { SettingsNav } from "~/components/settings/settings-nav";
 import { MemberAvatarGroup } from "../collections/manage-members/member-avatar-group";
 import {
@@ -664,8 +665,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       {session?.user && (
         <SidebarFooter>
-          {/* Pages can portal a card above the account pill into this slot. */}
-          <div id="sidebar-footer-slot" className="empty:hidden" />
+          <ChecklistCard />
           <NavUser user={session.user} />
         </SidebarFooter>
       )}

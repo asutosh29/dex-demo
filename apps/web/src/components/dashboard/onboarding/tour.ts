@@ -24,7 +24,7 @@ const STEPS: DriveStep[] = [
     popover: {
       title: "Save a link",
       description:
-        "Press Enter to save this one. Dex reads the page and writes the summary and tags. <kbd>Shift</kbd> <kbd>A</kbd> jumps here.",
+        "Press Enter to save this one. Dex reads the page and writes the summary and tags. In a collection, <kbd>Shift</kbd> <kbd>A</kbd> opens this box.",
       side: "bottom",
       align: "start",
     },

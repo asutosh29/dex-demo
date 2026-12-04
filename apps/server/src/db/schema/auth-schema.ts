@@ -17,6 +17,12 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
   status: userStatusEnum().default("waitlist").notNull(),
+  // First-run onboarding: when the tour was finished or closed, and when the
+  // getting-started checklist was hidden. Null until then.
+  tourDoneAt: timestamp("tour_done_at"),
+  checklistHiddenAt: timestamp("checklist_hidden_at"),
+  // Checklist tasks the user ticked off by hand (others tick from their data).
+  checklistTicked: text("checklist_ticked").array().default([]).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()

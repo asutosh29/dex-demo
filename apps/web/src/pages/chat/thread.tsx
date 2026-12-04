@@ -31,11 +31,6 @@ import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
 /** How many messages a long thread shows at first, and adds per scroll-up. */
 const MESSAGE_PAGE_SIZE = 20;
 
-// Dev-only, and a constant so production builds drop the import entirely.
-const loadChatTour = import.meta.env.DEV
-  ? () => import("~/pages/ui-review/onboarding/chat-tour")
-  : null;
-
 export default function Thread() {
   const { threadId } = useParams<{ threadId: string }>();
   const navigate = useNavigate();
@@ -43,16 +38,17 @@ export default function Thread() {
   const { data: session } = authClient.useSession();
   const userName = session?.user?.name?.split(" ")[0] ?? "there";
 
-  // Dev-only: the onboarding prototype opens the seeded chat with ?tour=chat.
+  // The onboarding tour opens the seeded chat with ?tour=chat. Loaded on
+  // demand, so the tour isn't in the chat page's bundle.
   const tour = new URLSearchParams(location.search).get("tour");
   useEffect(() => {
-    if (!loadChatTour || tour !== "chat") return;
+    if (tour !== "chat") return;
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void loadChatTour().then((m) => {
+    void import("~/components/dashboard/onboarding/chat-tour").then((m) => {
       if (cancelled) return;
       stop = m.startChatTour({
-        onNewChat: () => navigate("/ui/onboarding?screen=chat&guide=1"),
+        onNewChat: () => navigate("/chat"),
       });
     });
     return () => {

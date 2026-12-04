@@ -11,6 +11,8 @@ const PreviewDialog = lazy(
 );
 import { AnimatedGroup } from "@repo/ui/components/ui/animated-group";
 import { WelcomeState } from "~/components/dashboard/onboarding";
+import { OnboardingTour } from "~/components/dashboard/onboarding/onboarding-tour";
+import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { useOnboardingStore } from "~/lib/stores/onboarding-store";
 import { getTimeBasedGreeting } from "~/lib/utils";
 
@@ -116,6 +118,12 @@ export default function Dashboard() {
   const isNewUser = totalCollections === 0 && totalItems === 0;
   const shouldShowOnboarding = isNewUser && !hasCompletedOnboarding;
 
+  // New accounts get the tour on their first visit (once the sidebar's
+  // collections are in, so the tour can point at them).
+  const { data: onboarding } = trpc.onboarding.get.useQuery();
+  const { data: collections } = useUserCollections();
+  const showTour = !!onboarding?.showTour && !!collections;
+
   if (shouldShowOnboarding) {
     return <WelcomeState />;
   }
@@ -127,7 +135,9 @@ export default function Dashboard() {
       totalCollections={totalCollections}
       recentItems={recentItems}
       isLoading={isLoading}
-    />
+    >
+      {showTour && <OnboardingTour onboarding={onboarding} />}
+    </DashboardHome>
   );
 }
 

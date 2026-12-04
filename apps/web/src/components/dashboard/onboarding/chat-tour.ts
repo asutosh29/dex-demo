@@ -2,9 +2,6 @@ import { driver } from "driver.js";
 import "driver.js/dist/driver.css";
 import "./tour.css";
 
-/** Title of the seeded research chat (see .scratchpad/seed-user.sh). */
-export const SEED_THREAD_TITLE = "Harness engineering research";
-
 const INPUT = '[data-tour="chat-input"]';
 
 /** Wait for the chat's messages and input to render, up to `ms`. */

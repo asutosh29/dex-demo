@@ -27,9 +27,6 @@ const UiReview = import.meta.env.DEV
 const UiChatDemo = import.meta.env.DEV
   ? lazy(() => import("./pages/ui-review/chat-demo"))
   : null;
-const UiOnboarding = import.meta.env.DEV
-  ? lazy(() => import("./pages/ui-review/onboarding"))
-  : null;
 
 function LegacySubCollectionRedirect() {
   const { collectionId, subCollectionId } = useParams();
@@ -65,10 +62,6 @@ function App() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
-              {/* Dev-only: the first-run prototype inside the real layout. */}
-              {UiOnboarding && (
-                <Route path="/ui/onboarding" element={<UiOnboarding />} />
-              )}
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/dashboard/:collectionId" element={<Collection />} />
               <Route
