@@ -33,6 +33,7 @@
     "ai": "^6.0.333",
     "better-auth": "^1.4.7",
     "date-fns": "^4.1.0",
+    "driver.js": "^1.14.0",
     "lucide-react": "^0.561.0",
     "motion": "^12.26.2",
     "react": "^19.2.0",

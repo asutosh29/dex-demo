@@ -1,18 +1,12 @@
 import { useMemo } from "react";
-import type { ToolUIPart, UIMessage } from "ai";
+import type { UIMessage } from "ai";
 import { MessageResponse } from "@repo/ui/components/ai-elements/message";
 import {
   Reasoning,
   ReasoningContent,
   ReasoningTrigger,
 } from "@repo/ui/components/ai-elements/reasoning";
-import TestEcho, {
-  type TestEchoInput,
-  type TestEchoOutput,
-} from "./gen-ui/test-echo";
-import { Loader } from "@repo/ui/icons";
-import { TEST_ECHO } from "~/lib/chat/tools/utils";
-import { segmentParts, toToolCall, type ToolPart } from "~/lib/chat/tool-calls";
+import { segmentParts, toToolCall } from "~/lib/chat/tool-calls";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { ToolCalls } from "./tool-ui/tool-group";
 import { useItemPreview } from "./tool-ui/item-preview";
@@ -22,9 +16,6 @@ import type { ToolContext } from "./tool-ui/tools";
 const GROUP_AT = 3;
 /** Lines an open group shows before it scrolls. */
 const VISIBLE_ROWS = 7;
-
-/** Tools that render their own UI instead of a tool line. */
-const isGenUi = (part: ToolPart) => part.type === `tool-${TEST_ECHO}`;
 
 export const MessageParts = ({
   message,
@@ -76,7 +67,7 @@ export const MessageParts = ({
           <ReasoningContent>{reasoningText}</ReasoningContent>
         </Reasoning>
       )}
-      {segmentParts(message.parts, isGenUi).map((segment) => {
+      {segmentParts(message.parts).map((segment) => {
         if (segment.kind === "tools") {
           const calls = segment.parts.map((part) => toToolCall(part, live));
           return (
@@ -92,37 +83,12 @@ export const MessageParts = ({
           );
         }
         const { part, index } = segment;
-        if (part.type === "text") {
-          return (
-            <MessageResponse key={`${message.id}-text-${index}`}>
-              {part.text}
-            </MessageResponse>
-          );
-        }
         return (
-          <GenUiPart
-            key={`${message.id}-tool-${index}`}
-            part={part as ToolUIPart}
-          />
+          <MessageResponse key={`${message.id}-text-${index}`}>
+            {part.text}
+          </MessageResponse>
         );
       })}
     </>
   );
 };
-
-// TODO: Abstract this out into a component mapper
-function GenUiPart({ part }: { part: ToolUIPart }) {
-  if (part.type !== `tool-${TEST_ECHO}`) return null;
-  const input = part.input as TestEchoInput;
-  const output = part.output as TestEchoOutput;
-  switch (part.state) {
-    case "input-available":
-      return <Loader />;
-    case "output-available":
-      return <TestEcho input={input} output={output} />;
-    case "output-error":
-      return <div>Error: {"Some Error"}</div>;
-    default:
-      return null;
-  }
-}

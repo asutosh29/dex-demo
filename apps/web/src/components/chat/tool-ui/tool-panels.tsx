@@ -5,7 +5,7 @@ import { summarizePage } from "~/lib/chat/page-summary";
 import { Favicon } from "./favicon";
 import { PageReaderDialog, type FetchedPage } from "./page-reader";
 import { ToolPanel, ToolRow, ToolRows } from "./tool-panel";
-import type { ToolContext, ToolItem } from "./tools";
+import type { EchoOutput, ToolContext, ToolItem } from "./tools";
 
 /** Items from a tool's output; a row opens the item when the chat can. */
 export function ItemRows({
@@ -67,5 +67,43 @@ export function WebFetchPanel({
       </ToolPanel>
       <PageReaderDialog page={open} onClose={() => setOpen(null)} />
     </>
+  );
+}
+
+/** testEcho: what was sent, what came back, and when. */
+export function EchoPanel({
+  sent,
+  output,
+  raw,
+}: {
+  sent: string;
+  output: EchoOutput | undefined;
+  raw: unknown;
+}) {
+  const at = output?.timestamp ? new Date(output.timestamp) : null;
+  const time =
+    at && !Number.isNaN(at.getTime())
+      ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : null;
+  const label = "text-xs leading-5 text-muted-foreground";
+  return (
+    <ToolPanel raw={raw}>
+      <div className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 p-3 text-sm">
+        <span className={label}>Sent</span>
+        <span className="break-words text-foreground">{sent}</span>
+        <span className={label}>Got back</span>
+        <span className="break-words text-foreground">
+          {output?.echoedMessage ?? "—"}
+        </span>
+        {(time || output?.serverName) && (
+          <>
+            <span className={label}>At</span>
+            <span className={label}>
+              {[time, output?.serverName].filter(Boolean).join(" · ")}
+            </span>
+          </>
+        )}
+      </div>
+    </ToolPanel>
   );
 }

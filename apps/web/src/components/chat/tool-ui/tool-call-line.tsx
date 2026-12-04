@@ -35,6 +35,7 @@ export function ToolCallLine({
 
   return (
     <ToolLine
+      tool={call.tool}
       state={call.state}
       title={title}
       subtitle={subtitle}

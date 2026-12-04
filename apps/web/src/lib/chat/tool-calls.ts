@@ -90,31 +90,26 @@ export function toToolCall(part: ToolPart, live: boolean): ToolCall {
 
 /** A message's parts in render order, with back-to-back tool calls as runs. */
 export type PartSegment =
-  | { kind: "part"; part: Part; index: number }
+  | { kind: "part"; part: Extract<Part, { type: "text" }>; index: number }
   | { kind: "tools"; parts: ToolPart[] };
 
 /**
- * Splits a message's parts into segments. Tool parts that follow each
- * other form one run (unless `standalone` says a tool renders on its own,
- * like gen-UI tools). Only something the reader sees between two calls
- * breaks a run: text with content, or a standalone tool. Parts rendered
- * elsewhere or not at all (reasoning, step boundaries) don't.
+ * Splits a message's parts into text and runs of tool calls. Tool parts
+ * that follow each other form one run; only text with content between two
+ * calls breaks it. Parts rendered elsewhere or not at all (reasoning, step
+ * boundaries) don't.
  */
-export function segmentParts(
-  parts: readonly Part[],
-  standalone: (part: ToolPart) => boolean = () => false,
-): PartSegment[] {
+export function segmentParts(parts: readonly Part[]): PartSegment[] {
   const segments: PartSegment[] = [];
   parts.forEach((part, index) => {
-    if (isToolPart(part) && !standalone(part)) {
+    if (isToolPart(part)) {
       const last = segments.at(-1);
       if (last?.kind === "tools") last.parts.push(part);
       else segments.push({ kind: "tools", parts: [part] });
       return;
     }
-    const visible =
-      (part.type === "text" && part.text.trim() !== "") || isToolPart(part);
-    if (visible) segments.push({ kind: "part", part, index });
+    if (part.type === "text" && part.text.trim() !== "")
+      segments.push({ kind: "part", part, index });
   });
   return segments;
 }
