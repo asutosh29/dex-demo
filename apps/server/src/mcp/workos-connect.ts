@@ -5,7 +5,7 @@ import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { env } from "~/lib/env";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
-import { McpReadScopes } from "./scopes";
+import { isMcpWriteScope, McpScopes } from "./scopes";
 import {
   buildWorkosGrantOption,
   listWorkosUserCollections,
@@ -29,10 +29,7 @@ const completeSchema = z.strictObject({
     .array(
       z.strictObject({
         id: z.uuid(),
-        scopes: z
-          .array(z.string().min(1).max(50))
-          .min(1)
-          .max(McpReadScopes.length),
+        scopes: z.array(z.string().min(1).max(50)).min(1).max(McpScopes.length),
       }),
     )
     .min(1)
@@ -93,7 +90,10 @@ export const workosConnect = new Hono()
     return c.json({
       user: { email: activeUser.email },
       collections,
-      scopes: McpReadScopes,
+      scopes: McpScopes.map((scope) => ({
+        ...scope,
+        write: isMcpWriteScope(scope.id),
+      })),
     });
   })
   .post(connectPath, async (c) => {

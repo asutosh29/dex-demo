@@ -1,7 +1,10 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { and, eq } from "drizzle-orm";
+import { db } from "~/db/client";
+import { mcpCreatedRoots } from "~/db/schema";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
-import type { ScopedReadActor } from "~/services/dex/actor";
-import { McpReadScopes } from "./scopes";
+import type { ScopedActor } from "~/services/dex/actor";
+import { McpScope, McpScopes } from "./scopes";
 import {
   decodeWorkosGrant,
   listWorkosUserCollections,
@@ -16,7 +19,7 @@ let signingKeyIssuer: string | undefined;
 export async function validateWorkosBearer(
   token: string,
   pilot: Pilot,
-): Promise<ScopedReadActor | null> {
+): Promise<ScopedActor | null> {
   if (!signingKeys || signingKeyIssuer !== pilot.issuer) {
     signingKeys = createRemoteJWKSet(new URL("/oauth2/jwks", pilot.issuer));
     signingKeyIssuer = pilot.issuer;
@@ -46,19 +49,46 @@ export async function validateWorkosBearer(
     const collections = await listWorkosUserCollections(activeUser.id);
     if (!workosGrantIsAccessible(collections, grant)) return null;
 
+    const connection = { issuer: pilot.issuer, consentId: payload.sid };
+    // A root created through this consent can use its existing capabilities.
+    // It never grants access to pre-existing roots or to another connection.
+    const createdRoots = grant.collections.some((row) =>
+      row.scopes.includes(McpScope.COLLECTIONS_WRITE),
+    )
+      ? await db
+          .select({ id: mcpCreatedRoots.collectionId })
+          .from(mcpCreatedRoots)
+          .where(
+            and(
+              eq(mcpCreatedRoots.userId, activeUser.id),
+              eq(mcpCreatedRoots.issuer, connection.issuer),
+              eq(mcpCreatedRoots.consentId, connection.consentId),
+            ),
+          )
+      : [];
+
     const rootsByScope: Record<string, string[]> = {};
-    for (const scope of McpReadScopes) {
+    for (const scope of McpScopes) {
       rootsByScope[scope.id] = grant.collections
         .filter((row) => row.scopes.includes(scope.id))
         .map((row) => row.collectionId);
+      if (rootsByScope[scope.id].length > 0) {
+        rootsByScope[scope.id] = [
+          ...new Set([
+            ...rootsByScope[scope.id],
+            ...createdRoots.map(({ id }) => id),
+          ]),
+        ];
+      }
     }
-    if (!McpReadScopes.some((scope) => rootsByScope[scope.id].length > 0)) {
+    if (!McpScopes.some((scope) => rootsByScope[scope.id].length > 0)) {
       return null;
     }
 
     return {
       type: "oauth",
       userId: activeUser.id,
+      connection,
       rootsByScope,
     };
   } catch {

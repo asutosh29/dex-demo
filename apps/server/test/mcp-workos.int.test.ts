@@ -16,9 +16,21 @@ import {
   workosGrantClaim,
   type WorkosGrant,
 } from "~/mcp/workos-consent";
-import { McpReadScope } from "~/mcp/scopes";
+import { McpScope } from "~/mcp/scopes";
 import { createMcpApiKey } from "./helpers/auth";
 import { rpcMessage } from "./helpers/mcp";
+
+vi.mock("~/services/agent/tag", () => {
+  const unavailable = {
+    generate: async () => {
+      throw new Error("Enrichment provider unavailable");
+    },
+  };
+  return {
+    WebpageTaggerAgent: unavailable,
+    WebpageTaggerAgentWithTitle: unavailable,
+  };
+});
 
 const config = vi.hoisted(() => {
   const value = {
@@ -38,15 +50,16 @@ const rootId = "00000000-0000-4000-8000-0000000000a1";
 const childId = "00000000-0000-4000-8000-0000000000a2";
 const otherId = "00000000-0000-4000-8000-0000000000a3";
 const foreignId = "00000000-0000-4000-8000-0000000000a4";
+const fallbackItemUrl = "https://example.test/mcp-write-fallback";
 
 const allScopes = [
-  McpReadScope.ITEMS_SEARCH,
-  McpReadScope.ITEMS_READ,
-  McpReadScope.COLLECTIONS_READ,
+  McpScope.ITEMS_SEARCH,
+  McpScope.ITEMS_READ,
+  McpScope.COLLECTIONS_READ,
 ];
 
 function grant(
-  rows: Array<[collectionId: string, scopes: McpReadScope[]]>,
+  rows: Array<[collectionId: string, scopes: McpScope[]]>,
 ): WorkosGrant {
   return {
     collections: rows.map(([collectionId, scopes]) => ({
@@ -82,6 +95,12 @@ beforeAll(async () => {
   vi.stubGlobal("fetch", async (input: Parameters<typeof fetch>[0]) => {
     if (String(input) === `${config.WORKOS_ISSUER}/oauth2/jwks`) {
       return Response.json({ keys: [{ ...publicKey, kid: "staging-key" }] });
+    }
+    if (String(input) === fallbackItemUrl) {
+      return new Response(
+        "<title>MCP write fallback</title><meta name='description' content='Page metadata remains available'>",
+        { headers: { "content-type": "text/html" } },
+      );
     }
     throw new Error("Unexpected outbound request");
   });
@@ -214,8 +233,8 @@ async function deniedCall(
 
 it("encodes a canonical v2 grant and rejects malformed claims", () => {
   const canonical = grant([
-    [otherId, [McpReadScope.ITEMS_SEARCH]],
-    [rootId, [McpReadScope.COLLECTIONS_READ, McpReadScope.ITEMS_SEARCH]],
+    [otherId, [McpScope.ITEMS_SEARCH]],
+    [rootId, [McpScope.COLLECTIONS_READ, McpScope.ITEMS_SEARCH]],
   ]);
   const encoded = encodeWorkosGrant(canonical);
   expect(encoded).toBe(`v2|${rootId}:sc,${otherId}:s`);
@@ -223,9 +242,9 @@ it("encodes a canonical v2 grant and rejects malformed claims", () => {
     collections: [
       {
         collectionId: rootId,
-        scopes: [McpReadScope.ITEMS_SEARCH, McpReadScope.COLLECTIONS_READ],
+        scopes: [McpScope.ITEMS_SEARCH, McpScope.COLLECTIONS_READ],
       },
-      { collectionId: otherId, scopes: [McpReadScope.ITEMS_SEARCH] },
+      { collectionId: otherId, scopes: [McpScope.ITEMS_SEARCH] },
     ],
   });
 
@@ -284,7 +303,7 @@ it("registers tools from the union of the granted scopes", async () => {
 
   const searchOnly = await signAccessToken(
     {},
-    { grant: grant([[rootId, [McpReadScope.ITEMS_SEARCH]]]) },
+    { grant: grant([[rootId, [McpScope.ITEMS_SEARCH]]]) },
   );
   expect(await toolNames(app, searchOnly)).toEqual(["search_items"]);
   const deniedFetch = await rpc(app, searchOnly, "tools/call", {
@@ -302,13 +321,13 @@ it("registers tools from the union of the granted scopes", async () => {
 
   const collectionsOnly = await signAccessToken(
     {},
-    { grant: grant([[rootId, [McpReadScope.COLLECTIONS_READ]]]) },
+    { grant: grant([[rootId, [McpScope.COLLECTIONS_READ]]]) },
   );
   expect(await toolNames(app, collectionsOnly)).toEqual(["view_collections"]);
 
   const itemsOnly = await signAccessToken(
     {},
-    { grant: grant([[rootId, [McpReadScope.ITEMS_READ]]]) },
+    { grant: grant([[rootId, [McpScope.ITEMS_READ]]]) },
   );
   expect(await toolNames(app, itemsOnly)).toEqual([
     "get_items_by_id",
@@ -319,8 +338,8 @@ it("registers tools from the union of the granted scopes", async () => {
     {},
     {
       grant: grant([
-        [rootId, [McpReadScope.ITEMS_SEARCH]],
-        [otherId, [McpReadScope.ITEMS_READ]],
+        [rootId, [McpScope.ITEMS_SEARCH]],
+        [otherId, [McpScope.ITEMS_READ]],
       ]),
     },
   );
@@ -359,8 +378,8 @@ it.each([
   [
     "the same collection twice",
     grant([
-      [rootId, [McpReadScope.ITEMS_SEARCH]],
-      [rootId, [McpReadScope.ITEMS_READ]],
+      [rootId, [McpScope.ITEMS_SEARCH]],
+      [rootId, [McpScope.ITEMS_READ]],
     ]),
   ],
 ] satisfies [string, WorkosGrant | null][])(
@@ -453,6 +472,264 @@ async function seedItems() {
     .onConflictDoNothing();
 }
 
+it("advertises all six tools only with all five scopes", async () => {
+  const app = await createApp();
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([
+        [
+          rootId,
+          [...allScopes, McpScope.ITEMS_WRITE, McpScope.COLLECTIONS_WRITE],
+        ],
+      ]),
+    },
+  );
+  const response = await rpc(app, token, "tools/list");
+  const {
+    result: { tools },
+  } = (await rpcMessage(response)) as {
+    result: {
+      tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
+    };
+  };
+  expect(
+    Object.fromEntries(
+      tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint]),
+    ),
+  ).toEqual({
+    add_item_to_collection: false,
+    create_collection: false,
+    get_collection_items: true,
+    get_items_by_id: true,
+    search_items: true,
+    view_collections: true,
+  });
+});
+
+it("limits OAuth link saves to roots granting item writes", async () => {
+  const app = await createApp();
+  await seedItems();
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([
+        [rootId, [McpScope.ITEMS_WRITE]],
+        [otherId, [McpScope.ITEMS_READ]],
+      ]),
+    },
+  );
+  const url = `https://example.test/${outsideItemId}`;
+  const saved = await rpc(app, token, "tools/call", {
+    name: "add_item_to_collection",
+    arguments: { collectionId: childId, url },
+  });
+  expect(await rpcMessage(saved)).toMatchObject({
+    result: {
+      content: [{ text: expect.stringContaining(`"id":"${outsideItemId}"`) }],
+    },
+  });
+  await deniedCall(
+    app,
+    token,
+    "add_item_to_collection",
+    { collectionId: otherId, url },
+    "COLLECTION_NOT_FOUND",
+  );
+  expect(await toolNames(app, token)).not.toContain("create_collection");
+  await db
+    .delete(collectionItemsTable)
+    .where(
+      and(
+        eq(collectionItemsTable.collectionId, childId),
+        eq(collectionItemsTable.itemId, outsideItemId),
+      ),
+    );
+});
+
+it("lets the creating consent list and use the new root, with live role and scope checks", async () => {
+  const app = await createApp();
+  const writeParentId = "00000000-0000-4000-8000-0000000000a5";
+  await db
+    .insert(collectionsTable)
+    .values({ id: writeParentId, title: "OAuth write parent" });
+  await db
+    .insert(userCollectionsTable)
+    .values({ userId: demoUser, collectionId: writeParentId, role: "owner" });
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([
+        [
+          writeParentId,
+          [McpScope.COLLECTIONS_WRITE, McpScope.COLLECTIONS_READ],
+        ],
+        [otherId, [McpScope.COLLECTIONS_READ]],
+      ]),
+    },
+  );
+  const child = await rpc(app, token, "tools/call", {
+    name: "create_collection",
+    arguments: { title: "OAuth child", parentId: writeParentId },
+  });
+  expect(await rpcMessage(child)).toMatchObject({
+    result: { content: [{ text: expect.stringContaining('"success":true') }] },
+  });
+  await deniedCall(
+    app,
+    token,
+    "create_collection",
+    { title: "Denied OAuth child", parentId: otherId },
+    "COLLECTION_NOT_FOUND",
+  );
+
+  const created = await rpc(app, token, "tools/call", {
+    name: "create_collection",
+    arguments: { title: "New OAuth root" },
+  });
+  const { result } = (await rpcMessage(created)) as {
+    result: { content: { text: string }[] };
+  };
+  const { collection } = JSON.parse(result.content[0].text);
+  expect(collection).toMatchObject({ title: "New OAuth root", parentId: null });
+  const visible = await callReadTool(app, token, "view_collections", {});
+  expect(visible.collections?.map((entry) => entry.id)).toContain(
+    collection.id,
+  );
+  const newChild = await rpc(app, token, "tools/call", {
+    name: "create_collection",
+    arguments: { title: "Child under new root", parentId: collection.id },
+  });
+  const { result: childResult } = (await rpcMessage(newChild)) as {
+    result: { content: { text: string }[] };
+  };
+  const newChildId = JSON.parse(childResult.content[0].text).collection.id;
+  expect(
+    (await callReadTool(app, token, "view_collections", {})).collections,
+  ).toContainEqual(
+    expect.objectContaining({ id: newChildId, parentId: collection.id }),
+  );
+  expect(await toolNames(app, token)).not.toContain("add_item_to_collection");
+
+  const differentConsent = await signAccessToken(
+    { sid: "other-consent" },
+    {
+      grant: grant([
+        [
+          writeParentId,
+          [McpScope.COLLECTIONS_WRITE, McpScope.COLLECTIONS_READ],
+        ],
+      ]),
+    },
+  );
+  expect(
+    (await callReadTool(app, differentConsent, "view_collections", {}))
+      .collections,
+  ).not.toContainEqual(expect.objectContaining({ id: collection.id }));
+  await deniedCall(
+    app,
+    differentConsent,
+    "create_collection",
+    { title: "Wrong consent", parentId: collection.id },
+    "COLLECTION_NOT_FOUND",
+  );
+
+  const membership = and(
+    eq(userCollectionsTable.userId, demoUser),
+    eq(userCollectionsTable.collectionId, writeParentId),
+  );
+  await db
+    .update(userCollectionsTable)
+    .set({ role: "member" })
+    .where(membership);
+  try {
+    await deniedCall(
+      app,
+      token,
+      "create_collection",
+      { title: "Denied after downgrade", parentId: writeParentId },
+      "FORBIDDEN",
+    );
+  } finally {
+    await db
+      .update(userCollectionsTable)
+      .set({ role: "owner" })
+      .where(membership);
+  }
+});
+
+it("saves without the enrichment provider and immediately fetches the same item across placements", async () => {
+  const app = await createApp();
+  const scopes = [
+    McpScope.ITEMS_WRITE,
+    McpScope.ITEMS_READ,
+    McpScope.COLLECTIONS_WRITE,
+  ];
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([[rootId, scopes]]),
+    },
+  );
+
+  async function save(collectionId: string) {
+    const response = await rpc(app, token, "tools/call", {
+      name: "add_item_to_collection",
+      arguments: { collectionId, url: fallbackItemUrl },
+    });
+    const { result } = (await rpcMessage(response)) as {
+      result: { isError?: boolean; content: { text: string }[] };
+    };
+    expect(result.isError, result.content[0].text).not.toBe(true);
+    return JSON.parse(result.content[0].text) as {
+      alreadyExisted: boolean;
+      item: ItemPayload;
+    };
+  }
+
+  async function createRoot(title: string): Promise<string> {
+    const response = await rpc(app, token, "tools/call", {
+      name: "create_collection",
+      arguments: { title },
+    });
+    const { result } = (await rpcMessage(response)) as {
+      result: { isError?: boolean; content: { text: string }[] };
+    };
+    expect(result.isError, result.content[0].text).not.toBe(true);
+    return JSON.parse(result.content[0].text).collection.id;
+  }
+
+  const firstRoot = await createRoot("First save destination");
+  const secondRoot = await createRoot("Second save destination");
+  const first = await save(firstRoot);
+  expect(first.alreadyExisted).toBe(false);
+  expect(first.item).toMatchObject({
+    title: "MCP write fallback",
+    tldr: "Page metadata remains available",
+  });
+  const initial = await callReadTool(app, token, "get_items_by_id", {
+    itemIds: [first.item.id],
+  });
+  expect(initial.items.map(({ id }) => id)).toEqual([first.item.id]);
+  const second = await save(secondRoot);
+  const retry = await save(secondRoot);
+  expect(
+    [second, retry].map(({ item, alreadyExisted }) => [
+      item.id,
+      alreadyExisted,
+    ]),
+  ).toEqual([
+    [first.item.id, true],
+    [first.item.id, true],
+  ]);
+  const updated = await callReadTool(app, token, "get_items_by_id", {
+    itemIds: [first.item.id],
+  });
+  expect(updated.items[0].placements.map(({ id }) => id).sort()).toEqual(
+    [firstRoot, secondRoot].sort(),
+  );
+});
+
 it("searches, fetches and browses only the granted root and its children", async () => {
   await seedItems();
   const app = await createApp();
@@ -523,8 +800,8 @@ it("enforces different read scopes on different collections", async () => {
     {},
     {
       grant: grant([
-        [rootId, [McpReadScope.ITEMS_SEARCH]],
-        [otherId, [McpReadScope.ITEMS_READ]],
+        [rootId, [McpScope.ITEMS_SEARCH]],
+        [otherId, [McpScope.ITEMS_READ]],
       ]),
     },
   );
@@ -581,8 +858,8 @@ it("lists a collection with browse access but does not expose its items", async 
     {},
     {
       grant: grant([
-        [rootId, [McpReadScope.COLLECTIONS_READ]],
-        [otherId, [McpReadScope.ITEMS_READ]],
+        [rootId, [McpScope.COLLECTIONS_READ]],
+        [otherId, [McpScope.ITEMS_READ]],
       ]),
     },
   );

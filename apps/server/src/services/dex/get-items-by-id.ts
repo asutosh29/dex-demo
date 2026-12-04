@@ -3,7 +3,7 @@ import { and, inArray } from "drizzle-orm";
 import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
-import type { ReadOperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
 import { ok, type OperationResult } from "./result";
@@ -30,7 +30,7 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
  * IDs are listed in `notFound`.
  */
 export async function getItemsById(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   input: GetItemsByIdInput,
   rootFilter?: string[],
 ): Promise<

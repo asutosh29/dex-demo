@@ -8,7 +8,7 @@ import {
   userCollectionsTable,
 } from "~/db/schema";
 import { assertCanAccessCollection } from "./access";
-import type { ReadOperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
 import type { Role } from "~/services/rbac";
@@ -58,7 +58,7 @@ export type GetCollectionItemsInput = z.infer<
  * `collections.get` view is separate and unchanged.
  */
 export async function getCollectionItems(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   input: GetCollectionItemsInput,
   rootFilter?: string[],
 ): Promise<

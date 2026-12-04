@@ -5,7 +5,6 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Checkbox } from "@repo/ui/components/ui/checkbox";
 import { Input } from "@repo/ui/components/ui/input";
-import { ScrollArea } from "@repo/ui/components/ui/scroll-area";
 import { Search } from "@repo/ui/icons";
 import { authClient } from "~/lib/auth-client";
 import { backendUrl } from "~/lib/backend-url";
@@ -29,6 +28,7 @@ const optionsSchema = z.object({
       id: z.string(),
       label: z.string(),
       description: z.string(),
+      write: z.boolean(),
     }),
   ),
 });
@@ -98,10 +98,12 @@ export default function ConnectMcp() {
     const parsed = optionsSchema.safeParse(await res.json().catch(() => null));
     if (!parsed.success) throw new Error(expired);
     setOptions(parsed.data);
-    const allScopes = parsed.data.scopes.map((scope) => scope.id);
+    const readScopes = parsed.data.scopes
+      .filter((scope) => !scope.write)
+      .map((scope) => scope.id);
     const initial: Selection = {};
     for (const collection of parsed.data.collections) {
-      if (collection.canGrant) initial[collection.id] = allScopes;
+      if (collection.canGrant) initial[collection.id] = readScopes;
     }
     setSelection(initial);
     setPhase("picker");
@@ -154,6 +156,12 @@ export default function ConnectMcp() {
     () => options?.scopes.map((scope) => scope.id) ?? [],
     [options],
   );
+  const readScopeIds =
+    options?.scopes.filter((scope) => !scope.write).map((scope) => scope.id) ??
+    [];
+  const gridStyle = {
+    gridTemplateColumns: `minmax(9rem, 2fr) repeat(${allScopeIds.length}, minmax(3.75rem, 1fr))`,
+  };
   const grantable = useMemo(
     () =>
       options?.collections.filter((collection) => collection.canGrant) ?? [],
@@ -170,7 +178,10 @@ export default function ConnectMcp() {
     grantable.length > 0 &&
     grantable.every((collection) => {
       const scopes = selection[collection.id] ?? [];
-      return allScopeIds.length > 0 && scopes.length === allScopeIds.length;
+      return (
+        readScopeIds.length > 0 &&
+        readScopeIds.every((id) => scopes.includes(id))
+      );
     });
 
   function setRow(collectionId: string, scopes: string[]) {
@@ -193,16 +204,20 @@ export default function ConnectMcp() {
 
   function toggleRow(collectionId: string) {
     const current = selection[collectionId] ?? [];
-    setRow(
-      collectionId,
-      current.length === allScopeIds.length ? [] : allScopeIds,
-    );
+    setRow(collectionId, current.length > 0 ? [] : readScopeIds);
   }
 
   function applyAll() {
-    const next: Selection = {};
-    for (const collection of grantable) next[collection.id] = allScopeIds;
-    setSelection(next);
+    setSelection((current) => {
+      const next = { ...current };
+      for (const collection of grantable) {
+        const scopes = current[collection.id] ?? [];
+        next[collection.id] = allScopeIds.filter(
+          (id) => readScopeIds.includes(id) || scopes.includes(id),
+        );
+      }
+      return next;
+    });
   }
 
   function clearAll() {
@@ -239,12 +254,11 @@ export default function ConnectMcp() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold">Connect to DEX</h1>
         <p className="text-sm text-muted-foreground">
-          Choose what this MCP client can read, collection by collection. DEX
-          only gives it the permissions you check.
+          Choose what this client can do in each collection.
         </p>
       </header>
 
@@ -274,7 +288,11 @@ export default function ConnectMcp() {
             </p>
             <div className="flex items-center gap-2">
               <Badge variant="secondary" className="text-xs">
-                Read-only
+                {selectedRows.some(([, scopes]) =>
+                  scopes.some((id) => !readScopeIds.includes(id)),
+                )
+                  ? "Includes write access"
+                  : "Read-only"}
               </Badge>
               <Button
                 type="button"
@@ -283,7 +301,7 @@ export default function ConnectMcp() {
                 disabled={phase === "submitting"}
                 onClick={allSelected ? clearAll : applyAll}
               >
-                {allSelected ? "Clear all" : "Apply to all"}
+                {allSelected ? "Clear all" : "Allow read access to all"}
               </Button>
             </div>
           </div>
@@ -292,107 +310,120 @@ export default function ConnectMcp() {
             <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search collections..."
+              aria-label="Search collections"
               value={searchQuery}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
                 setSearchQuery(event.target.value)
               }
-              className="pl-9"
+              className="h-8 pl-9"
             />
           </div>
 
-          <div className="overflow-x-auto rounded-lg border">
-            <div className="min-w-[640px]">
-              <div className="grid grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] border-b bg-muted/40">
-                <div className="px-3 py-2 text-sm font-medium">Collection</div>
+          <div className="max-h-60 overflow-auto rounded-lg border">
+            <div className="min-w-[30rem]">
+              <div
+                className="sticky top-0 z-20 grid items-center border-b bg-muted"
+                style={gridStyle}
+              >
+                <div className="sticky left-0 self-stretch bg-muted px-2.5 py-2 text-xs font-medium">
+                  Collection
+                </div>
                 {options.scopes.map((scope) => (
                   <div
                     key={scope.id}
-                    className="px-3 py-2 text-center text-sm font-medium"
+                    className="px-1.5 py-2 text-center text-xs leading-tight font-medium"
                     title={scope.description}
                   >
                     {scope.label}
                   </div>
                 ))}
               </div>
-              <ScrollArea className="h-72">
-                {filteredCollections.length === 0 ? (
-                  <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-                    No collections found
-                  </p>
-                ) : (
-                  filteredCollections.map((collection) => {
-                    const scopes = selection[collection.id] ?? [];
-                    const disabled = !collection.canGrant;
-                    return (
-                      <div
-                        key={collection.id}
-                        className={`grid grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] items-center border-b last:border-b-0 ${
-                          disabled ? "opacity-50" : ""
+              {filteredCollections.length === 0 ? (
+                <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+                  No collections found
+                </p>
+              ) : (
+                filteredCollections.map((collection) => {
+                  const scopes = selection[collection.id] ?? [];
+                  const disabled = !collection.canGrant;
+                  return (
+                    <div
+                      key={collection.id}
+                      style={gridStyle}
+                      className={`grid items-center border-b last:border-b-0 ${
+                        disabled ? "opacity-50" : ""
+                      }`}
+                    >
+                      <label
+                        className={`sticky left-0 z-10 flex min-w-0 items-center gap-2 self-stretch border-r bg-background px-2.5 py-2 ${
+                          disabled
+                            ? "cursor-not-allowed"
+                            : "cursor-pointer hover:bg-muted/40"
                         }`}
                       >
-                        <label
-                          className={`flex items-center gap-3 px-3 py-2.5 ${
-                            disabled
-                              ? "cursor-not-allowed"
-                              : "cursor-pointer hover:bg-muted/40"
-                          }`}
-                        >
-                          <Checkbox
-                            checked={!disabled && scopes.length > 0}
-                            disabled={disabled}
-                            onCheckedChange={() => toggleRow(collection.id)}
-                          />
-                          <span className="min-w-0">
-                            <span className="flex items-center gap-2">
-                              <span className="truncate text-sm font-medium">
-                                {collection.title}
-                              </span>
-                              {collection.isShared ? (
-                                <Badge variant="outline" className="text-xs">
-                                  Shared
-                                </Badge>
-                              ) : null}
+                        <Checkbox
+                          checked={!disabled && scopes.length > 0}
+                          disabled={disabled}
+                          onCheckedChange={() => toggleRow(collection.id)}
+                        />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="truncate text-sm font-medium"
+                              title={collection.title}
+                            >
+                              {collection.title}
                             </span>
-                            {disabled ? (
-                              <span className="block text-xs text-muted-foreground">
-                                Admin or owner access required
-                              </span>
+                            {collection.isShared ? (
+                              <Badge variant="outline" className="text-xs">
+                                Shared
+                              </Badge>
                             ) : null}
                           </span>
-                        </label>
-                        {options.scopes.map((scope) => (
-                          <div
-                            key={scope.id}
-                            className="flex justify-center px-3 py-2.5"
-                          >
-                            <Checkbox
-                              checked={scopes.includes(scope.id)}
-                              disabled={disabled}
-                              onCheckedChange={() =>
-                                toggleCell(collection.id, scope.id)
-                              }
-                              aria-label={`${collection.title}: ${scope.label}`}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })
-                )}
-              </ScrollArea>
+                          {disabled ? (
+                            <span className="block text-xs text-muted-foreground">
+                              Admin or owner access required
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
+                      {options.scopes.map((scope) => (
+                        <div
+                          key={scope.id}
+                          className="flex justify-center px-1.5 py-2"
+                        >
+                          <Checkbox
+                            checked={scopes.includes(scope.id)}
+                            disabled={disabled}
+                            onCheckedChange={() =>
+                              toggleCell(collection.id, scope.id)
+                            }
+                            aria-label={`${collection.title}: ${scope.label}`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
-          <ul className="space-y-1 text-xs text-muted-foreground">
-            {options.scopes.map((scope) => (
-              <li key={scope.id}>
-                <span className="font-medium text-foreground">
-                  {scope.label}:
-                </span>{" "}
-                {scope.description}
-              </li>
-            ))}
-          </ul>
+          <details className="text-xs text-muted-foreground">
+            <summary className="w-fit cursor-pointer">
+              Permission details
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {options.scopes.map((scope) => (
+                <li key={scope.id}>
+                  <span className="font-medium text-foreground">
+                    {scope.label}:
+                  </span>{" "}
+                  {scope.description}
+                </li>
+              ))}
+            </ul>
+          </details>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground">

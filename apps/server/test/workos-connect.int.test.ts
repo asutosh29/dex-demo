@@ -12,7 +12,7 @@ import {
 import { SignJWT } from "jose";
 import { eq } from "drizzle-orm";
 import { encodeWorkosGrant, workosGrantClaim } from "~/mcp/workos-consent";
-import { McpReadScope } from "~/mcp/scopes";
+import { McpScope } from "~/mcp/scopes";
 
 const staging = vi.hoisted(() => {
   const value = {
@@ -37,9 +37,9 @@ const otherUser = "another-workos-connect";
 const rootId = "00000000-0000-4000-8000-0000000000b1";
 const otherRootId = "00000000-0000-4000-8000-0000000000b2";
 const allScopes = [
-  McpReadScope.ITEMS_SEARCH,
-  McpReadScope.ITEMS_READ,
-  McpReadScope.COLLECTIONS_READ,
+  McpScope.ITEMS_SEARCH,
+  McpScope.ITEMS_READ,
+  McpScope.COLLECTIONS_READ,
 ];
 
 const requestId = "ext_auth_01J3X4Y5Z6A7B8C9D0E1F2G3H4";
@@ -166,19 +166,35 @@ it("lists grantable collections for the signed-in active user", async () => {
     ],
     scopes: [
       {
-        id: McpReadScope.ITEMS_SEARCH,
+        id: McpScope.ITEMS_SEARCH,
         label: "Search items",
         description: "Find items in this collection.",
+        write: false,
       },
       {
-        id: McpReadScope.ITEMS_READ,
+        id: McpScope.ITEMS_READ,
         label: "Read item details",
         description: "See this collection's items and fetch items by ID.",
+        write: false,
       },
       {
-        id: McpReadScope.COLLECTIONS_READ,
+        id: McpScope.COLLECTIONS_READ,
         label: "Browse collections",
         description: "List this collection and its sub-collections.",
+        write: false,
+      },
+      {
+        id: McpScope.ITEMS_WRITE,
+        label: "Add items",
+        description: "Add or link items into this collection.",
+        write: true,
+      },
+      {
+        id: McpScope.COLLECTIONS_WRITE,
+        label: "Create collections",
+        description:
+          "Create a sub-collection under this root, or create a new root collection.",
+        write: true,
       },
     ],
   });

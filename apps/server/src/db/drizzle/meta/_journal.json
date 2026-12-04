@@ -113,6 +113,13 @@
       "when": 1796034760755,
       "tag": "0015_free_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796356565989,
+      "tag": "0016_mcp_created_roots",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "~/db/client";
 import { collectionItemsTable, collectionsTable } from "~/db/schema";
 import { collectionIsAccessible } from "./access";
-import type { ReadOperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 
 /** A collection holding an item; `parent: null` means it is a root. */
 export type Placement = {
@@ -41,7 +41,7 @@ export function itemView(item: ItemFields): ItemView {
  * by item. Collections the actor can't see are never listed.
  */
 async function placementsByItem(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   itemIds: string[],
   rootFilter?: string[],
 ): Promise<Map<string, Placement[]>> {
@@ -91,7 +91,7 @@ async function placementsByItem(
  * `placements`, loaded in one query for the whole list.
  */
 export async function placedItemViews(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   items: ItemFields[],
   rootFilter?: string[],
 ): Promise<PlacedItemView[]> {

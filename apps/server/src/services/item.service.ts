@@ -9,7 +9,7 @@ import { eq, and, sql, desc, getTableColumns } from "drizzle-orm";
 import { extractOpenGraphData, getOembedData } from "./utils/ogp";
 import { parseHtmlContent } from "./utils/html-parser";
 import { WebpageTaggerAgent, WebpageTaggerAgentWithTitle } from "./agent/tag";
-import { AgentResponse } from "~/lib/types";
+import { env } from "~/lib/env";
 import z from "zod";
 import { getActor, assertCan, Action } from "./rbac";
 import { resolveCollection } from "./collection/resolve";
@@ -72,48 +72,53 @@ export class ItemService {
   async enrichUrl(url: string): Promise<ItemContent> {
     const [ogp, oembed] = await Promise.all([
       extractOpenGraphData(url),
-      getOembedData(url),
+      getOembedData(url).catch(() => null),
     ]);
-
-    const parsedData = await parseHtmlContent(url, oembed, ogp.description);
-
-    let result;
-    if (!oembed?.title && !ogp.title) {
-      result = await WebpageTaggerAgentWithTitle.generate(parsedData.content, {
-        structuredOutput: {
-          schema: z.object({
-            title: z.string(),
-            tldr: z.string(),
-            tags: z.array(z.string()),
-          }),
-        },
-      });
-    } else {
-      result = await WebpageTaggerAgent.generate(parsedData.content, {
-        structuredOutput: {
-          schema: z.object({
-            tldr: z.string(),
-            tags: z.array(z.string()),
-          }),
-        },
-      });
-    }
-
-    let agentData;
-    try {
-      agentData = result.object;
-    } catch (error) {
-      logger.warn({ err: error }, "failed to parse agent data JSON");
-    }
-
-    const { title: agentTitle, tldr, tags } = agentData as AgentResponse;
-    return {
-      title: (oembed?.title || ogp.title || agentTitle)!,
-      image: ((oembed?.thumbnail_url || ogp.image) as string) || null,
+    const pageTitle = oembed?.title || ogp.title;
+    const description = ogp.description || oembed?.description || "";
+    const fallback: ItemContent = {
+      title: pageTitle || url,
+      image:
+        typeof oembed?.thumbnail_url === "string"
+          ? oembed.thumbnail_url
+          : ogp.image || null,
       favicon: ogp.favicon ?? null,
-      tldr,
-      tags,
+      tldr: description,
+      tags: [],
     };
+    if (!env.GROQ_API_KEY) return fallback;
+
+    try {
+      const { content } = await parseHtmlContent(url, oembed, ogp.description);
+      const metadataSchema = z.object({
+        tldr: z.string(),
+        tags: z.array(z.string()),
+      });
+      const agent = pageTitle
+        ? WebpageTaggerAgent
+        : WebpageTaggerAgentWithTitle;
+      const schema = pageTitle
+        ? metadataSchema
+        : metadataSchema.extend({ title: z.string() });
+      const result = await agent.generate(content, {
+        structuredOutput: { schema },
+      });
+      const metadata = metadataSchema
+        .extend({ title: z.string().optional() })
+        .parse(result.object);
+      return {
+        ...fallback,
+        title: pageTitle || metadata.title || url,
+        tldr: metadata.tldr,
+        tags: metadata.tags,
+      };
+    } catch (error) {
+      logger.warn(
+        { errorType: error instanceof Error ? error.name : "unknown" },
+        "item enrichment failed; saving with available metadata",
+      );
+      return fallback;
+    }
   }
 
   /**

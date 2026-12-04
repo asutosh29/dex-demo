@@ -3,7 +3,7 @@ import { and, desc, sql } from "drizzle-orm";
 import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
-import type { ReadOperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
 import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
@@ -45,7 +45,7 @@ export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
  * limited to an API key's scope. Best matches first, item id as tiebreak.
  */
 export async function searchItems(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   input: SearchItemsInput,
   rootFilter?: string[],
 ): Promise<

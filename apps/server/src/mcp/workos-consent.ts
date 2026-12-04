@@ -1,10 +1,11 @@
 import { canManageApiKeyAccess, type Role } from "~/services/rbac";
 import { collectionService } from "~/services/collection.service";
 import {
-  isMcpReadScope,
-  McpReadScope,
-  McpReadScopes,
-  type McpReadScope as McpReadScopeValue,
+  isMcpScope,
+  isMcpWriteScope,
+  McpScope,
+  McpScopes,
+  type McpScope as McpScopeValue,
 } from "./scopes";
 
 /** The single signed claim that carries the grant chosen on DEX. */
@@ -16,21 +17,25 @@ const maxEncodedLength = 4096;
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const scopeLetters: Record<McpReadScopeValue, string> = {
-  [McpReadScope.ITEMS_SEARCH]: "s",
-  [McpReadScope.ITEMS_READ]: "r",
-  [McpReadScope.COLLECTIONS_READ]: "c",
+const scopeLetters: Record<McpScopeValue, string> = {
+  [McpScope.ITEMS_SEARCH]: "s",
+  [McpScope.ITEMS_READ]: "r",
+  [McpScope.COLLECTIONS_READ]: "c",
+  [McpScope.ITEMS_WRITE]: "w",
+  [McpScope.COLLECTIONS_WRITE]: "m",
 };
 
-const letterScopes: Record<string, McpReadScopeValue> = {
-  s: McpReadScope.ITEMS_SEARCH,
-  r: McpReadScope.ITEMS_READ,
-  c: McpReadScope.COLLECTIONS_READ,
+const letterScopes: Record<string, McpScopeValue> = {
+  s: McpScope.ITEMS_SEARCH,
+  r: McpScope.ITEMS_READ,
+  c: McpScope.COLLECTIONS_READ,
+  w: McpScope.ITEMS_WRITE,
+  m: McpScope.COLLECTIONS_WRITE,
 };
 
 export type CollectionGrant = {
   collectionId: string;
-  scopes: McpReadScopeValue[];
+  scopes: McpScopeValue[];
 };
 
 export type WorkosGrant = {
@@ -77,14 +82,12 @@ export async function listWorkosUserCollections(
 }
 
 /** Canonical scope order, keeping only the requested valid scopes. */
-function canonicalScopeIds(ids: string[]): McpReadScopeValue[] {
-  return McpReadScopes.map((scope) => scope.id).filter((id) =>
-    ids.includes(id),
-  );
+function canonicalScopeIds(ids: string[]): McpScopeValue[] {
+  return McpScopes.map((scope) => scope.id).filter((id) => ids.includes(id));
 }
 
-function toLetters(scopes: McpReadScopeValue[]): string {
-  return McpReadScopes.map((scope) => scope.id)
+function toLetters(scopes: McpScopeValue[]): string {
+  return McpScopes.map((scope) => scope.id)
     .filter((id) => scopes.includes(id))
     .map((id) => scopeLetters[id])
     .join("");
@@ -117,7 +120,7 @@ export function validateWorkosGrantSelection(
     ) {
       return null;
     }
-    if (!row.scopes.every(isMcpReadScope)) return null;
+    if (!row.scopes.every(isMcpScope)) return null;
     rows.push({ collectionId: row.id, scopes: canonicalScopeIds(row.scopes) });
   }
 
@@ -140,6 +143,8 @@ export function workosGrantIsAccessible(
     grant.collections.every(
       (row) =>
         row.scopes.length > 0 &&
+        new Set(row.scopes).size === row.scopes.length &&
+        row.scopes.every(isMcpScope) &&
         uuidPattern.test(row.collectionId) &&
         memberOf.has(row.collectionId),
     )
@@ -183,7 +188,7 @@ export function decodeWorkosGrant(value: unknown): WorkosGrant | null {
 
     collections.push({
       collectionId,
-      scopes: canonicalScopeIds(decoded as McpReadScopeValue[]),
+      scopes: canonicalScopeIds(decoded as McpScopeValue[]),
     });
   }
 
@@ -199,9 +204,13 @@ export function buildWorkosGrantOption(
   grant: WorkosGrant,
 ): WorkosConsentOption {
   const count = grant.collections.length;
-  const allFull = grant.collections.every(
-    (row) => row.scopes.length === McpReadScopes.length,
+  const hasWrite = grant.collections.some((row) =>
+    row.scopes.some(isMcpWriteScope),
   );
+  const canCreateCollections = grant.collections.some((row) =>
+    row.scopes.includes(McpScope.COLLECTIONS_WRITE),
+  );
+  const plural = count === 1 ? "" : "s";
   return {
     claim: workosGrantClaim,
     type: "enum",
@@ -209,9 +218,11 @@ export function buildWorkosGrantOption(
     choices: [
       {
         value: encodeWorkosGrant(grant),
-        label: allFull
-          ? `Allow read-only access to ${count} collection${count === 1 ? "" : "s"}`
-          : `Allow access to ${count} collection${count === 1 ? "" : "s"} with per-collection permissions`,
+        label: canCreateCollections
+          ? `Allow configured access to ${count} collection${plural} and creation of new root collections`
+          : hasWrite
+            ? `Allow configured access, including saving links, to ${count} collection${plural}`
+            : `Allow read-only access to ${count} collection${plural}`,
       },
     ],
   };

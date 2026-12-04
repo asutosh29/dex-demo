@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "async_hooks";
 import type { ApiKeyActor } from "~/services/rbac";
 
-import type { ScopedReadActor } from "~/services/dex/actor";
+import type { ScopedActor } from "~/services/dex/actor";
 
 export interface McpRequestContext {
-  actor: ApiKeyActor | ScopedReadActor;
+  actor: ApiKeyActor | ScopedActor;
 }
 
 // AsyncLocalStorage maintains request-scoped context across async calls
@@ -24,13 +24,6 @@ export const getMcpContext = (): McpRequestContext => {
   }
   return context;
 };
-
-export function getMcpApiKeyActor(): ApiKeyActor {
-  const { actor } = getMcpContext();
-  if (actor.type !== "api_key")
-    throw new Error("This tool requires an API key");
-  return actor;
-}
 
 /**
  * Run a function with MCP request context available

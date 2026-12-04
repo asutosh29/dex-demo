@@ -6,14 +6,14 @@ import {
   itemsTable,
   userCollectionsTable,
 } from "~/db/schema";
-import { collectionScopeIds, type ReadOperationActor } from "./actor";
+import { collectionScopeIds, type AccessActor } from "./actor";
 import { noAccessibleCollection } from "./errors";
 
 /*
  * The one access rule for agent and MCP tools: the actor sees a collection
  * when its root has a `user_collections` row for the actor's user (any role),
  * narrowed by an API key's scope (a set of root ids) or, for an OAuth
- * connection, by the root ids granted for the read scope being exercised.
+ * connection, by the root ids granted for the scope being exercised.
  * Sub-collections come in through the indexed `parent_id`; an item is visible
  * when it sits in any of these collections.
  */
@@ -24,10 +24,10 @@ import { noAccessibleCollection } from "./errors";
  * scope; chat and API-key callers omit it and keep their current behavior.
  */
 function effectiveRoots(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   rootFilter?: string[],
 ): string[] | undefined {
-  // An OAuth connection only ever sees the roots granted for the read scope
+  // An OAuth connection only ever sees the roots granted for the scope
   // being exercised. Without one it sees nothing, so a service that forgets
   // to pass a filter cannot fall back to every granted collection.
   if (actor.type === "oauth") return rootFilter ?? [];
@@ -40,7 +40,7 @@ function effectiveRoots(
 }
 
 /** Root ids the actor is a member of, narrowed by scope (a subquery). */
-function accessibleRootIds(actor: ReadOperationActor, rootFilter?: string[]) {
+function accessibleRootIds(actor: AccessActor, rootFilter?: string[]) {
   const roots = effectiveRoots(actor, rootFilter);
   return db
     .select({ id: userCollectionsTable.collectionId })
@@ -55,7 +55,7 @@ function accessibleRootIds(actor: ReadOperationActor, rootFilter?: string[]) {
 
 /** Condition on `collectionsTable`: an accessible root or sub-collection. */
 export function collectionIsAccessible(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   rootFilter?: string[],
 ): SQL {
   const roots = accessibleRootIds(actor, rootFilter);
@@ -73,7 +73,7 @@ export type AccessibleCollection = {
 
 /** Every collection the actor can see, roots first. */
 export async function accessibleCollections(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   rootFilter?: string[],
 ): Promise<AccessibleCollection[]> {
   const rows = await db
@@ -92,7 +92,7 @@ export async function accessibleCollections(
 
 /** Whether the actor can see `collectionId` (a root or a sub-collection). */
 export async function canAccessCollection(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   collectionId: string,
   rootFilter?: string[],
 ): Promise<boolean> {
@@ -114,7 +114,7 @@ export async function canAccessCollection(
  * actor can see.
  */
 export function itemIsAccessible(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   rootFilter?: string[],
 ): SQL {
   return exists(
@@ -139,7 +139,7 @@ export function itemIsAccessible(
  * missing collection and an inaccessible one get the same answer.
  */
 export async function assertCanAccessCollection(
-  actor: ReadOperationActor,
+  actor: AccessActor,
   collectionId: string,
   rootFilter?: string[],
 ): Promise<void> {

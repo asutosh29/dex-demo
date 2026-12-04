@@ -4,6 +4,7 @@ import {
   collectionItemsTable,
   userCollectionsTable,
   itemsTable,
+  mcpCreatedRoots,
   user,
 } from "~/db/schema";
 import {
@@ -36,7 +37,15 @@ export class CollectionService {
    * becomes a sub-collection (one level only). Membership is inherited from
    * the parent, so no user_collections row is created for children.
    */
-  async createCollection(userId: string, title: string, parentId?: string) {
+  async createCollection(
+    userId: string,
+    title: string,
+    parentId?: string,
+    connection?: Pick<
+      typeof mcpCreatedRoots.$inferInsert,
+      "issuer" | "consentId"
+    >,
+  ) {
     if (parentId) {
       const parent = await resolveCollection(parentId);
       if (!parent.isRoot) {
@@ -75,6 +84,14 @@ export class CollectionService {
         collectionId: collection.id,
         role: "owner",
       });
+
+      if (connection) {
+        await tx.insert(mcpCreatedRoots).values({
+          collectionId: collection.id,
+          userId,
+          ...connection,
+        });
+      }
 
       return collection;
     });

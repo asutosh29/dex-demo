@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getItemsById, getItemsByIdTool } from "~/services/dex/get-items-by-id";
 import { getMcpContext } from "../context";
-import { mcpRootFilter } from "../read-access";
-import { McpReadScope } from "../scopes";
+import { mcpRootFilter } from "../scope-access";
+import { McpScope } from "../scopes";
 import { runMcpTool } from "./result";
 
 export function registerGetItemsById(server: McpServer) {
@@ -16,11 +16,7 @@ export function registerGetItemsById(server: McpServer) {
     async (input) => {
       const actor = getMcpContext().actor;
       return runMcpTool(getItemsByIdTool.name, () =>
-        getItemsById(
-          actor,
-          input,
-          mcpRootFilter(actor, McpReadScope.ITEMS_READ),
-        ),
+        getItemsById(actor, input, mcpRootFilter(actor, McpScope.ITEMS_READ)),
       );
     },
   );

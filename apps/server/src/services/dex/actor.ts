@@ -5,21 +5,22 @@ import type { ApiKeyActor } from "~/services/rbac/types";
  * - `user`: a signed-in user (the chat agent). Collection-level permissions
  *   are checked by the services through `getActor`/`assertCan`.
  * - `api_key`: an MCP API key, carrying its mode and collection scope.
- * - `oauth`: a WorkOS MCP connection, carrying the root collections it may
- *   read and the roots allowed for each opaque read-scope key.
+ * - `oauth`: a WorkOS MCP connection, carrying the roots allowed for each
+ *   opaque scope key.
  */
 export type OperationUserActor = { type: "user"; userId: string };
 export type OperationActor = OperationUserActor | ApiKeyActor;
-export type ScopedReadActor = {
+export type ScopedActor = {
   type: "oauth";
   userId: string;
+  connection: { issuer: string; consentId: string };
   /**
-   * Root collection IDs per read-scope key. The MCP layer owns the keys; the
+   * Root collection IDs per scope key. The MCP layer owns the keys; the
    * Dex access helpers only receive the matching root filter.
    */
   rootsByScope: Record<string, string[]>;
 };
-export type ReadOperationActor = OperationActor | ScopedReadActor;
+export type AccessActor = OperationActor | ScopedActor;
 
 export function userActor(userId: string): OperationUserActor {
   return { type: "user", userId };

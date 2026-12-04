@@ -8,7 +8,7 @@ import { itemService, type ItemPlacement } from "~/services/item.service";
 import { Action, can, getActor } from "~/services/rbac";
 import { forbidden } from "~/services/rbac/errors";
 import { assertCanAccessCollection, itemIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { checkCollectionId, checkUrl } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
 import { ok, type OperationResult } from "./result";
@@ -49,8 +49,10 @@ type Item = typeof itemsTable.$inferSelect;
  * is fetched and tagged before that, outside the lock.
  */
 export async function addItemToCollection(
-  actor: OperationActor,
+  actor: AccessActor,
   input: AddItemToCollectionInput,
+  rootFilter?: string[],
+  sourceRoots = rootFilter,
 ): Promise<
   OperationResult<{
     success: true;
@@ -60,7 +62,7 @@ export async function addItemToCollection(
 > {
   const collectionId = checkCollectionId("collectionId", input.collectionId);
   const url = checkUrl("url", input.url);
-  await assertCanAccessCollection(actor, collectionId);
+  await assertCanAccessCollection(actor, collectionId, rootFilter);
 
   const { rootId } = await resolveCollection(collectionId);
   // The member's role always applies; an API key's own grant narrows it.
@@ -77,10 +79,10 @@ export async function addItemToCollection(
   const placement: ItemPlacement = { collectionId, rootId };
 
   const { item, alreadyExisted } =
-    (await linkVisibleItem(db, actor, url, placement)) ??
-    (await createOnce(actor, url, placement));
+    (await linkVisibleItem(db, actor, url, placement, sourceRoots)) ??
+    (await createOnce(actor, url, placement, sourceRoots));
 
-  const [view] = await placedItemViews(actor, [item]);
+  const [view] = await placedItemViews(actor, [item], rootFilter);
   return ok({ success: true as const, alreadyExisted, item: view });
 }
 
@@ -90,15 +92,17 @@ export async function addItemToCollection(
  */
 async function linkVisibleItem(
   executor: Executor,
-  actor: OperationActor,
+  actor: AccessActor,
   url: string,
   placement: ItemPlacement,
+  rootFilter?: string[],
 ): Promise<{ item: Item; alreadyExisted: true } | undefined> {
   const existing = await visibleItemWithUrl(
     executor,
     actor,
     url,
     placement.collectionId,
+    rootFilter,
   );
   if (!existing) return undefined;
   await executor.transaction((tx) =>
@@ -112,9 +116,10 @@ async function linkVisibleItem(
  * then that item is linked instead.
  */
 async function createOnce(
-  actor: OperationActor,
+  actor: AccessActor,
   url: string,
   placement: ItemPlacement,
+  rootFilter?: string[],
 ): Promise<{ item: Item; alreadyExisted: boolean }> {
   const content = await itemService.enrichUrl(url);
   const lockKey = `item-url:${url}`;
@@ -122,7 +127,7 @@ async function createOnce(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
     );
-    const raced = await linkVisibleItem(tx, actor, url, placement);
+    const raced = await linkVisibleItem(tx, actor, url, placement, rootFilter);
     if (raced) return raced;
     const item = await itemService.insertItem(
       tx,
@@ -141,9 +146,10 @@ async function createOnce(
  */
 async function visibleItemWithUrl(
   executor: Executor,
-  actor: OperationActor,
+  actor: AccessActor,
   url: string,
   collectionId: string,
+  rootFilter?: string[],
 ): Promise<Item | undefined> {
   const inTarget = sql<boolean>`exists (
     select 1 from ${collectionItemsTable}
@@ -153,7 +159,7 @@ async function visibleItemWithUrl(
   const [item] = await executor
     .select()
     .from(itemsTable)
-    .where(and(eq(itemsTable.url, url), itemIsAccessible(actor)))
+    .where(and(eq(itemsTable.url, url), itemIsAccessible(actor, rootFilter)))
     .orderBy(desc(inTarget), asc(itemsTable.id))
     .limit(1);
   return item;

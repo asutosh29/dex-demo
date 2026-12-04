@@ -4,8 +4,8 @@ import {
   getCollectionItemsTool,
 } from "~/services/dex/get-collection-items";
 import { getMcpContext } from "../context";
-import { mcpRootFilter } from "../read-access";
-import { McpReadScope } from "../scopes";
+import { mcpRootFilter } from "../scope-access";
+import { McpScope } from "../scopes";
 import { runMcpTool } from "./result";
 
 export function registerGetCollectionItems(server: McpServer) {
@@ -13,6 +13,7 @@ export function registerGetCollectionItems(server: McpServer) {
     getCollectionItemsTool.name,
     {
       description: getCollectionItemsTool.description,
+      annotations: { readOnlyHint: true },
       inputSchema: getCollectionItemsTool.inputSchema,
     },
     async (input) => {
@@ -21,7 +22,7 @@ export function registerGetCollectionItems(server: McpServer) {
         getCollectionItems(
           actor,
           input,
-          mcpRootFilter(actor, McpReadScope.ITEMS_READ),
+          mcpRootFilter(actor, McpScope.ITEMS_READ),
         ),
       );
     },

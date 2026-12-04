@@ -1,41 +1,61 @@
 /**
- * Read-only permissions an OAuth MCP connection can request. The connection
- * portal shows these as grid columns, and the MCP server registers a tool only
- * when at least one granted collection includes the matching scope.
+ * Permissions an OAuth MCP connection can request. The connection portal shows
+ * these as grid columns, and the MCP server registers a tool only when at least
+ * one granted collection includes the matching scope.
  *
  * This lives outside `services/rbac` on purpose: roles and API-key permissions
- * are the app's RBAC, while these are the WorkOS MCP pilot's read scopes.
+ * are the app's RBAC, while these are the WorkOS MCP pilot's scopes. A scope
+ * says what the client may do; the user's role still decides whether they may
+ * do it at all.
  */
-export const McpReadScope = {
+export const McpScope = {
   ITEMS_SEARCH: "items:search",
   ITEMS_READ: "items:read",
   COLLECTIONS_READ: "collections:read",
+  ITEMS_WRITE: "items:write",
+  COLLECTIONS_WRITE: "collections:write",
 } as const;
 
-export type McpReadScope = (typeof McpReadScope)[keyof typeof McpReadScope];
+export type McpScope = (typeof McpScope)[keyof typeof McpScope];
 
-export const McpReadScopes = [
+export const McpScopes = [
   {
-    id: McpReadScope.ITEMS_SEARCH,
+    id: McpScope.ITEMS_SEARCH,
     label: "Search items",
     description: "Find items in this collection.",
   },
   {
-    id: McpReadScope.ITEMS_READ,
+    id: McpScope.ITEMS_READ,
     label: "Read item details",
     description: "See this collection's items and fetch items by ID.",
   },
   {
-    id: McpReadScope.COLLECTIONS_READ,
+    id: McpScope.COLLECTIONS_READ,
     label: "Browse collections",
     description: "List this collection and its sub-collections.",
   },
+  {
+    id: McpScope.ITEMS_WRITE,
+    label: "Add items",
+    description: "Add or link items into this collection.",
+  },
+  {
+    id: McpScope.COLLECTIONS_WRITE,
+    label: "Create collections",
+    description:
+      "Create a sub-collection under this root, or create a new root collection.",
+  },
 ] as const satisfies ReadonlyArray<{
-  id: McpReadScope;
+  id: McpScope;
   label: string;
   description: string;
 }>;
 
-export function isMcpReadScope(value: string): value is McpReadScope {
-  return McpReadScopes.some((scope) => scope.id === value);
+export function isMcpScope(value: string): value is McpScope {
+  return McpScopes.some((scope) => scope.id === value);
+}
+
+/** Whether a scope lets the connection change data. */
+export function isMcpWriteScope(scope: McpScope): boolean {
+  return scope === McpScope.ITEMS_WRITE || scope === McpScope.COLLECTIONS_WRITE;
 }
