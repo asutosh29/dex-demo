@@ -4,6 +4,8 @@ import {
   viewCollectionsTool,
 } from "~/services/dex/view-collections";
 import { getMcpContext } from "../context";
+import { mcpRootFilter } from "../read-access";
+import { McpReadScope } from "../scopes";
 import { runMcpTool } from "./result";
 
 export function registerViewCollections(server: McpServer) {
@@ -13,9 +15,14 @@ export function registerViewCollections(server: McpServer) {
       description: viewCollectionsTool.description,
       inputSchema: viewCollectionsTool.inputSchema,
     },
-    async () =>
-      runMcpTool(viewCollectionsTool.name, () =>
-        viewCollections(getMcpContext().actor),
-      ),
+    async () => {
+      const actor = getMcpContext().actor;
+      return runMcpTool(viewCollectionsTool.name, () =>
+        viewCollections(
+          actor,
+          mcpRootFilter(actor, McpReadScope.COLLECTIONS_READ),
+        ),
+      );
+    },
   );
 }

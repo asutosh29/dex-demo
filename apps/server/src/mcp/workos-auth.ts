@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
 import type { ScopedReadActor } from "~/services/dex/actor";
-import { isMcpReadScope } from "~/services/rbac/helpers";
+import { McpReadScopes } from "./scopes";
 import {
   decodeWorkosGrant,
   listWorkosUserCollections,
@@ -46,15 +46,20 @@ export async function validateWorkosBearer(
     const collections = await listWorkosUserCollections(activeUser.id);
     if (!workosGrantIsAccessible(collections, grant)) return null;
 
-    const scopes = grant.scopes.filter(isMcpReadScope);
-    if (scopes.length !== grant.scopes.length || scopes.length === 0) {
+    const rootsByScope: Record<string, string[]> = {};
+    for (const scope of McpReadScopes) {
+      rootsByScope[scope.id] = grant.collections
+        .filter((row) => row.scopes.includes(scope.id))
+        .map((row) => row.collectionId);
+    }
+    if (!McpReadScopes.some((scope) => rootsByScope[scope.id].length > 0)) {
       return null;
     }
+
     return {
       type: "oauth",
       userId: activeUser.id,
-      collectionIds: grant.collectionIds,
-      scopes,
+      rootsByScope,
     };
   } catch {
     return null;

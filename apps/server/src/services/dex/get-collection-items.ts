@@ -60,6 +60,7 @@ export type GetCollectionItemsInput = z.infer<
 export async function getCollectionItems(
   actor: ReadOperationActor,
   input: GetCollectionItemsInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     success: true;
@@ -80,7 +81,7 @@ export async function getCollectionItems(
   const after = input.cursor
     ? decodeCollectionCursor(input.cursor, collectionId)
     : undefined;
-  await assertCanAccessCollection(actor, collectionId);
+  await assertCanAccessCollection(actor, collectionId, rootFilter);
 
   const [collection] = await db
     .select({
@@ -162,7 +163,7 @@ export async function getCollectionItems(
       title: collection.title,
       role: membership?.role ?? null,
       resultCount: page.length,
-      items: await placedItemViews(actor, page),
+      items: await placedItemViews(actor, page, rootFilter),
     },
   });
 }

@@ -13,7 +13,7 @@ import { registerGetCollectionItems } from "./tools/get-collection-items";
 import { registerGetItemsById } from "./tools/get-items-by-id";
 import { registerSearchItems } from "./tools/search-items";
 import { registerViewCollections } from "./tools/view-collections";
-import { McpReadScope } from "~/services/rbac";
+import { McpReadScope, McpReadScopes } from "./scopes";
 import { logger } from "~/lib/logger";
 
 export const createMcpServer = (
@@ -33,15 +33,20 @@ export const createMcpServer = (
   );
 
   if (actor.type === "oauth") {
-    if (actor.scopes.includes(McpReadScope.ITEMS_SEARCH)) {
+    const scopes = new Set(
+      McpReadScopes.filter(
+        (scope) => (actor.rootsByScope[scope.id] ?? []).length > 0,
+      ).map((scope) => scope.id),
+    );
+    if (scopes.has(McpReadScope.ITEMS_SEARCH)) {
       registerSearchItems(server);
     }
-    if (actor.scopes.includes(McpReadScope.ITEMS_READ)) {
+    if (scopes.has(McpReadScope.ITEMS_READ)) {
       registerGetItemsById(server);
-    }
-    if (actor.scopes.includes(McpReadScope.COLLECTIONS_READ)) {
-      registerViewCollections(server);
       registerGetCollectionItems(server);
+    }
+    if (scopes.has(McpReadScope.COLLECTIONS_READ)) {
+      registerViewCollections(server);
     }
     return server;
   }

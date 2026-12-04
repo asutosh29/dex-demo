@@ -16,6 +16,7 @@ export const viewCollectionsTool = {
  */
 export async function viewCollections(
   actor: ReadOperationActor,
+  rootFilter?: string[],
 ): Promise<OperationResult<{ collections: AccessibleCollection[] }>> {
-  return ok({ collections: await accessibleCollections(actor) });
+  return ok({ collections: await accessibleCollections(actor, rootFilter) });
 }

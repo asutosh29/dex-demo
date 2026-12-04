@@ -857,10 +857,11 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the HTTPS issuer), and `MCP_RESOURCE_URL` (the public HTTPS `/mcp` URL). Any active DEX user can connect a WorkOS-enabled MCP client; there is no demo-user allowlist.
 
 - `GET /.well-known/oauth-protected-resource/mcp` publicly advertises the protected resource and its WorkOS authorization server when the pilot is enabled.
-- `/connect/mcp` is the browser handoff. After signing in, the user picks the root collections and read scopes the client may use. DEX validates the selection against the user's memberships and roles, then asks WorkOS to complete the connection with a single signed consent option.
-- `POST /api/mcp/connect` accepts `{ externalAuthId }` to start a transaction and `{ collections, scopes }` to complete one. The completion cookie is single-use and expires after five minutes.
+- `/connect/mcp` is the browser handoff. After signing in, the user checks read scopes per root collection in a scope grid (all checked by default, subject to the same admin/owner rule as API-key creation). DEX validates the selection against the user's memberships and roles, then asks WorkOS to complete the connection with a single signed consent option that names the collection count.
+- `POST /api/mcp/connect` accepts `{ externalAuthId }` to start a transaction and `{ collections: [{ id, scopes }] }` to complete one, with 1–25 root collections and at least one scope per row. The completion cookie is single-use and expires after five minutes.
 - A `Bearer` token is accepted only when its WorkOS signature, issuer, audience, subject, and signed grant are valid, and the user is still active and still a member of every granted collection. Access is re-checked on every request, so losing a membership revokes it immediately.
-- The granted read scopes decide which tools are registered: `items:search` (`search_items`), `items:read` (`get_items_by_id`), and `collections:read` (`view_collections`, `get_collection_items`). Write tools are not exposed to OAuth connections.
+- Each granted collection carries its own scopes, and every read tool is filtered to the collections that grant the scope it needs: `items:search` (`search_items`), `items:read` (`get_items_by_id`, `get_collection_items`), and `collections:read` (`view_collections`). A tool is advertised when at least one collection grants its scope, but a call only sees the roots that grant it. Sub-collections inherit their root's scopes. Write tools are not exposed to OAuth connections.
+- Grant shape: `v2|<collection-id>:<letters>,...` where the letters are `s` (search), `r` (read), `c` (browse), sorted by collection ID and canonical scope order. Connections made against the earlier global-scope format must reconnect.
 
 ### Available Tools
 

@@ -32,6 +32,7 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 export async function getItemsById(
   actor: ReadOperationActor,
   input: GetItemsByIdInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     success: true;
@@ -44,13 +45,15 @@ export async function getItemsById(
   const items = await db
     .select()
     .from(itemsTable)
-    .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+    .where(
+      and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor, rootFilter)),
+    );
   const found = new Map(items.map((item) => [item.id, item]));
   const ordered = itemIds.flatMap((id) => found.get(id) ?? []);
   return ok({
     success: true as const,
     resultCount: ordered.length,
-    items: await placedItemViews(actor, ordered),
+    items: await placedItemViews(actor, ordered, rootFilter),
     notFound: itemIds.filter((id) => !found.has(id)),
   });
 }

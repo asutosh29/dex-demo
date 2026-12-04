@@ -12,7 +12,7 @@ import {
 import { SignJWT } from "jose";
 import { eq } from "drizzle-orm";
 import { encodeWorkosGrant, workosGrantClaim } from "~/mcp/workos-consent";
-import { McpReadScope } from "~/services/rbac";
+import { McpReadScope } from "~/mcp/scopes";
 
 const staging = vi.hoisted(() => {
   const value = {
@@ -168,17 +168,17 @@ it("lists grantable collections for the signed-in active user", async () => {
       {
         id: McpReadScope.ITEMS_SEARCH,
         label: "Search items",
-        description: "Find items across the selected collections.",
+        description: "Find items in this collection.",
       },
       {
         id: McpReadScope.ITEMS_READ,
         label: "Read item details",
-        description: "Fetch items by ID, including their titles and links.",
+        description: "See this collection's items and fetch items by ID.",
       },
       {
         id: McpReadScope.COLLECTIONS_READ,
         label: "Browse collections",
-        description: "List the selected collections and the items inside them.",
+        description: "List this collection and its sub-collections.",
       },
     ],
   });
@@ -193,7 +193,9 @@ it.each([completionUri, externalCallbackUri])(
     const completion = vi.fn(async (url: string, init: RequestInit) => {
       expect(url).toBe("https://api.workos.com/authkit/oauth2/complete");
       expect(JSON.parse(String(init.body))).toEqual(
-        completionBody({ collectionIds: [rootId], scopes: allScopes }),
+        completionBody({
+          collections: [{ collectionId: rootId, scopes: allScopes }],
+        }),
       );
       return Response.json({ redirect_uri: redirectUri });
     });
@@ -204,7 +206,9 @@ it.each([completionUri, externalCallbackUri])(
     const cookie = cookieHeader(started);
     expect(started.headers.getSetCookie()[0]).not.toContain(requestId);
 
-    const body = { collections: [rootId], scopes: allScopes };
+    const body = {
+      collections: [{ id: rootId, scopes: allScopes }],
+    };
     expect((await connect(app, body)).status).toBe(401);
     expect((await connect(app, body, headers)).status).toBe(400);
     expect(completion).not.toHaveBeenCalled();
@@ -233,19 +237,24 @@ it("drops a selection the user cannot grant", async () => {
     (
       await connect(
         app,
-        { collections: [otherRootId], scopes: allScopes },
+        {
+          collections: [{ id: otherRootId, scopes: allScopes }],
+        },
         headers,
       )
     ).status,
   ).toBe(400);
   expect(
-    (await connect(app, { collections: [rootId], scopes: [] }, headers)).status,
+    (await connect(app, { collections: [{ id: rootId, scopes: [] }] }, headers))
+      .status,
   ).toBe(400);
   expect(
     (
       await connect(
         app,
-        { collections: [rootId], scopes: ["admin:everything"] },
+        {
+          collections: [{ id: rootId, scopes: ["admin:everything"] }],
+        },
         headers,
       )
     ).status,
@@ -268,7 +277,7 @@ it("lets any active user with their own collection connect", async () => {
   headers.append("Cookie", cookieHeader(started));
   const resumed = await connect(
     app,
-    { collections: [otherRootId], scopes: allScopes },
+    { collections: [{ id: otherRootId, scopes: allScopes }] },
     headers,
   );
   expect(resumed.status).toBe(200);
@@ -384,7 +393,7 @@ it("rejects foreign initiation and cross-origin completion redirects", async () 
   headers.append("Cookie", cookieHeader(started));
   const completion = await connect(
     app,
-    { collections: [rootId], scopes: allScopes },
+    { collections: [{ id: rootId, scopes: allScopes }] },
     headers,
   );
   expect(completion.status).toBe(502);

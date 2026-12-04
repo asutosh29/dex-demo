@@ -43,6 +43,7 @@ export function itemView(item: ItemFields): ItemView {
 async function placementsByItem(
   actor: ReadOperationActor,
   itemIds: string[],
+  rootFilter?: string[],
 ): Promise<Map<string, Placement[]>> {
   const byItem = new Map<string, Placement[]>();
   if (itemIds.length === 0) return byItem;
@@ -65,7 +66,7 @@ async function placementsByItem(
     .where(
       and(
         inArray(collectionItemsTable.itemId, itemIds),
-        collectionIsAccessible(actor),
+        collectionIsAccessible(actor, rootFilter),
       ),
     )
     .orderBy(asc(collectionsTable.id));
@@ -92,10 +93,12 @@ async function placementsByItem(
 export async function placedItemViews(
   actor: ReadOperationActor,
   items: ItemFields[],
+  rootFilter?: string[],
 ): Promise<PlacedItemView[]> {
   const byItem = await placementsByItem(
     actor,
     items.map((i) => i.id),
+    rootFilter,
   );
   return items.map((item) => ({
     ...itemView(item),

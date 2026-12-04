@@ -47,6 +47,7 @@ export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
 export async function searchItems(
   actor: ReadOperationActor,
   input: SearchItemsInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     query: string;
@@ -79,7 +80,7 @@ export async function searchItems(
     .where(
       and(
         sql`${itemsTable.searchVector} @@ ${tsQuery}`,
-        itemIsAccessible(actor),
+        itemIsAccessible(actor, rootFilter),
         after
           ? sql`(${rank}, ${itemsTable.id}) < (${after.sortKey}::real, ${after.itemId})`
           : undefined,
@@ -100,7 +101,7 @@ export async function searchItems(
     query,
     resultCount: page.length,
     ...pageNote(page.length, hasMore),
-    items: await placedItemViews(actor, page),
+    items: await placedItemViews(actor, page, rootFilter),
     pagination: { hasMore, nextCursor },
   });
 }

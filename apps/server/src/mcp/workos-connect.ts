@@ -5,10 +5,11 @@ import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { env } from "~/lib/env";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
-import { McpReadScopes } from "~/services/rbac";
+import { McpReadScopes } from "./scopes";
 import {
   buildWorkosGrantOption,
   listWorkosUserCollections,
+  maxWorkosGrantCollections,
   validateWorkosGrantSelection,
 } from "./workos-consent";
 
@@ -24,8 +25,18 @@ const startSchema = z.strictObject({
   externalAuthId: z.string().regex(/^[A-Za-z0-9_-]{16,200}$/),
 });
 const completeSchema = z.strictObject({
-  collections: z.array(z.string().min(1).max(100)).min(1).max(50),
-  scopes: z.array(z.string().min(1).max(50)).min(1).max(McpReadScopes.length),
+  collections: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        scopes: z
+          .array(z.string().min(1).max(50))
+          .min(1)
+          .max(McpReadScopes.length),
+      }),
+    )
+    .min(1)
+    .max(maxWorkosGrantCollections),
 });
 const bodySchema = z.union([startSchema, completeSchema]);
 const completionSchema = z.object({ redirect_uri: z.url() });
@@ -136,7 +147,6 @@ export const workosConnect = new Hono()
     const grant = validateWorkosGrantSelection(
       collections,
       body.data.collections,
-      body.data.scopes,
     );
     if (!grant) {
       return c.json(

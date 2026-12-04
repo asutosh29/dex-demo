@@ -11,11 +11,12 @@ import {
   userCollectionsTable,
 } from "~/db/schema";
 import {
+  decodeWorkosGrant,
   encodeWorkosGrant,
   workosGrantClaim,
   type WorkosGrant,
 } from "~/mcp/workos-consent";
-import { McpReadScope } from "~/services/rbac";
+import { McpReadScope } from "~/mcp/scopes";
 import { createMcpApiKey } from "./helpers/auth";
 import { rpcMessage } from "./helpers/mcp";
 
@@ -44,10 +45,18 @@ const allScopes = [
   McpReadScope.COLLECTIONS_READ,
 ];
 
-const defaultGrant: WorkosGrant = {
-  collectionIds: [rootId],
-  scopes: allScopes,
-};
+function grant(
+  rows: Array<[collectionId: string, scopes: McpReadScope[]]>,
+): WorkosGrant {
+  return {
+    collections: rows.map(([collectionId, scopes]) => ({
+      collectionId,
+      scopes,
+    })),
+  };
+}
+
+const defaultGrant = grant([[rootId, allScopes]]);
 
 it("lets MCP clients discover the configured WorkOS issuer from the bearer challenge", async () => {
   const app = await createApp();
@@ -115,7 +124,7 @@ async function signAccessToken(
   claims: JWTPayload = {},
   options: { key?: CryptoKey; grant?: WorkosGrant | null } = {},
 ) {
-  const grant = options.grant === undefined ? defaultGrant : options.grant;
+  const selected = options.grant === undefined ? defaultGrant : options.grant;
   return new SignJWT({
     iss: config.WORKOS_ISSUER,
     aud: config.MCP_RESOURCE_URL,
@@ -124,7 +133,7 @@ async function signAccessToken(
     sid: "consent_fixture",
     client_id: "https://mcp-client.example/metadata",
     scope: "openid",
-    ...(grant ? { [workosGrantClaim]: encodeWorkosGrant(grant) } : {}),
+    ...(selected ? { [workosGrantClaim]: encodeWorkosGrant(selected) } : {}),
     ...claims,
   })
     .setProtectedHeader({ alg: "RS256", kid: "staging-key" })
@@ -159,6 +168,8 @@ async function toolNames(app: App, token: string) {
   return message.result.tools.map((tool) => tool.name);
 }
 
+type ItemPayload = { id: string; placements: { id: string }[] };
+
 async function callReadTool(
   app: App,
   token: string,
@@ -175,12 +186,64 @@ async function callReadTool(
   };
   expect(result.isError, result.content[0].text).not.toBe(true);
   return JSON.parse(result.content[0].text) as {
-    items: { id: string; placements: { id: string }[] }[];
+    items: ItemPayload[];
     collections?: { id: string }[];
-    collection?: { items: { id: string; placements: { id: string }[] }[] };
+    collection?: { items: ItemPayload[] };
     notFound?: string[];
   };
 }
+
+async function deniedCall(
+  app: App,
+  token: string,
+  name: string,
+  args: object,
+  code: string,
+) {
+  const response = await rpc(app, token, "tools/call", {
+    name,
+    arguments: args,
+  });
+  expect(response.status).toBe(200);
+  const message = (await rpcMessage(response)) as {
+    result: { isError?: boolean; content: { text: string }[] };
+  };
+  expect(message.result.isError).toBe(true);
+  expect(message.result.content[0].text).toContain(code);
+}
+
+it("encodes a canonical v2 grant and rejects malformed claims", () => {
+  const canonical = grant([
+    [otherId, [McpReadScope.ITEMS_SEARCH]],
+    [rootId, [McpReadScope.COLLECTIONS_READ, McpReadScope.ITEMS_SEARCH]],
+  ]);
+  const encoded = encodeWorkosGrant(canonical);
+  expect(encoded).toBe(`v2|${rootId}:sc,${otherId}:s`);
+  expect(decodeWorkosGrant(encoded)).toEqual({
+    collections: [
+      {
+        collectionId: rootId,
+        scopes: [McpReadScope.ITEMS_SEARCH, McpReadScope.COLLECTIONS_READ],
+      },
+      { collectionId: otherId, scopes: [McpReadScope.ITEMS_SEARCH] },
+    ],
+  });
+
+  for (const malformed of [
+    "v1|src|00000000-0000-4000-8000-0000000000a1",
+    `v2|${rootId}:z`,
+    `v2|${rootId}:`,
+    `v2|${rootId}:sq`,
+    `v2|not-a-uuid:s`,
+    `v2|${rootId}:s,${rootId}:r`,
+    `v2|${rootId}:ss`,
+    "v2|",
+    "v2",
+    42,
+  ]) {
+    expect(decodeWorkosGrant(malformed), String(malformed)).toBeNull();
+  }
+});
 
 it("advertises every read tool for a full read grant and refuses writes", async () => {
   const app = await createApp();
@@ -188,8 +251,8 @@ it("advertises every read tool for a full read grant and refuses writes", async 
   expect(await toolNames(app, token)).toEqual([
     "search_items",
     "get_items_by_id",
-    "view_collections",
     "get_collection_items",
+    "view_collections",
   ]);
 
   for (const [name, args] of [
@@ -216,14 +279,12 @@ it("advertises every read tool for a full read grant and refuses writes", async 
   }
 });
 
-it("registers only the tools covered by the granted scopes", async () => {
+it("registers tools from the union of the granted scopes", async () => {
   const app = await createApp();
 
   const searchOnly = await signAccessToken(
     {},
-    {
-      grant: { collectionIds: [rootId], scopes: [McpReadScope.ITEMS_SEARCH] },
-    },
+    { grant: grant([[rootId, [McpReadScope.ITEMS_SEARCH]]]) },
   );
   expect(await toolNames(app, searchOnly)).toEqual(["search_items"]);
   const deniedFetch = await rpc(app, searchOnly, "tools/call", {
@@ -241,25 +302,33 @@ it("registers only the tools covered by the granted scopes", async () => {
 
   const collectionsOnly = await signAccessToken(
     {},
-    {
-      grant: {
-        collectionIds: [rootId],
-        scopes: [McpReadScope.COLLECTIONS_READ],
-      },
-    },
+    { grant: grant([[rootId, [McpReadScope.COLLECTIONS_READ]]]) },
   );
-  expect(await toolNames(app, collectionsOnly)).toEqual([
-    "view_collections",
-    "get_collection_items",
-  ]);
+  expect(await toolNames(app, collectionsOnly)).toEqual(["view_collections"]);
 
   const itemsOnly = await signAccessToken(
     {},
+    { grant: grant([[rootId, [McpReadScope.ITEMS_READ]]]) },
+  );
+  expect(await toolNames(app, itemsOnly)).toEqual([
+    "get_items_by_id",
+    "get_collection_items",
+  ]);
+
+  const mixed = await signAccessToken(
+    {},
     {
-      grant: { collectionIds: [rootId], scopes: [McpReadScope.ITEMS_READ] },
+      grant: grant([
+        [rootId, [McpReadScope.ITEMS_SEARCH]],
+        [otherId, [McpReadScope.ITEMS_READ]],
+      ]),
     },
   );
-  expect(await toolNames(app, itemsOnly)).toEqual(["get_items_by_id"]);
+  expect(await toolNames(app, mixed)).toEqual([
+    "search_items",
+    "get_items_by_id",
+    "get_collection_items",
+  ]);
 });
 
 it.each([
@@ -284,18 +353,23 @@ it.each([
 
 it.each([
   ["no grant claim", null],
+  ["a collection the user cannot access", grant([[foreignId, allScopes]])],
+  ["no scopes", grant([[rootId, []]])],
+  ["no collections", { collections: [] }],
   [
-    "a collection the user cannot access",
-    { collectionIds: [foreignId], scopes: allScopes },
+    "the same collection twice",
+    grant([
+      [rootId, [McpReadScope.ITEMS_SEARCH]],
+      [rootId, [McpReadScope.ITEMS_READ]],
+    ]),
   ],
-  ["no scopes", { collectionIds: [rootId], scopes: [] }],
 ] satisfies [string, WorkosGrant | null][])(
   "refuses a token with %s",
-  async (_case, grant) => {
+  async (_case, selected) => {
     const app = await createApp();
     const res = await rpc(
       app,
-      await signAccessToken({}, { grant }),
+      await signAccessToken({}, { grant: selected }),
       "tools/list",
     );
     expect(res.status).toBe(401);
@@ -306,7 +380,7 @@ it("refuses a malformed grant claim", async () => {
   const app = await createApp();
   const res = await rpc(
     app,
-    await signAccessToken({ [workosGrantClaim]: "v1|z|demo-oauth-root" }),
+    await signAccessToken({ [workosGrantClaim]: `v2|${rootId}:z` }),
     "tools/list",
   );
   expect(res.status).toBe(401);
@@ -346,33 +420,44 @@ it.each(["waitlist", "suspended"] as const)(
   },
 );
 
-it("searches, fetches and browses only the granted root and its children", async () => {
-  const app = await createApp();
-  const demoItemId = "00000000-0000-4000-8000-000000000001";
-  const sharedItemId = "00000000-0000-4000-8000-000000000002";
-  const outsideItemId = "00000000-0000-4000-8000-000000000003";
+const demoItemId = "00000000-0000-4000-8000-000000000001";
+const sharedItemId = "00000000-0000-4000-8000-000000000002";
+const outsideItemId = "00000000-0000-4000-8000-000000000003";
+
+async function seedItems() {
   const fixtures = [
     { id: demoItemId, title: "Quantum root", collectionId: rootId },
     { id: sharedItemId, title: "Quantum child", collectionId: childId },
     { id: outsideItemId, title: "Quantum elsewhere", collectionId: otherId },
   ];
-  await db.insert(itemsTable).values(
-    fixtures.map(({ id, title }) => ({
-      id,
-      title,
-      tldr: title,
-      url: `https://example.test/${id}`,
-    })),
-  );
-  await db.insert(collectionItemsTable).values([
-    ...fixtures.map(({ id: itemId, collectionId }) => ({
-      itemId,
-      collectionId,
-    })),
-    { itemId: sharedItemId, collectionId: otherId },
-  ]);
+  await db
+    .insert(itemsTable)
+    .values(
+      fixtures.map(({ id, title }) => ({
+        id,
+        title,
+        tldr: title,
+        url: `https://example.test/${id}`,
+      })),
+    )
+    .onConflictDoNothing();
+  await db
+    .insert(collectionItemsTable)
+    .values([
+      ...fixtures.map(({ id: itemId, collectionId }) => ({
+        itemId,
+        collectionId,
+      })),
+      { itemId: sharedItemId, collectionId: otherId },
+    ])
+    .onConflictDoNothing();
+}
 
+it("searches, fetches and browses only the granted root and its children", async () => {
+  await seedItems();
+  const app = await createApp();
   const token = await signAccessToken();
+
   const { items } = await callReadTool(app, token, "search_items", {
     query: "quantum",
   });
@@ -406,16 +491,11 @@ it("searches, fetches and browses only the granted root and its children", async
     sharedItemId,
   ]);
 
-  const denied = await rpc(app, token, "tools/call", {
-    name: "get_collection_items",
-    arguments: { collectionId: otherId },
-  });
-  expect(denied.status).toBe(200);
-  const deniedMessage = (await rpcMessage(denied)) as {
-    result: { isError?: boolean; content: { text: string }[] };
-  };
-  expect(deniedMessage.result.isError).toBe(true);
-  expect(deniedMessage.result.content[0].text).toContain(
+  await deniedCall(
+    app,
+    token,
+    "get_collection_items",
+    { collectionId: otherId },
     "COLLECTION_NOT_FOUND",
   );
 
@@ -428,4 +508,110 @@ it("searches, fetches and browses only the granted root and its children", async
       ),
     );
   expect((await rpc(app, token, "tools/list")).status).toBe(401);
+
+  // Restore the membership for the per-collection tests that follow.
+  await db
+    .insert(userCollectionsTable)
+    .values({ userId: demoUser, collectionId: rootId, role: "owner" })
+    .onConflictDoNothing();
+});
+
+it("enforces different read scopes on different collections", async () => {
+  await seedItems();
+  const app = await createApp();
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([
+        [rootId, [McpReadScope.ITEMS_SEARCH]],
+        [otherId, [McpReadScope.ITEMS_READ]],
+      ]),
+    },
+  );
+
+  expect(await toolNames(app, token)).toEqual([
+    "search_items",
+    "get_items_by_id",
+    "get_collection_items",
+  ]);
+
+  // Search is limited to the root that grants it; the shared item's placement
+  // in `otherId` is not revealed because that root only grants item reads.
+  const { items } = await callReadTool(app, token, "search_items", {
+    query: "quantum",
+  });
+  expect(items.map(({ id }) => id).sort()).toEqual([demoItemId, sharedItemId]);
+  expect(
+    items.find(({ id }) => id === sharedItemId)?.placements.map(({ id }) => id),
+  ).toEqual([childId]);
+
+  // Item reads are limited to `otherId`: the root item is not found, and the
+  // shared item's placement is only `otherId`.
+  const fetched = await callReadTool(app, token, "get_items_by_id", {
+    itemIds: [demoItemId, sharedItemId, outsideItemId],
+  });
+  expect(fetched.items.map(({ id }) => id)).toEqual([
+    sharedItemId,
+    outsideItemId,
+  ]);
+  expect(fetched.items[0].placements.map(({ id }) => id)).toEqual([otherId]);
+  expect(fetched.items[1].placements.map(({ id }) => id)).toEqual([otherId]);
+  expect(fetched.notFound).toEqual([demoItemId]);
+
+  await deniedCall(
+    app,
+    token,
+    "get_collection_items",
+    { collectionId: rootId },
+    "COLLECTION_NOT_FOUND",
+  );
+  const otherItems = await callReadTool(app, token, "get_collection_items", {
+    collectionId: otherId,
+  });
+  expect(otherItems.collection?.items.map(({ id }) => id).sort()).toEqual([
+    sharedItemId,
+    outsideItemId,
+  ]);
+});
+
+it("lists a collection with browse access but does not expose its items", async () => {
+  await seedItems();
+  const app = await createApp();
+  const token = await signAccessToken(
+    {},
+    {
+      grant: grant([
+        [rootId, [McpReadScope.COLLECTIONS_READ]],
+        [otherId, [McpReadScope.ITEMS_READ]],
+      ]),
+    },
+  );
+
+  expect(await toolNames(app, token)).toEqual([
+    "get_items_by_id",
+    "get_collection_items",
+    "view_collections",
+  ]);
+
+  const listed = await callReadTool(app, token, "view_collections", {});
+  expect(listed.collections?.map(({ id }) => id).sort()).toEqual([
+    rootId,
+    childId,
+  ]);
+
+  await deniedCall(
+    app,
+    token,
+    "get_collection_items",
+    { collectionId: rootId },
+    "COLLECTION_NOT_FOUND",
+  );
+
+  const otherItems = await callReadTool(app, token, "get_collection_items", {
+    collectionId: otherId,
+  });
+  expect(otherItems.collection?.items.map(({ id }) => id).sort()).toEqual([
+    sharedItemId,
+    outsideItemId,
+  ]);
 });

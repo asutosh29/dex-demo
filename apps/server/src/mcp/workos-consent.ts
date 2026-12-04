@@ -1,18 +1,20 @@
+import { canManageApiKeyAccess, type Role } from "~/services/rbac";
+import { collectionService } from "~/services/collection.service";
 import {
-  canManageApiKeyAccess,
   isMcpReadScope,
   McpReadScope,
   McpReadScopes,
   type McpReadScope as McpReadScopeValue,
-  type Role,
-} from "~/services/rbac";
-import { collectionService } from "~/services/collection.service";
+} from "./scopes";
 
 /** The single signed claim that carries the grant chosen on DEX. */
 export const workosGrantClaim = "urn:dex:mcp:grant";
 
-const grantVersion = "v1";
-const maxCollections = 50;
+const grantVersion = "v2";
+export const maxWorkosGrantCollections = 25;
+const maxEncodedLength = 4096;
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const scopeLetters: Record<McpReadScopeValue, string> = {
   [McpReadScope.ITEMS_SEARCH]: "s",
@@ -26,9 +28,19 @@ const letterScopes: Record<string, McpReadScopeValue> = {
   c: McpReadScope.COLLECTIONS_READ,
 };
 
-export type WorkosGrant = {
-  collectionIds: string[];
+export type CollectionGrant = {
+  collectionId: string;
   scopes: McpReadScopeValue[];
+};
+
+export type WorkosGrant = {
+  collections: CollectionGrant[];
+};
+
+/** One row of the connection grid, before validation. */
+export type WorkosGrantSelection = {
+  id: string;
+  scopes: string[];
 };
 
 export type WorkosConsentOption = {
@@ -64,35 +76,55 @@ export async function listWorkosUserCollections(
   });
 }
 
+/** Canonical scope order, keeping only the requested valid scopes. */
+function canonicalScopeIds(ids: string[]): McpReadScopeValue[] {
+  return McpReadScopes.map((scope) => scope.id).filter((id) =>
+    ids.includes(id),
+  );
+}
+
+function toLetters(scopes: McpReadScopeValue[]): string {
+  return McpReadScopes.map((scope) => scope.id)
+    .filter((id) => scopes.includes(id))
+    .map((id) => scopeLetters[id])
+    .join("");
+}
+
 /**
- * Validates the picker's selection against the user's current collections and
- * returns a canonical grant (sorted ids, canonical scope order).
+ * Validates the grid's selection against the user's current collections and
+ * returns a canonical grant (rows sorted by id, scopes in canonical order).
  */
 export function validateWorkosGrantSelection(
   collections: WorkosUserCollection[],
-  collectionIds: string[],
-  scopes: string[],
+  selection: WorkosGrantSelection[],
 ): WorkosGrant | null {
-  if (collectionIds.length === 0 || collectionIds.length > maxCollections) {
+  if (selection.length === 0 || selection.length > maxWorkosGrantCollections) {
     return null;
   }
-  if (new Set(collectionIds).size !== collectionIds.length) return null;
-  if (new Set(scopes).size !== scopes.length) return null;
+  if (new Set(selection.map((row) => row.id)).size !== selection.length) {
+    return null;
+  }
 
   const grantable = new Set(
     collections.filter((collection) => collection.canGrant).map((c) => c.id),
   );
-  if (!collectionIds.every((id) => grantable.has(id))) return null;
-  if (!scopes.every(isMcpReadScope)) return null;
-
-  const canonicalScopes = McpReadScopes.map((scope) => scope.id).filter((id) =>
-    scopes.includes(id),
-  );
-  if (canonicalScopes.length === 0) return null;
+  const rows: CollectionGrant[] = [];
+  for (const row of selection) {
+    if (!uuidPattern.test(row.id) || !grantable.has(row.id)) return null;
+    if (
+      row.scopes.length === 0 ||
+      new Set(row.scopes).size !== row.scopes.length
+    ) {
+      return null;
+    }
+    if (!row.scopes.every(isMcpReadScope)) return null;
+    rows.push({ collectionId: row.id, scopes: canonicalScopeIds(row.scopes) });
+  }
 
   return {
-    collectionIds: [...collectionIds].sort(),
-    scopes: canonicalScopes,
+    collections: rows.sort((a, b) =>
+      a.collectionId.localeCompare(b.collectionId),
+    ),
   };
 }
 
@@ -103,61 +135,73 @@ export function workosGrantIsAccessible(
 ): boolean {
   const memberOf = new Set(collections.map((collection) => collection.id));
   return (
-    grant.collectionIds.length > 0 &&
-    grant.scopes.length > 0 &&
-    grant.collectionIds.every((id) => memberOf.has(id))
+    grant.collections.length > 0 &&
+    grant.collections.length <= maxWorkosGrantCollections &&
+    grant.collections.every(
+      (row) =>
+        row.scopes.length > 0 &&
+        uuidPattern.test(row.collectionId) &&
+        memberOf.has(row.collectionId),
+    )
   );
 }
 
 export function encodeWorkosGrant(grant: WorkosGrant): string {
-  const letters = McpReadScopes.map((scope) => scope.id)
-    .filter((id) => grant.scopes.includes(id))
-    .map((id) => scopeLetters[id])
-    .join("");
-  return [grantVersion, letters, grant.collectionIds.join(",")].join("|");
+  const rows = [...grant.collections]
+    .sort((a, b) => a.collectionId.localeCompare(b.collectionId))
+    .map((row) => `${row.collectionId}:${toLetters(row.scopes)}`);
+  return `${grantVersion}|${rows.join(",")}`;
 }
 
 export function decodeWorkosGrant(value: unknown): WorkosGrant | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || value.length > maxEncodedLength) return null;
   const parts = value.split("|");
-  if (parts.length !== 3) return null;
-  const [version, letters, ids] = parts;
-  if (version !== grantVersion || !letters || !ids) return null;
+  if (parts.length !== 2) return null;
+  const [version, body] = parts;
+  if (version !== grantVersion || !body) return null;
 
-  const decodedScopes = [...letters].map((letter) => letterScopes[letter]);
-  if (
-    decodedScopes.some((scope) => scope === undefined) ||
-    new Set(decodedScopes).size !== decodedScopes.length
-  ) {
-    return null;
+  const rows = body.split(",");
+  if (rows.length === 0 || rows.length > maxWorkosGrantCollections) return null;
+
+  const seen = new Set<string>();
+  const collections: CollectionGrant[] = [];
+  for (const row of rows) {
+    const fields = row.split(":");
+    if (fields.length !== 2) return null;
+    const [collectionId, letters] = fields;
+    if (!uuidPattern.test(collectionId) || seen.has(collectionId)) return null;
+    seen.add(collectionId);
+
+    if (!letters) return null;
+    const decoded = [...letters].map((letter) => letterScopes[letter]);
+    if (
+      decoded.some((scope) => scope === undefined) ||
+      new Set(decoded).size !== decoded.length
+    ) {
+      return null;
+    }
+
+    collections.push({
+      collectionId,
+      scopes: canonicalScopeIds(decoded as McpReadScopeValue[]),
+    });
   }
 
-  const collectionIds = ids.split(",").filter(Boolean);
-  if (
-    collectionIds.length === 0 ||
-    collectionIds.length > maxCollections ||
-    new Set(collectionIds).size !== collectionIds.length
-  ) {
-    return null;
-  }
-
-  const scopes = McpReadScopes.map((scope) => scope.id).filter((id) =>
-    decodedScopes.includes(id),
-  );
-  if (scopes.length === 0) return null;
-
-  return { collectionIds: [...collectionIds].sort(), scopes };
+  collections.sort((a, b) => a.collectionId.localeCompare(b.collectionId));
+  return { collections };
 }
 
 /**
  * WorkOS renders this one option on its confirmation screen. The value is the
- * signed grant; the label is the summary the user approves.
+ * signed grant; the label summarizes what the user approved.
  */
 export function buildWorkosGrantOption(
   grant: WorkosGrant,
 ): WorkosConsentOption {
-  const count = grant.collectionIds.length;
-  const readOnly = grant.scopes.length === McpReadScopes.length;
+  const count = grant.collections.length;
+  const allFull = grant.collections.every(
+    (row) => row.scopes.length === McpReadScopes.length,
+  );
   return {
     claim: workosGrantClaim,
     type: "enum",
@@ -165,7 +209,9 @@ export function buildWorkosGrantOption(
     choices: [
       {
         value: encodeWorkosGrant(grant),
-        label: `Allow ${readOnly ? "read-only " : ""}access to ${count} collection${count === 1 ? "" : "s"}`,
+        label: allFull
+          ? `Allow read-only access to ${count} collection${count === 1 ? "" : "s"}`
+          : `Allow access to ${count} collection${count === 1 ? "" : "s"} with per-collection permissions`,
       },
     ],
   };
