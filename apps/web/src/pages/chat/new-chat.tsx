@@ -16,7 +16,7 @@ export default function NewChat() {
         </h2>
       </div>
 
-      <ChatPromptInput className="w-full max-w-2xl" />
+      <ChatPromptInput className="w-full max-w-3xl" />
     </div>
   );
 }

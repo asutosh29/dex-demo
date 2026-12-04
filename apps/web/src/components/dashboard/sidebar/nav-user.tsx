@@ -1,4 +1,4 @@
-import { ChevronsUpDown, ListChecks, LogOut, Settings } from "@repo/ui/icons";
+import { ChevronsUpDown, LogOut, Settings } from "@repo/ui/icons";
 import {
   Avatar,
   AvatarFallback,
@@ -20,17 +20,11 @@ import {
 } from "@repo/ui/components/ui/sidebar";
 import type { User } from "better-auth";
 import { authClient } from "~/lib/auth-client";
-import { trpc } from "~/lib/trpc";
 import { useNavigate } from "react-router-dom";
 
 export function NavUser({ user }: { user: User }) {
   const { isMobile } = useSidebar();
   const navigate = useNavigate();
-  const utils = trpc.useUtils();
-  const { data: onboarding } = trpc.onboarding.get.useQuery();
-  const showChecklist = trpc.onboarding.setChecklistHidden.useMutation({
-    onSuccess: () => utils.onboarding.get.invalidate(),
-  });
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -84,14 +78,6 @@ export function NavUser({ user }: { user: User }) {
               <Settings />
               Settings
             </DropdownMenuItem>
-            {onboarding && !onboarding.showChecklist && (
-              <DropdownMenuItem
-                onClick={() => showChecklist.mutate({ hidden: false })}
-              >
-                <ListChecks />
-                Getting started
-              </DropdownMenuItem>
-            )}
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut />
               Log out
