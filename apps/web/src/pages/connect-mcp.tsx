@@ -64,83 +64,74 @@ async function signInWithGoogle() {
   if (error) throw new Error("Google sign-in failed. " + expired);
 }
 
+async function loadConnectionOptions(): Promise<Options | null> {
+  const res = await fetch(backendUrl("/api/mcp/connect"), {
+    credentials: "include",
+    referrerPolicy: "no-referrer",
+  });
+  if (res.status === 401) {
+    await signInWithGoogle();
+    return null;
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(body?.error ?? expired);
+  }
+  const parsed = optionsSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) throw new Error(expired);
+  return parsed.data;
+}
+
 export default function ConnectMcp() {
   const [params] = useSearchParams();
   const [externalAuthId] = useState(() => params.get("external_auth_id"));
   const resume = params.get("resume") === "1";
+  const initialError = params.has("error")
+    ? "Google sign-in failed. " + expired
+    : !externalAuthId && !resume
+      ? expired
+      : "";
   const started = useRef(false);
-  const [phase, setPhase] = useState<Phase>("starting");
+  const [phase, setPhase] = useState<Phase>(
+    initialError ? "error" : "starting",
+  );
   const [options, setOptions] = useState<Options | null>(null);
   const [selection, setSelection] = useState<Selection>({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [error, setError] = useState(
-    params.has("error") ? "Google sign-in failed. " + expired : "",
-  );
-
-  async function loadOptions(allowSignIn: boolean) {
-    const res = await fetch(backendUrl("/api/mcp/connect"), {
-      credentials: "include",
-      referrerPolicy: "no-referrer",
-    });
-    if (res.status === 401) {
-      if (allowSignIn) {
-        await signInWithGoogle();
-        return;
-      }
-      throw new Error("Sign in to continue.");
-    }
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as {
-        error?: string;
-      } | null;
-      throw new Error(body?.error ?? expired);
-    }
-    const parsed = optionsSchema.safeParse(await res.json().catch(() => null));
-    if (!parsed.success) throw new Error(expired);
-    setOptions(parsed.data);
-    const readScopes = parsed.data.scopes
-      .filter((scope) => !scope.write)
-      .map((scope) => scope.id);
-    const initial: Selection = {};
-    for (const collection of parsed.data.collections) {
-      if (collection.canGrant) initial[collection.id] = readScopes;
-    }
-    setSelection(initial);
-    setPhase("picker");
-  }
-
-  async function start() {
-    if (!externalAuthId) return;
-    setPhase("starting");
-    setError("");
-    try {
-      const res = await submitConnection({ externalAuthId });
-      if (!res.ok) throw new Error(expired);
-      await loadOptions(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : expired);
-      setPhase("error");
-    }
-  }
+  const [error, setError] = useState(initialError);
 
   useEffect(() => {
+    if (initialError || started.current) return;
+    started.current = true;
     if (externalAuthId) {
       window.history.replaceState(window.history.state, "", "/connect/mcp");
     }
-    if (started.current) return;
-    started.current = true;
-
-    if (externalAuthId) {
-      void start();
-    } else if (resume) {
-      void loadOptions(true).catch((cause: Error) => {
-        setError(cause.message);
+    const pending = externalAuthId
+      ? submitConnection({ externalAuthId }).then((res) => {
+          if (!res.ok) throw new Error(expired);
+          return loadConnectionOptions();
+        })
+      : loadConnectionOptions();
+    void pending
+      .then((data) => {
+        if (!data) return;
+        const readScopes = data.scopes
+          .filter((scope) => !scope.write)
+          .map((scope) => scope.id);
+        const initial: Selection = {};
+        for (const collection of data.collections) {
+          if (collection.canGrant) initial[collection.id] = readScopes;
+        }
+        setOptions(data);
+        setSelection(initial);
+        setPhase("picker");
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : expired);
         setPhase("error");
       });
-    } else {
-      setPhase("error");
-      setError(expired);
-    }
     // Run once for the URL WorkOS handed us.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
