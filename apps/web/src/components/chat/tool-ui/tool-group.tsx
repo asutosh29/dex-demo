@@ -102,6 +102,7 @@ function ToolRun({
 
   return (
     <ToolLine
+      tool={calls[0]!.tool}
       state={running ? "running" : "done"}
       title={title}
       subtitle={subtitle}

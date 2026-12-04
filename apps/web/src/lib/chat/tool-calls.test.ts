@@ -157,8 +157,8 @@ describe("toolErrorReason", () => {
 });
 
 describe("segmentParts", () => {
-  const kinds = (parts: Part[], standalone?: (p: ToolPart) => boolean) =>
-    segmentParts(parts, standalone).map((s) =>
+  const kinds = (parts: Part[]) =>
+    segmentParts(parts).map((s) =>
       s.kind === "tools"
         ? s.parts.map((p) => p.toolCallId)
         : (s.part as { type: string }).type,
@@ -198,19 +198,13 @@ describe("segmentParts", () => {
     ).toEqual([["a", "b"]]);
   });
 
-  it("standalone tools render on their own and break a run", () => {
-    const segments = segmentParts(
-      [
+  it("an echo call joins the run like any other tool", () => {
+    expect(
+      kinds([
         tool("searchItems", "a") as Part,
         tool("testEcho", "e") as Part,
         tool("searchItems", "b") as Part,
-      ],
-      (p) => p.type === "tool-testEcho",
-    );
-    expect(segments).toMatchObject([
-      { kind: "tools", parts: [{ toolCallId: "a" }] },
-      { kind: "part", index: 1, part: { toolCallId: "e" } },
-      { kind: "tools", parts: [{ toolCallId: "b" }] },
-    ]);
+      ]),
+    ).toEqual([["a", "e", "b"]]);
   });
 });

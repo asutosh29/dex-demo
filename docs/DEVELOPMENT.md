@@ -107,6 +107,12 @@ Set `GROQ_API_KEY` for the default free chat model. To use TokenRouter instead, 
   2. Create OAuth 2.0 Client ID
   3. Add authorized redirect URI: `http://localhost:8787/api/auth/callback/google`
 
+**New-user onboarding:**
+
+Sign-up gives each new account a "Welcome to Dex" collection with an "Internet classics" sub-collection, then a guided tour and a getting-started checklist on the dashboard. Set `SEED_NEW_USERS=false` to start accounts empty.
+
+To also give new users the shared "Dex Picks" collection and a sample chat, set `DEX_USER_EMAIL` to an account that has signed in once. Its "Dex Picks" links come from code; the sample chats are that account's threads whose metadata has `"dexTemplate": true`, each copied to the new user.
+
 **Optional Waitlist Configuration:**
 
 If you want to enable the waitlist feature, set `WAITLIST_ENABLED=true` and provide:

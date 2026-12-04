@@ -39,6 +39,7 @@ import { trpc, type RouterOutputs } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { AddCollectionDialogTrigger } from "./add-collection-dialog";
 import { NavUser } from "./nav-user";
+import { ChecklistCard } from "../onboarding/checklist";
 import { SettingsNav } from "~/components/settings/settings-nav";
 import { MemberAvatarGroup } from "../collections/manage-members/member-avatar-group";
 import {
@@ -510,7 +511,7 @@ function CollectionsList({
 }) {
   return (
     <>
-      <SidebarGroup>
+      <SidebarGroup data-tour="private">
         <SidebarGroupLabel>Private</SidebarGroupLabel>
         <AddCollectionDialogTrigger>
           <SidebarGroupAction title="Add Collection">
@@ -539,7 +540,7 @@ function CollectionsList({
       </SidebarGroup>
 
       {sharedCollections.length > 0 && (
-        <SidebarGroup>
+        <SidebarGroup data-tour="shared">
           <SidebarGroupLabel>Shared</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -634,7 +635,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <TabsTrigger value="collections" className="flex-1">
                 Collections
               </TabsTrigger>
-              <TabsTrigger value="chats" className="flex-1">
+              <TabsTrigger
+                value="chats"
+                className="flex-1"
+                data-tour="chats-tab"
+              >
                 Chats
               </TabsTrigger>
             </TabsList>
@@ -660,6 +665,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       {session?.user && (
         <SidebarFooter>
+          <ChecklistCard />
           <NavUser user={session.user} />
         </SidebarFooter>
       )}

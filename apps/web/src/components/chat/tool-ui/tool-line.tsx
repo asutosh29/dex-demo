@@ -21,6 +21,7 @@ export function ToolLine({
   openWhileRunning = false,
   onOpenChange,
   className,
+  tool,
 }: {
   state: ToolLineState;
   /** "Searching…" while running, "Found 3 items" when done. */
@@ -36,6 +37,8 @@ export function ToolLine({
   /** Called when the reader opens or closes it. */
   onOpenChange?: (open: boolean) => void;
   className?: string;
+  /** The tool's name, as a hook for the onboarding tour. */
+  tool?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const expandable = (state !== "running" || openWhileRunning) && !!children;
@@ -48,7 +51,7 @@ export function ToolLine({
   };
 
   return (
-    <div className={cn("flex w-full flex-col", className)}>
+    <div data-tool={tool} className={cn("flex w-full flex-col", className)}>
       <button
         type="button"
         onClick={toggle}

@@ -10,6 +10,7 @@ import { invitationRouter } from "./routers/invitation.router";
 import { aiKeyRouter } from "./routers/ai-key.router";
 import { threadRouter } from "./routers/thread.router";
 import { freeAllowanceRouter } from "./routers/free-allowance.router";
+import { onboardingRouter } from "./routers/onboarding.router";
 
 export const appRouter = router({
   items: itemRouter,
@@ -23,6 +24,7 @@ export const appRouter = router({
   aiKeys: aiKeyRouter,
   threads: threadRouter,
   freeAllowance: freeAllowanceRouter,
+  onboarding: onboardingRouter,
 });
 
 export { createContext } from "./trpc";

@@ -117,8 +117,22 @@
     {
       "idx": 16,
       "version": "7",
+      "when": 1796341314894,
+      "tag": "0016_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796342174058,
+      "tag": "0017_checklist_ticked",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
       "when": 1796356565989,
-      "tag": "0016_mcp_created_roots",
+      "tag": "0018_mcp_created_roots",
       "breakpoints": true
     }
   ]

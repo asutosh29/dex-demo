@@ -193,6 +193,17 @@ export const EVERY_TOOL: ToolCall[] = [
   },
   {
     id: id(),
+    tool: "testEcho",
+    state: "done",
+    input: { message: "Hi there just testing" },
+    output: {
+      echoedMessage: "Hi there just testing",
+      timestamp: "2026-12-04T14:32:08.000Z",
+      serverName: "dex-agent-server",
+    },
+  },
+  {
+    id: id(),
     tool: "getWeather",
     state: "done",
     input: { city: "Paris", units: "metric" },

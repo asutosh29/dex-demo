@@ -88,6 +88,16 @@ export const env = createEnv({
     GRIST_TABLE_ID: z.string().optional(),
     GRIST_AUTH_TOKEN: z.string().optional(),
 
+    // New-user onboarding. Sign-up seeds starter collections unless
+    // SEED_NEW_USERS is false. DEX_USER_EMAIL names the account that owns the
+    // shared "Dex Picks" collection and the template chats; without it, new
+    // users get only the "Welcome to Dex" collection.
+    SEED_NEW_USERS: z
+      .string()
+      .default("true")
+      .transform((s) => s !== "false" && s !== "0"),
+    DEX_USER_EMAIL: blankAsUnset(z.email().optional()),
+
     // Port, which defaults to 8787
     PORT: z.coerce.number().default(8787),
 

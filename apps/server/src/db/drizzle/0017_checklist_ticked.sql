@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "checklist_ticked" text[] DEFAULT '{}' NOT NULL;

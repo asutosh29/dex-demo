@@ -1,5 +1,5 @@
 {
-  "id": "db3c56d1-0e2d-40ee-9297-2d1a3acc6a35",
+  "id": "cea99936-a955-4d74-b6ec-bced239c7a29",
   "prevId": "c2429335-7d7f-4fde-9625-74c31a661cfa",
   "version": "7",
   "dialect": "postgresql",
@@ -670,6 +670,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'waitlist'"
+        },
+        "tour_done_at": {
+          "name": "tour_done_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checklist_hidden_at": {
+          "name": "checklist_hidden_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1576,90 +1588,6 @@
         "free_usage_user_id_user_id_fk": {
           "name": "free_usage_user_id_user_id_fk",
           "tableFrom": "free_usage",
-          "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.mcp_created_roots": {
-      "name": "mcp_created_roots",
-      "schema": "",
-      "columns": {
-        "collection_id": {
-          "name": "collection_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issuer": {
-          "name": "issuer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "consent_id": {
-          "name": "consent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "idx_mcp_created_roots_consent": {
-          "name": "idx_mcp_created_roots_consent",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "issuer",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "consent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mcp_created_roots_collection_id_collections_id_fk": {
-          "name": "mcp_created_roots_collection_id_collections_id_fk",
-          "tableFrom": "mcp_created_roots",
-          "tableTo": "collections",
-          "columnsFrom": ["collection_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_created_roots_user_id_user_id_fk": {
-          "name": "mcp_created_roots_user_id_user_id_fk",
-          "tableFrom": "mcp_created_roots",
           "tableTo": "user",
           "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
