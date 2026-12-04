@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getItemsById, getItemsByIdTool } from "~/services/dex/get-items-by-id";
-import { getMcpContext } from "../context";
+import { getMcpApiKeyActor } from "../context";
 import { runMcpTool } from "./result";
 
 export function registerGetItemsById(server: McpServer) {
@@ -12,7 +12,7 @@ export function registerGetItemsById(server: McpServer) {
     },
     async (input) =>
       runMcpTool(getItemsByIdTool.name, () =>
-        getItemsById(getMcpContext().actor, input),
+        getItemsById(getMcpApiKeyActor(), input),
       ),
   );
 }

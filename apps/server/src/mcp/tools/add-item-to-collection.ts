@@ -3,7 +3,7 @@ import {
   addItemToCollection,
   addItemToCollectionTool,
 } from "~/services/dex/add-item-to-collection";
-import { getMcpContext } from "../context";
+import { getMcpApiKeyActor } from "../context";
 import { runMcpTool } from "./result";
 
 export function registerAddItemToCollection(server: McpServer) {
@@ -15,7 +15,7 @@ export function registerAddItemToCollection(server: McpServer) {
     },
     async (input) =>
       runMcpTool(addItemToCollectionTool.name, () =>
-        addItemToCollection(getMcpContext().actor, input),
+        addItemToCollection(getMcpApiKeyActor(), input),
       ),
   );
 }

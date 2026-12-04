@@ -64,6 +64,13 @@ export const env = createEnv({
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
 
+    // WorkOS Standalone Connect staging pilot
+    WORKOS_API_KEY: blankAsUnset(z.string().optional()),
+    WORKOS_ISSUER: blankAsUnset(z.url().optional()),
+    MCP_RESOURCE_URL: blankAsUnset(z.url().optional()),
+    MCP_DEMO_USER_ID: blankAsUnset(z.string().optional()),
+    MCP_DEMO_COLLECTION_ID: blankAsUnset(z.string().optional()),
+
     // AI provider keys BYOK
     AI_KEY_ENCRYPTION_SECRET: z
       .string()

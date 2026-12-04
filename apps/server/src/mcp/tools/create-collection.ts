@@ -3,7 +3,7 @@ import {
   createCollection,
   createCollectionTool,
 } from "~/services/dex/create-collection";
-import { getMcpContext } from "../context";
+import { getMcpApiKeyActor } from "../context";
 import { runMcpTool } from "./result";
 
 const tool = createCollectionTool({
@@ -21,8 +21,6 @@ export function registerCreateCollection(server: McpServer) {
       inputSchema: tool.inputSchema,
     },
     async (input) =>
-      runMcpTool(tool.name, () =>
-        createCollection(getMcpContext().actor, input),
-      ),
+      runMcpTool(tool.name, () => createCollection(getMcpApiKeyActor(), input)),
   );
 }

@@ -3,7 +3,11 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "~/db/client";
 import * as schema from "~/db/schema";
 import { trustedOrigins } from "~/lib/constants";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, getOAuthState } from "better-auth/api";
+import {
+  getWorkosMcpPilot,
+  workosConnectCallbackUrl,
+} from "./workos-mcp-pilot";
 import { addUserToGristWaitlist } from "~/services/utils/waitlist/grist";
 import { sendWaitlistConfirmationEmail } from "~/services/utils/waitlist/mailer";
 import { env } from "./env";
@@ -85,6 +89,12 @@ export const auth = betterAuth({
           // Redirect based on user status using enum values
           switch (status) {
             case "active":
+              if (
+                getWorkosMcpPilot() &&
+                (await getOAuthState())?.callbackURL ===
+                  workosConnectCallbackUrl()
+              )
+                return;
               throw ctx.redirect(`${env.FRONTEND_URL}/dashboard`);
             case "waitlist":
               throw ctx.redirect(

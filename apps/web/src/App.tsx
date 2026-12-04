@@ -12,6 +12,7 @@ import DashboardLayout from "./components/layouts/dashboard-layout";
 
 // Lazy load route components for code splitting
 const Login = lazy(() => import("./pages/login"));
+const ConnectMcp = lazy(() => import("./pages/connect-mcp"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Collection = lazy(() => import("./pages/collection"));
 const McpSettings = lazy(() => import("./pages/settings/mcp"));
@@ -59,6 +60,7 @@ function App() {
       >
         <Routes>
           <Route path="/" element={<Login />} />
+          <Route path="/connect/mcp" element={<ConnectMcp />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>

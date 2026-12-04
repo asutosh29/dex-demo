@@ -1,54 +1,54 @@
-import { Context, Next } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { validateMcpApiKey } from "~/lib/mcp-auth";
+import { getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
 import { setLogUserId } from "~/lib/log-context";
-import type { ApiKeyActor } from "~/services/rbac";
+import type { McpRequestContext } from "./context";
+import { validateWorkosBearer } from "./workos-auth";
 
-export type McpContext = {
-  Variables: {
-    actor: ApiKeyActor;
-  };
-};
+export const protectedResourcePath =
+  "/.well-known/oauth-protected-resource/mcp";
 
-/**
- * Middleware to validate MCP API key and attach actor to context
- */
-export const mcpAuthMiddleware = async (c: Context, next: Next) => {
+export type McpContext = { Variables: McpRequestContext };
+
+function reject(c: Context, message: string, invalidToken = false) {
+  const pilot = getWorkosMcpPilot();
+  if (pilot) {
+    const metadata = new URL(protectedResourcePath, pilot.resource);
+    const error = invalidToken ? ', error="invalid_token"' : "";
+    c.header(
+      "WWW-Authenticate",
+      `Bearer resource_metadata="${metadata}"${error}`,
+    );
+  }
+
+  return c.json(
+    { jsonrpc: "2.0", error: { code: -32600, message }, id: null },
+    { status: 401 },
+  );
+}
+
+export const mcpAuthMiddleware: MiddlewareHandler<McpContext> = async (
+  c,
+  next,
+) => {
+  const authorization = c.req.header("Authorization");
+  if (authorization && /^Bearer(?:\s|$)/i.test(authorization)) {
+    const token = /^Bearer +([^\s,]+)$/i.exec(authorization)?.[1];
+    const pilot = getWorkosMcpPilot();
+    const actor = token && pilot && (await validateWorkosBearer(token, pilot));
+    if (!actor) return reject(c, "Invalid or expired bearer token", true);
+    c.set("actor", actor);
+    setLogUserId(actor.userId);
+    return next();
+  }
+
   const apiKey = c.req.header("X-API-Key");
+  if (!apiKey) return reject(c, "Invalid request: Missing X-API-Key header");
 
-  if (!apiKey) {
-    return c.json(
-      {
-        jsonrpc: "2.0",
-        error: {
-          code: -32600,
-          message: "Invalid request: Missing X-API-Key header",
-        },
-        id: null,
-      },
-      { status: 401 },
-    );
-  }
-
-  // Validate API key and get actor
   const actor = await validateMcpApiKey(apiKey);
+  if (!actor) return reject(c, "Invalid request: Invalid or expired API key");
 
-  if (!actor) {
-    return c.json(
-      {
-        jsonrpc: "2.0",
-        error: {
-          code: -32600,
-          message: "Invalid request: Invalid or expired API key",
-        },
-        id: null,
-      },
-      { status: 401 },
-    );
-  }
-
-  // Attach actor to context
   c.set("actor", actor);
   setLogUserId(actor.userId);
-
-  await next();
+  return next();
 };

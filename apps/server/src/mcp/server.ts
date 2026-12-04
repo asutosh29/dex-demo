@@ -5,9 +5,12 @@ import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { mcpAuthMiddleware, type McpContext } from "./middleware";
 import { registerDexTools } from "./tools";
+import { registerSearchItems } from "./tools/search-items";
 import { logger } from "~/lib/logger";
 
-export const createMcpServer = () => {
+export const createMcpServer = (
+  actorType: McpContext["Variables"]["actor"]["type"] = "api_key",
+) => {
   const server = new McpServer(
     {
       name: "dex-mcp-server",
@@ -20,6 +23,11 @@ export const createMcpServer = () => {
       },
     },
   );
+
+  if (actorType === "oauth") {
+    registerSearchItems(server);
+    return server;
+  }
 
   // Register test echo tool
   server.registerTool(
@@ -140,7 +148,7 @@ mcpServer.all("/", async (c) => {
     const actor = c.get("actor");
 
     // Create fresh server and transport for this request (stateless pattern)
-    const server = createMcpServer();
+    const server = createMcpServer(actor.type);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

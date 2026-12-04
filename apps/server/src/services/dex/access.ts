@@ -6,7 +6,7 @@ import {
   itemsTable,
   userCollectionsTable,
 } from "~/db/schema";
-import { collectionScopeIds, type OperationActor } from "./actor";
+import { collectionScopeIds, type ReadOperationActor } from "./actor";
 import { noAccessibleCollection } from "./errors";
 
 /*
@@ -18,7 +18,7 @@ import { noAccessibleCollection } from "./errors";
  */
 
 /** Root ids the actor is a member of, narrowed by key scope (a subquery). */
-function accessibleRootIds(actor: OperationActor) {
+function accessibleRootIds(actor: ReadOperationActor) {
   const scope = collectionScopeIds(actor);
   return db
     .select({ id: userCollectionsTable.collectionId })
@@ -32,7 +32,7 @@ function accessibleRootIds(actor: OperationActor) {
 }
 
 /** Condition on `collectionsTable`: an accessible root or sub-collection. */
-export function collectionIsAccessible(actor: OperationActor): SQL {
+export function collectionIsAccessible(actor: ReadOperationActor): SQL {
   const roots = accessibleRootIds(actor);
   return or(
     inArray(collectionsTable.id, roots),
@@ -48,7 +48,7 @@ export type AccessibleCollection = {
 
 /** Every collection the actor can see, roots first. */
 export async function accessibleCollections(
-  actor: OperationActor,
+  actor: ReadOperationActor,
 ): Promise<AccessibleCollection[]> {
   const rows = await db
     .select({
@@ -66,7 +66,7 @@ export async function accessibleCollections(
 
 /** Whether the actor can see `collectionId` (a root or a sub-collection). */
 export async function canAccessCollection(
-  actor: OperationActor,
+  actor: ReadOperationActor,
   collectionId: string,
 ): Promise<boolean> {
   const [row] = await db
@@ -83,7 +83,7 @@ export async function canAccessCollection(
  * Condition on `itemsTable`: the item sits in at least one collection the
  * actor can see.
  */
-export function itemIsAccessible(actor: OperationActor): SQL {
+export function itemIsAccessible(actor: ReadOperationActor): SQL {
   return exists(
     db
       .select({ id: collectionItemsTable.itemId })
@@ -106,7 +106,7 @@ export function itemIsAccessible(actor: OperationActor): SQL {
  * missing collection and an inaccessible one get the same answer.
  */
 export async function assertCanAccessCollection(
-  actor: OperationActor,
+  actor: ReadOperationActor,
   collectionId: string,
 ): Promise<void> {
   if (!(await canAccessCollection(actor, collectionId))) {

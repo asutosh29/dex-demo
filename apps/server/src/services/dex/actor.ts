@@ -8,6 +8,12 @@ import type { ApiKeyActor } from "~/services/rbac";
  */
 export type OperationUserActor = { type: "user"; userId: string };
 export type OperationActor = OperationUserActor | ApiKeyActor;
+export type ScopedReadActor = {
+  type: "oauth";
+  userId: string;
+  collectionId: string;
+};
+export type ReadOperationActor = OperationActor | ScopedReadActor;
 
 export function userActor(userId: string): OperationUserActor {
   return { type: "user", userId };
@@ -30,7 +36,8 @@ export function collectionScope(
 
 /** Ids from {@link collectionScope}. */
 export function collectionScopeIds(
-  actor: OperationActor,
+  actor: ReadOperationActor,
 ): string[] | undefined {
+  if (actor.type === "oauth") return [actor.collectionId];
   return collectionScope(actor)?.map((c) => c.id);
 }
