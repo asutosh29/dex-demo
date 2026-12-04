@@ -103,12 +103,15 @@ export const workosConnect = new Hono().post(connectPath, async (c) => {
     if (response.ok) {
       const { redirect_uri } = completionSchema.parse(await response.json());
       const destination = new URL(redirect_uri);
+      const isAuthKitCallback =
+        destination.pathname === "/oauth2/external/callback" ||
+        (destination.pathname === "/oauth/authorize/complete" &&
+          Boolean(destination.searchParams.get("state")));
       if (
         destination.origin === new URL(pilot.issuer).origin &&
         !destination.username &&
         !destination.password &&
-        destination.pathname === "/oauth/authorize/complete" &&
-        destination.searchParams.get("state")
+        isAuthKitCallback
       ) {
         return c.json({ redirectUri: destination.href });
       }

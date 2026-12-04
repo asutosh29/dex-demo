@@ -28,6 +28,7 @@ const staging = vi.hoisted(() => {
 
 const requestId = "ext_auth_01J3X4Y5Z6A7B8C9D0E1F2G3H4";
 const completionUri = `${staging.WORKOS_ISSUER}/oauth/authorize/complete?state=workos-state`;
+const externalCallbackUri = `${staging.WORKOS_ISSUER}/oauth2/external/callback`;
 
 function connect(
   app: App,
@@ -65,43 +66,46 @@ beforeAll(async () => {
   });
 });
 
-it("resumes an existing WorkOS transaction only in the browser that started it", async () => {
-  const app = await createApp();
-  const { test } = (await auth.$context) as { test: TestHelpers };
-  const { headers } = await test.login({ userId: staging.MCP_DEMO_USER_ID });
+it.each([completionUri, externalCallbackUri])(
+  "resumes a WorkOS transaction only in the browser that started it (%s)",
+  async (redirectUri) => {
+    const app = await createApp();
+    const { test } = (await auth.$context) as { test: TestHelpers };
+    const { headers } = await test.login({ userId: staging.MCP_DEMO_USER_ID });
 
-  const completion = vi.fn(async (url: string, init: RequestInit) => {
-    expect(url).toBe("https://api.workos.com/authkit/oauth2/complete");
-    expect(JSON.parse(String(init.body))).toEqual({
-      external_auth_id: requestId,
-      user: {
-        id: staging.MCP_DEMO_USER_ID,
-        email: "workos-connect@example.test",
-      },
+    const completion = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe("https://api.workos.com/authkit/oauth2/complete");
+      expect(JSON.parse(String(init.body))).toEqual({
+        external_auth_id: requestId,
+        user: {
+          id: staging.MCP_DEMO_USER_ID,
+          email: "workos-connect@example.test",
+        },
+      });
+      return Response.json({ redirect_uri: redirectUri });
     });
-    return Response.json({ redirect_uri: completionUri });
-  });
-  vi.stubGlobal("fetch", completion);
+    vi.stubGlobal("fetch", completion);
 
-  const started = await connect(app, { externalAuthId: requestId });
-  expect(started.status).toBe(204);
-  const cookie = started.headers.getSetCookie()[0];
-  expect(cookie).toContain("HttpOnly");
-  expect(cookie).not.toContain(requestId);
+    const started = await connect(app, { externalAuthId: requestId });
+    expect(started.status).toBe(204);
+    const cookie = started.headers.getSetCookie()[0];
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).not.toContain(requestId);
 
-  expect(
-    (await connect(app, {}, { Cookie: cookie.split(";")[0] })).status,
-  ).toBe(401);
-  expect((await connect(app, {}, headers)).status).toBe(400);
-  expect(completion).not.toHaveBeenCalled();
+    expect(
+      (await connect(app, {}, { Cookie: cookie.split(";")[0] })).status,
+    ).toBe(401);
+    expect((await connect(app, {}, headers)).status).toBe(400);
+    expect(completion).not.toHaveBeenCalled();
 
-  headers.append("Cookie", cookie.split(";")[0]);
-  const resumed = await connect(app, {}, headers);
-  expect(resumed.status).toBe(200);
-  expect(await resumed.json()).toEqual({ redirectUri: completionUri });
-  expect((await connect(app, {}, headers)).status).toBe(400);
-  expect(completion).toHaveBeenCalledTimes(1);
-});
+    headers.append("Cookie", cookie.split(";")[0]);
+    const resumed = await connect(app, {}, headers);
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toEqual({ redirectUri });
+    expect((await connect(app, {}, headers)).status).toBe(400);
+    expect(completion).toHaveBeenCalledTimes(1);
+  },
+);
 
 function cookieHeader(response: Response) {
   return response.headers
