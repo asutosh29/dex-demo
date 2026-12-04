@@ -10,6 +10,12 @@ import {
   user,
   userCollectionsTable,
 } from "~/db/schema";
+import {
+  encodeWorkosGrant,
+  workosGrantClaim,
+  type WorkosGrant,
+} from "~/mcp/workos-consent";
+import { McpReadScope } from "~/services/rbac";
 import { createMcpApiKey } from "./helpers/auth";
 import { rpcMessage } from "./helpers/mcp";
 
@@ -18,14 +24,30 @@ const config = vi.hoisted(() => {
     WORKOS_API_KEY: "sk_test_fixture",
     WORKOS_ISSUER: "https://dex-test.authkit.example",
     MCP_RESOURCE_URL: "https://dex-demo.example/mcp",
-    MCP_DEMO_USER_ID: "demo-oauth-user",
-    MCP_DEMO_COLLECTION_ID: "demo-oauth-root",
   };
   for (const [key, val] of Object.entries(value)) vi.stubEnv(key, val);
   return value;
 });
 
 const metadataPath = "/.well-known/oauth-protected-resource/mcp";
+
+const demoUser = "demo-oauth-user";
+const otherUser = "other-oauth-user";
+const rootId = "00000000-0000-4000-8000-0000000000a1";
+const childId = "00000000-0000-4000-8000-0000000000a2";
+const otherId = "00000000-0000-4000-8000-0000000000a3";
+const foreignId = "00000000-0000-4000-8000-0000000000a4";
+
+const allScopes = [
+  McpReadScope.ITEMS_SEARCH,
+  McpReadScope.ITEMS_READ,
+  McpReadScope.COLLECTIONS_READ,
+];
+
+const defaultGrant: WorkosGrant = {
+  collectionIds: [rootId],
+  scopes: allScopes,
+};
 
 it("lets MCP clients discover the configured WorkOS issuer from the bearer challenge", async () => {
   const app = await createApp();
@@ -54,19 +76,33 @@ beforeAll(async () => {
     }
     throw new Error("Unexpected outbound request");
   });
+
   await db.insert(user).values([
     {
-      id: config.MCP_DEMO_USER_ID,
+      id: demoUser,
       name: "The demo account",
       email: "demo-oauth@example.test",
       status: "active",
     },
     {
-      id: "other-oauth-user",
+      id: otherUser,
       name: "Another active account",
       email: "other-oauth@example.test",
       status: "active",
     },
+  ]);
+
+  await db.insert(collectionsTable).values([
+    { id: rootId, title: "Demo root" },
+    { id: childId, title: "Demo child", parentId: rootId },
+    { id: otherId, title: "Other root" },
+    { id: foreignId, title: "Foreign root" },
+  ]);
+  await db.insert(userCollectionsTable).values([
+    { userId: demoUser, collectionId: rootId, role: "owner" },
+    { userId: demoUser, collectionId: otherId, role: "owner" },
+    { userId: otherUser, collectionId: otherId, role: "owner" },
+    { userId: otherUser, collectionId: foreignId, role: "owner" },
   ]);
 });
 
@@ -75,19 +111,24 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-async function signAccessToken(claims: JWTPayload = {}, key?: CryptoKey) {
+async function signAccessToken(
+  claims: JWTPayload = {},
+  options: { key?: CryptoKey; grant?: WorkosGrant | null } = {},
+) {
+  const grant = options.grant === undefined ? defaultGrant : options.grant;
   return new SignJWT({
     iss: config.WORKOS_ISSUER,
     aud: config.MCP_RESOURCE_URL,
     exp: Math.floor(Date.now() / 1000) + 60,
-    sub: config.MCP_DEMO_USER_ID,
+    sub: demoUser,
     sid: "consent_fixture",
     client_id: "https://mcp-client.example/metadata",
     scope: "openid",
+    ...(grant ? { [workosGrantClaim]: encodeWorkosGrant(grant) } : {}),
     ...claims,
   })
     .setProtectedHeader({ alg: "RS256", kid: "staging-key" })
-    .sign(key ?? (await signingKeys).privateKey);
+    .sign(options.key ?? (await signingKeys).privateKey);
 }
 
 function rpc(
@@ -109,26 +150,54 @@ function rpc(
   });
 }
 
-it("advertises only search and fetch and refuses direct write calls for a valid WorkOS access token", async () => {
-  const app = await createApp();
-  const token = await signAccessToken();
+async function toolNames(app: App, token: string) {
   const list = await rpc(app, token, "tools/list");
   expect(list.status).toBe(200);
-  expect(await rpcMessage(list)).toMatchObject({
-    result: {
-      tools: [
-        { name: "search_items", annotations: { readOnlyHint: true } },
-        { name: "get_items_by_id", annotations: { readOnlyHint: true } },
-      ],
-    },
+  const message = (await rpcMessage(list)) as {
+    result: { tools: { name: string }[] };
+  };
+  return message.result.tools.map((tool) => tool.name);
+}
+
+async function callReadTool(
+  app: App,
+  token: string,
+  name: string,
+  args: object,
+) {
+  const response = await rpc(app, token, "tools/call", {
+    name,
+    arguments: args,
   });
+  expect(response.status).toBe(200);
+  const { result } = (await rpcMessage(response)) as {
+    result: { isError?: boolean; content: { text: string }[] };
+  };
+  expect(result.isError, result.content[0].text).not.toBe(true);
+  return JSON.parse(result.content[0].text) as {
+    items: { id: string; placements: { id: string }[] }[];
+    collections?: { id: string }[];
+    collection?: { items: { id: string; placements: { id: string }[] }[] };
+    notFound?: string[];
+  };
+}
+
+it("advertises every read tool for a full read grant and refuses writes", async () => {
+  const app = await createApp();
+  const token = await signAccessToken();
+  expect(await toolNames(app, token)).toEqual([
+    "search_items",
+    "get_items_by_id",
+    "view_collections",
+    "get_collection_items",
+  ]);
 
   for (const [name, args] of [
     ["create_collection", { title: "Denied write" }],
     [
       "add_item_to_collection",
       {
-        collectionId: config.MCP_DEMO_COLLECTION_ID,
+        collectionId: rootId,
         url: "https://example.test/denied-write",
       },
     ],
@@ -147,12 +216,58 @@ it("advertises only search and fetch and refuses direct write calls for a valid 
   }
 });
 
+it("registers only the tools covered by the granted scopes", async () => {
+  const app = await createApp();
+
+  const searchOnly = await signAccessToken(
+    {},
+    {
+      grant: { collectionIds: [rootId], scopes: [McpReadScope.ITEMS_SEARCH] },
+    },
+  );
+  expect(await toolNames(app, searchOnly)).toEqual(["search_items"]);
+  const deniedFetch = await rpc(app, searchOnly, "tools/call", {
+    name: "get_items_by_id",
+    arguments: { itemIds: ["anything"] },
+  });
+  expect(await rpcMessage(deniedFetch)).toMatchObject({
+    result: {
+      isError: true,
+      content: [
+        { text: expect.stringContaining("Tool get_items_by_id not found") },
+      ],
+    },
+  });
+
+  const collectionsOnly = await signAccessToken(
+    {},
+    {
+      grant: {
+        collectionIds: [rootId],
+        scopes: [McpReadScope.COLLECTIONS_READ],
+      },
+    },
+  );
+  expect(await toolNames(app, collectionsOnly)).toEqual([
+    "view_collections",
+    "get_collection_items",
+  ]);
+
+  const itemsOnly = await signAccessToken(
+    {},
+    {
+      grant: { collectionIds: [rootId], scopes: [McpReadScope.ITEMS_READ] },
+    },
+  );
+  expect(await toolNames(app, itemsOnly)).toEqual(["get_items_by_id"]);
+});
+
 it.each([
   ["wrong issuer", { iss: "https://other.authkit.example" }],
   ["wrong audience", { aud: "https://other.example/mcp" }],
   ["expired token", { exp: 1 }],
   ["missing expiry", { exp: undefined }],
-  ["different account", { sub: "other-oauth-user" }],
+  ["different account", { sub: otherUser }],
   ["missing consent", { sid: undefined }],
   ["agent subject", { sub_profile: "ai_agent" }],
 ] satisfies [string, JWTPayload][])(
@@ -167,11 +282,41 @@ it.each([
   },
 );
 
+it.each([
+  ["no grant claim", null],
+  [
+    "a collection the user cannot access",
+    { collectionIds: [foreignId], scopes: allScopes },
+  ],
+  ["no scopes", { collectionIds: [rootId], scopes: [] }],
+] satisfies [string, WorkosGrant | null][])(
+  "refuses a token with %s",
+  async (_case, grant) => {
+    const app = await createApp();
+    const res = await rpc(
+      app,
+      await signAccessToken({}, { grant }),
+      "tools/list",
+    );
+    expect(res.status).toBe(401);
+  },
+);
+
+it("refuses a malformed grant claim", async () => {
+  const app = await createApp();
+  const res = await rpc(
+    app,
+    await signAccessToken({ [workosGrantClaim]: "v1|z|demo-oauth-root" }),
+    "tools/list",
+  );
+  expect(res.status).toBe(401);
+});
+
 it("rejects an invalid bearer signature even when a working API key is present", async () => {
   const app = await createApp();
-  const { key } = await createMcpApiKey(config.MCP_DEMO_USER_ID);
+  const { key } = await createMcpApiKey(demoUser);
   const { privateKey } = await generateKeyPair("RS256");
-  const token = await signAccessToken({}, privateKey);
+  const token = await signAccessToken({}, { key: privateKey });
   const headers = { "X-API-Key": key };
   expect((await rpc(app, token, "tools/list", undefined, headers)).status).toBe(
     401,
@@ -187,10 +332,7 @@ it.each(["waitlist", "suspended"] as const)(
   "refuses the configured account when %s",
   async (status) => {
     const app = await createApp();
-    await db
-      .update(user)
-      .set({ status })
-      .where(eq(user.id, config.MCP_DEMO_USER_ID));
+    await db.update(user).set({ status }).where(eq(user.id, demoUser));
     try {
       expect(
         (await rpc(app, await signAccessToken(), "tools/list")).status,
@@ -199,25 +341,13 @@ it.each(["waitlist", "suspended"] as const)(
       await db
         .update(user)
         .set({ status: "active" })
-        .where(eq(user.id, config.MCP_DEMO_USER_ID));
+        .where(eq(user.id, demoUser));
     }
   },
 );
 
-it("searches and fetches within the demo root and its child while membership is active", async () => {
+it("searches, fetches and browses only the granted root and its children", async () => {
   const app = await createApp();
-  const rootId = config.MCP_DEMO_COLLECTION_ID;
-  const childId = "oauth-child";
-  const otherId = "oauth-other-root";
-  await db.insert(collectionsTable).values([
-    { id: rootId, title: "Demo root" },
-    { id: childId, title: "Demo child", parentId: rootId },
-    { id: otherId, title: "Other root" },
-  ]);
-  await db.insert(userCollectionsTable).values([
-    { userId: config.MCP_DEMO_USER_ID, collectionId: rootId },
-    { userId: config.MCP_DEMO_USER_ID, collectionId: otherId },
-  ]);
   const demoItemId = "00000000-0000-4000-8000-000000000001";
   const sharedItemId = "00000000-0000-4000-8000-000000000002";
   const outsideItemId = "00000000-0000-4000-8000-000000000003";
@@ -243,32 +373,18 @@ it("searches and fetches within the demo root and its child while membership is 
   ]);
 
   const token = await signAccessToken();
-  const callReadTool = async (name: string, args: object) => {
-    const response = await rpc(app, token, "tools/call", {
-      name,
-      arguments: args,
-    });
-    expect(response.status).toBe(200);
-    const { result } = (await rpcMessage(response)) as {
-      result: { isError?: boolean; content: { text: string }[] };
-    };
-    expect(result.isError, result.content[0].text).not.toBe(true);
-    return JSON.parse(result.content[0].text) as {
-      items: { id: string; placements: { id: string }[] }[];
-      notFound?: string[];
-    };
-  };
-  const search = () => callReadTool("search_items", { query: "quantum" });
-
-  const { items } = await search();
+  const { items } = await callReadTool(app, token, "search_items", {
+    query: "quantum",
+  });
   expect(items.map(({ id }) => id).sort()).toEqual([demoItemId, sharedItemId]);
   expect(
     items.find(({ id }) => id === sharedItemId)?.placements.map(({ id }) => id),
   ).toEqual([childId]);
 
   const itemIds = [...items.map(({ id }) => id).sort(), outsideItemId];
-  const fetchItems = () => callReadTool("get_items_by_id", { itemIds });
-  const fetched = await fetchItems();
+  const fetched = await callReadTool(app, token, "get_items_by_id", {
+    itemIds,
+  });
   expect(fetched.items.map(({ id }) => id)).toEqual([demoItemId, sharedItemId]);
   expect(fetched.items[0]).toMatchObject({
     url: `https://example.test/${demoItemId}`,
@@ -276,14 +392,40 @@ it("searches and fetches within the demo root and its child while membership is 
   expect(fetched.items[1].placements.map(({ id }) => id)).toEqual([childId]);
   expect(fetched.notFound).toEqual([outsideItemId]);
 
+  const collections = await callReadTool(app, token, "view_collections", {});
+  expect(collections.collections?.map(({ id }) => id).sort()).toEqual([
+    rootId,
+    childId,
+  ]);
+
+  const rootItems = await callReadTool(app, token, "get_collection_items", {
+    collectionId: rootId,
+  });
+  expect(rootItems.collection?.items.map(({ id }) => id).sort()).toEqual([
+    demoItemId,
+    sharedItemId,
+  ]);
+
+  const denied = await rpc(app, token, "tools/call", {
+    name: "get_collection_items",
+    arguments: { collectionId: otherId },
+  });
+  expect(denied.status).toBe(200);
+  const deniedMessage = (await rpcMessage(denied)) as {
+    result: { isError?: boolean; content: { text: string }[] };
+  };
+  expect(deniedMessage.result.isError).toBe(true);
+  expect(deniedMessage.result.content[0].text).toContain(
+    "COLLECTION_NOT_FOUND",
+  );
+
   await db
     .delete(userCollectionsTable)
     .where(
       and(
-        eq(userCollectionsTable.userId, config.MCP_DEMO_USER_ID),
+        eq(userCollectionsTable.userId, demoUser),
         eq(userCollectionsTable.collectionId, rootId),
       ),
     );
-  expect((await search()).items).toEqual([]);
-  expect(await fetchItems()).toMatchObject({ items: [], notFound: itemIds });
+  expect((await rpc(app, token, "tools/list")).status).toBe(401);
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { accessibleCollections, type AccessibleCollection } from "./access";
-import type { OperationActor } from "./actor";
+import type { ReadOperationActor } from "./actor";
 import { ok, type OperationResult } from "./result";
 
 export const viewCollectionsTool = {
@@ -15,7 +15,7 @@ export const viewCollectionsTool = {
  * every root they're a member of; for an API key, those in its scope.
  */
 export async function viewCollections(
-  actor: OperationActor,
+  actor: ReadOperationActor,
 ): Promise<OperationResult<{ collections: AccessibleCollection[] }>> {
   return ok({ collections: await accessibleCollections(actor) });
 }

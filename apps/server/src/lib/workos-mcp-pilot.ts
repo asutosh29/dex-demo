@@ -7,8 +7,6 @@ type WorkosMcpPilot = {
   apiKey: string;
   issuer: string;
   resource: string;
-  userId: string;
-  collectionId: string;
 };
 
 export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
@@ -16,16 +14,8 @@ export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
     WORKOS_API_KEY: apiKey,
     WORKOS_ISSUER: issuer,
     MCP_RESOURCE_URL: resource,
-    MCP_DEMO_USER_ID: userId,
-    MCP_DEMO_COLLECTION_ID: collectionId,
   } = env;
-  if (
-    !apiKey?.startsWith("sk_test_") ||
-    !issuer ||
-    !resource ||
-    !userId ||
-    !collectionId
-  ) {
+  if (!apiKey?.startsWith("sk_test_") || !issuer || !resource) {
     return undefined;
   }
 
@@ -39,10 +29,11 @@ export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
   ) {
     return undefined;
   }
-  return { apiKey, issuer, resource, userId, collectionId };
+  return { apiKey, issuer, resource };
 }
 
-export async function findActiveMcpPilotUser(
+/** The signed-in DEX user, only when their account is active. */
+export async function findActiveUser(
   userId: string,
 ): Promise<Pick<typeof user.$inferSelect, "id" | "email"> | undefined> {
   const [activeUser] = await db

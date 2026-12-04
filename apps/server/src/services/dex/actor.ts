@@ -1,4 +1,5 @@
-import type { ApiKeyActor } from "~/services/rbac";
+import type { ApiKeyActor } from "~/services/rbac/types";
+import type { McpReadScope } from "~/services/rbac/helpers";
 
 /**
  * Who a Dex operation runs as.
@@ -11,7 +12,10 @@ export type OperationActor = OperationUserActor | ApiKeyActor;
 export type ScopedReadActor = {
   type: "oauth";
   userId: string;
-  collectionId: string;
+  /** Root collections this connection may read, resolved from its grant. */
+  collectionIds: string[];
+  /** Read scopes the user approved when connecting. */
+  scopes: McpReadScope[];
 };
 export type ReadOperationActor = OperationActor | ScopedReadActor;
 
@@ -38,6 +42,6 @@ export function collectionScope(
 export function collectionScopeIds(
   actor: ReadOperationActor,
 ): string[] | undefined {
-  if (actor.type === "oauth") return [actor.collectionId];
+  if (actor.type === "oauth") return actor.collectionIds;
   return collectionScope(actor)?.map((c) => c.id);
 }

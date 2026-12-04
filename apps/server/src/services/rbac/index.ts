@@ -32,5 +32,8 @@ export {
   canPurgeCollection,
   canEditMember,
   getAvailableRoleActions,
+  McpReadScope,
+  McpReadScopes,
+  isMcpReadScope,
   type RoleAction,
 } from "./helpers";

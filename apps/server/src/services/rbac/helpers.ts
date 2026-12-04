@@ -7,6 +7,45 @@ import { RolePermissions } from "./permissions";
 // Re-export types for convenience
 export type { Role, ApiKeyMode, Action };
 
+/**
+ * Read-only permissions an OAuth MCP connection can request. The portal shows
+ * these as checkboxes, and the MCP server registers a tool only when the
+ * matching scope was granted.
+ */
+export const McpReadScope = {
+  ITEMS_SEARCH: "items:search",
+  ITEMS_READ: "items:read",
+  COLLECTIONS_READ: "collections:read",
+} as const;
+
+export type McpReadScope = (typeof McpReadScope)[keyof typeof McpReadScope];
+
+export const McpReadScopes = [
+  {
+    id: McpReadScope.ITEMS_SEARCH,
+    label: "Search items",
+    description: "Find items across the selected collections.",
+  },
+  {
+    id: McpReadScope.ITEMS_READ,
+    label: "Read item details",
+    description: "Fetch items by ID, including their titles and links.",
+  },
+  {
+    id: McpReadScope.COLLECTIONS_READ,
+    label: "Browse collections",
+    description: "List the selected collections and the items inside them.",
+  },
+] as const satisfies ReadonlyArray<{
+  id: McpReadScope;
+  label: string;
+  description: string;
+}>;
+
+export function isMcpReadScope(value: string): value is McpReadScope {
+  return McpReadScopes.some((scope) => scope.id === value);
+}
+
 /** Check if a role has a specific permission */
 export function hasPermission(role: Role, action: Action): boolean {
   return RolePermissions[role].includes(action);

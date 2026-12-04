@@ -1,16 +1,23 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getMcpContext, runWithMcpContext } from "./context";
+import {
+  getMcpContext,
+  runWithMcpContext,
+  type McpRequestContext,
+} from "./context";
 import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { mcpAuthMiddleware, type McpContext } from "./middleware";
 import { registerDexTools } from "./tools";
+import { registerGetCollectionItems } from "./tools/get-collection-items";
 import { registerGetItemsById } from "./tools/get-items-by-id";
 import { registerSearchItems } from "./tools/search-items";
+import { registerViewCollections } from "./tools/view-collections";
+import { McpReadScope } from "~/services/rbac";
 import { logger } from "~/lib/logger";
 
 export const createMcpServer = (
-  actorType: McpContext["Variables"]["actor"]["type"] = "api_key",
+  actor: McpRequestContext["actor"],
 ): McpServer => {
   const server = new McpServer(
     {
@@ -25,9 +32,17 @@ export const createMcpServer = (
     },
   );
 
-  if (actorType === "oauth") {
-    registerSearchItems(server);
-    registerGetItemsById(server);
+  if (actor.type === "oauth") {
+    if (actor.scopes.includes(McpReadScope.ITEMS_SEARCH)) {
+      registerSearchItems(server);
+    }
+    if (actor.scopes.includes(McpReadScope.ITEMS_READ)) {
+      registerGetItemsById(server);
+    }
+    if (actor.scopes.includes(McpReadScope.COLLECTIONS_READ)) {
+      registerViewCollections(server);
+      registerGetCollectionItems(server);
+    }
     return server;
   }
 
@@ -150,7 +165,7 @@ mcpServer.all("/", async (c) => {
     const actor = c.get("actor");
 
     // Create fresh server and transport for this request (stateless pattern)
-    const server = createMcpServer(actor.type);
+    const server = createMcpServer(actor);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

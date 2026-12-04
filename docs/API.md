@@ -272,7 +272,10 @@ Get a root collection or sub-collection with its items. Root collections also in
     updatedAt: Date;
     itemCount: number;
   }>;
-  pagination: { hasMore: false; nextCursor: null };
+  pagination: {
+    hasMore: false;
+    nextCursor: null;
+  }
 }
 ```
 
@@ -468,7 +471,12 @@ Get all members of a root collection.
 Array<{
   userId: string;
   role: "owner" | "admin" | "member";
-  user: { id: string; name: string; email: string; image: string | null } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  } | null;
   joinedAt: Date;
 }>;
 ```
@@ -846,10 +854,13 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 
 ### WorkOS MCP pilot
 
-Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the HTTPS issuer), `MCP_RESOURCE_URL` (the public HTTPS `/mcp` URL), `MCP_DEMO_USER_ID`, and `MCP_DEMO_COLLECTION_ID`. A WorkOS access token in `Authorization: Bearer <token>` gives the active demo account access to `search_items` and `get_items_by_id` within the configured collection.
+Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the HTTPS issuer), and `MCP_RESOURCE_URL` (the public HTTPS `/mcp` URL). Any active DEX user can connect a WorkOS-enabled MCP client; there is no demo-user allowlist.
 
 - `GET /.well-known/oauth-protected-resource/mcp` publicly advertises the protected resource and its WorkOS authorization server when the pilot is enabled.
-- `/connect/mcp` is the browser sign-in page for the WorkOS handoff. It uses `POST /api/mcp/connect` to start and complete the connection with the signed-in demo account.
+- `/connect/mcp` is the browser handoff. After signing in, the user picks the root collections and read scopes the client may use. DEX validates the selection against the user's memberships and roles, then asks WorkOS to complete the connection with a single signed consent option.
+- `POST /api/mcp/connect` accepts `{ externalAuthId }` to start a transaction and `{ collections, scopes }` to complete one. The completion cookie is single-use and expires after five minutes.
+- A `Bearer` token is accepted only when its WorkOS signature, issuer, audience, subject, and signed grant are valid, and the user is still active and still a member of every granted collection. Access is re-checked on every request, so losing a membership revokes it immediately.
+- The granted read scopes decide which tools are registered: `items:search` (`search_items`), `items:read` (`get_items_by_id`), and `collections:read` (`view_collections`, `get_collection_items`). Write tools are not exposed to OAuth connections.
 
 ### Available Tools
 
@@ -966,7 +977,11 @@ Search accessible items by relevance. Pass a nonblank query of up to 200 charact
       "tldr": "Learn JavaScript basics...",
       "tags": ["javascript"],
       "placements": [
-        { "id": "01963354-9110-7494-b31b-c2747768e101", "name": "Reading List", "parent": null }
+        {
+          "id": "01963354-9110-7494-b31b-c2747768e101",
+          "name": "Reading List",
+          "parent": null
+        }
       ]
     }
   ],
@@ -1101,7 +1116,8 @@ const trpc = createTRPCProxyClient<AppRouter>({
   links: [
     httpBatchLink({
       url: "http://localhost:8787/api/trpc",
-      fetch: (url, options) => fetch(url, { ...options, credentials: "include" }),
+      fetch: (url, options) =>
+        fetch(url, { ...options, credentials: "include" }),
     }),
   ],
 });

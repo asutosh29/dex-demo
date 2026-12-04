@@ -1,9 +1,13 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import {
-  findActiveMcpPilotUser,
-  getWorkosMcpPilot,
-} from "~/lib/workos-mcp-pilot";
+import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
 import type { ScopedReadActor } from "~/services/dex/actor";
+import { isMcpReadScope } from "~/services/rbac/helpers";
+import {
+  decodeWorkosGrant,
+  listWorkosUserCollections,
+  workosGrantClaim,
+  workosGrantIsAccessible,
+} from "./workos-consent";
 
 type Pilot = NonNullable<ReturnType<typeof getWorkosMcpPilot>>;
 let signingKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -26,19 +30,33 @@ export async function validateWorkosBearer(
     });
     // WorkOS uses sid for user consent and sub for the Standalone external ID.
     if (
-      payload.sub !== pilot.userId ||
+      typeof payload.sub !== "string" ||
+      !payload.sub ||
       typeof payload.sid !== "string" ||
       !payload.sid ||
       payload.sub_profile === "ai_agent"
     ) {
       return null;
     }
+
+    const grant = decodeWorkosGrant(payload[workosGrantClaim]);
+    const activeUser = await findActiveUser(payload.sub);
+    if (!grant || !activeUser) return null;
+
+    const collections = await listWorkosUserCollections(activeUser.id);
+    if (!workosGrantIsAccessible(collections, grant)) return null;
+
+    const scopes = grant.scopes.filter(isMcpReadScope);
+    if (scopes.length !== grant.scopes.length || scopes.length === 0) {
+      return null;
+    }
+    return {
+      type: "oauth",
+      userId: activeUser.id,
+      collectionIds: grant.collectionIds,
+      scopes,
+    };
   } catch {
     return null;
   }
-
-  const activeUser = await findActiveMcpPilotUser(pilot.userId);
-  return activeUser
-    ? { type: "oauth", userId: activeUser.id, collectionId: pilot.collectionId }
-    : null;
 }

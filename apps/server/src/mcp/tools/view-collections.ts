@@ -3,7 +3,7 @@ import {
   viewCollections,
   viewCollectionsTool,
 } from "~/services/dex/view-collections";
-import { getMcpApiKeyActor } from "../context";
+import { getMcpContext } from "../context";
 import { runMcpTool } from "./result";
 
 export function registerViewCollections(server: McpServer) {
@@ -15,7 +15,7 @@ export function registerViewCollections(server: McpServer) {
     },
     async () =>
       runMcpTool(viewCollectionsTool.name, () =>
-        viewCollections(getMcpApiKeyActor()),
+        viewCollections(getMcpContext().actor),
       ),
   );
 }
