@@ -32,9 +32,14 @@ export const mcpAuthMiddleware: MiddlewareHandler<McpContext> = async (
   next,
 ) => {
   const authorization = c.req.header("Authorization");
-  if (authorization && /^Bearer(?:\s|$)/i.test(authorization)) {
+  const apiKeyHeader = c.req.header("X-API-Key");
+  const pilot = getWorkosMcpPilot();
+  if (
+    authorization &&
+    /^Bearer(?:\s|$)/i.test(authorization) &&
+    (pilot || !apiKeyHeader)
+  ) {
     const token = /^Bearer +([^\s,]+)$/i.exec(authorization)?.[1];
-    const pilot = getWorkosMcpPilot();
     const actor = token && pilot && (await validateWorkosBearer(token, pilot));
     if (!actor) return reject(c, "Invalid or expired bearer token", true);
     c.set("actor", actor);
@@ -42,7 +47,7 @@ export const mcpAuthMiddleware: MiddlewareHandler<McpContext> = async (
     return next();
   }
 
-  const apiKey = c.req.header("X-API-Key");
+  const apiKey = apiKeyHeader;
   if (!apiKey) return reject(c, "Invalid request: Missing X-API-Key header");
 
   const actor = await validateMcpApiKey(apiKey);

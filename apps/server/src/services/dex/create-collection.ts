@@ -4,6 +4,11 @@ import { db } from "~/db/client";
 import { collectionsTable } from "~/db/schema";
 import { resolveCollection } from "~/services/collection/resolve";
 import { collectionService } from "~/services/collection.service";
+import {
+  attachCreatedRootToGrant,
+  effectiveGrantCollections,
+  scopesForCreatedRoot,
+} from "~/mcp/workos-grant-store";
 import { Action, can, getActor } from "~/services/rbac";
 import { assertCanAccessCollection, collectionIsAccessible } from "./access";
 import type { AccessActor } from "./actor";
@@ -75,10 +80,17 @@ export async function createCollection(
     );
   }
 
-  if (actor.type === "oauth" && !rootFilter?.length) {
+  if (actor.type === "oauth" && !parentId) {
+    if (!actor.allowRootCreate) {
+      throw forbidden(
+        Action.COLLECTION_CREATE,
+        "This connection cannot create new top-level collections.",
+      );
+    }
+  } else if (actor.type === "oauth" && !rootFilter?.length) {
     throw forbidden(
       Action.COLLECTION_CREATE,
-      "This connection cannot create collections.",
+      "This connection cannot create collections in that location.",
     );
   }
 
@@ -107,8 +119,20 @@ export async function createCollection(
     actor.userId,
     title,
     parentId,
-    actor.type === "oauth" ? actor.connection : undefined,
   );
+
+  if (actor.type === "oauth" && !parentId) {
+    const grantCollections = await effectiveGrantCollections(
+      actor.connection.grantId,
+      actor.userId,
+    );
+    const scopes = scopesForCreatedRoot(grantCollections);
+    await attachCreatedRootToGrant(
+      actor.connection.grantId,
+      collection.id,
+      scopes,
+    );
+  }
 
   return ok({
     success: true as const,

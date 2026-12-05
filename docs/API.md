@@ -862,7 +862,7 @@ Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the
 - A `Bearer` token is accepted only when its WorkOS signature, issuer, audience, subject, and signed grant are valid, and the user is still active and still a member of every granted collection. Access is re-checked on every request, so losing a membership revokes it immediately.
 - Each collection carries its own scopes. `items:search` enables `search_items`, `items:read` enables `get_items_by_id` and `get_collection_items`, and `collections:read` enables `view_collections`. Sub-collections inherit their root's scopes.
 - `items:write` enables `add_item_to_collection` within the granted root and its sub-collections, subject to live item-add permission. Saves use available page metadata when AI enrichment is unavailable. `collections:write` enables `create_collection` under a granted root if the user has live collection-update permission. New roots created through a connection inherit only the scopes already approved in that WorkOS consent and remain subject to live membership. Other connections must grant access to that root explicitly. Existing read-only tokens stay read-only.
-- Grant shape: `v2|<collection-id>:<letters>,...` where the letters are `s` (search), `r` (read), `c` (browse), sorted by collection ID and canonical scope order. Connections made against the earlier global-scope format must reconnect.
+- Grant shape: `v3|<grant-id>` (UUID stored in Dex with per-collection scopes). Legacy tokens may still carry `v2|<collection-id>:<letters>,...` where the letters are `s` (search), `r` (read), `c` (browse), `w` (add items), and `m` (create sub-collections / roots when enabled at connect time). Reconnect to move to `v3` grants.
 
 ### Available Tools
 

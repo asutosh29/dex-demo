@@ -5,6 +5,8 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Checkbox } from "@repo/ui/components/ui/checkbox";
 import { Input } from "@repo/ui/components/ui/input";
+import { Label } from "@repo/ui/components/ui/label";
+import { Switch } from "@repo/ui/components/ui/switch";
 import { Search } from "@repo/ui/icons";
 import { authClient } from "~/lib/auth-client";
 import { backendUrl } from "~/lib/backend-url";
@@ -40,6 +42,7 @@ const expired = "Start the connection again from your MCP client.";
 
 function submitConnection(body: {
   externalAuthId?: string;
+  allowRootCreate?: boolean;
   collections?: Array<{ id: string; scopes: string[] }>;
 }) {
   return fetch(backendUrl("/api/mcp/connect"), {
@@ -100,14 +103,12 @@ export default function ConnectMcp() {
   const [options, setOptions] = useState<Options | null>(null);
   const [selection, setSelection] = useState<Selection>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [allowRootCreate, setAllowRootCreate] = useState(false);
   const [error, setError] = useState(initialError);
 
   useEffect(() => {
     if (initialError || started.current) return;
     started.current = true;
-    if (externalAuthId) {
-      window.history.replaceState(window.history.state, "", "/connect/mcp");
-    }
     const pending = externalAuthId
       ? submitConnection({ externalAuthId }).then((res) => {
           if (!res.ok) throw new Error(expired);
@@ -175,12 +176,20 @@ export default function ConnectMcp() {
       );
     });
 
+  function withDependentScopes(scopes: string[]) {
+    const needsBrowse =
+      scopes.includes("items:read") || scopes.includes("items:write");
+    const merged = needsBrowse
+      ? [...new Set([...scopes, "collections:read"])]
+      : scopes;
+    return allScopeIds.filter((id) => merged.includes(id));
+  }
+
   function setRow(collectionId: string, scopes: string[]) {
-    setSelection((current) => {
-      // Keep canonical scope order so the request is stable.
-      const ordered = allScopeIds.filter((id) => scopes.includes(id));
-      return { ...current, [collectionId]: ordered };
-    });
+    setSelection((current) => ({
+      ...current,
+      [collectionId]: withDependentScopes(scopes),
+    }));
   }
 
   function toggleCell(collectionId: string, scopeId: string) {
@@ -222,6 +231,7 @@ export default function ConnectMcp() {
     try {
       const res = await submitConnection({
         collections: selectedRows.map(([id, scopes]) => ({ id, scopes })),
+        allowRootCreate,
       });
       if (res.status === 401) {
         await signInWithGoogle();
@@ -237,6 +247,11 @@ export default function ConnectMcp() {
         await res.json().catch(() => null),
       );
       if (!completion.success) throw new Error(expired);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        "/connect/mcp?resume=1",
+      );
       window.location.assign(completion.data.redirectUri);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : expired);
@@ -279,11 +294,13 @@ export default function ConnectMcp() {
             </p>
             <div className="flex items-center gap-2">
               <Badge variant="secondary" className="text-xs">
-                {selectedRows.some(([, scopes]) =>
-                  scopes.some((id) => !readScopeIds.includes(id)),
-                )
-                  ? "Includes write access"
-                  : "Read-only"}
+                {selectedRows.length === 0
+                  ? "No access selected"
+                  : selectedRows.some(([, scopes]) =>
+                        scopes.some((id) => !readScopeIds.includes(id)),
+                      )
+                    ? "Includes write access"
+                    : "Read-only"}
               </Badge>
               <Button
                 type="button"
@@ -398,6 +415,24 @@ export default function ConnectMcp() {
                 })
               )}
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+            <div>
+              <Label htmlFor="allow-root-create" className="text-sm">
+                Create new top-level collections
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Separate from creating sub-collections under a collection you
+                can already update.
+              </p>
+            </div>
+            <Switch
+              id="allow-root-create"
+              checked={allowRootCreate}
+              disabled={phase === "submitting"}
+              onCheckedChange={setAllowRootCreate}
+            />
           </div>
 
           <details className="text-xs text-muted-foreground">

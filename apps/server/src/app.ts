@@ -84,6 +84,7 @@ export async function createApp({
   app.get(protectedResourcePath, (c) => {
     const pilot = getWorkosMcpPilot();
     if (!pilot) return c.notFound();
+    c.header("Access-Control-Allow-Origin", "*");
     return c.json({
       resource: pilot.resource,
       authorization_servers: [pilot.issuer],

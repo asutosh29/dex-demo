@@ -1,16 +1,20 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { and, eq } from "drizzle-orm";
-import { db } from "~/db/client";
-import { mcpCreatedRoots } from "~/db/schema";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
+import { logger } from "~/lib/logger";
 import type { ScopedActor } from "~/services/dex/actor";
-import { McpScope, McpScopes } from "./scopes";
+import { McpScopes } from "./scopes";
 import {
-  decodeWorkosGrant,
+  decodeWorkosGrantClaim,
+  filterAccessibleGrant,
   listWorkosUserCollections,
   workosGrantClaim,
-  workosGrantIsAccessible,
 } from "./workos-consent";
+import {
+  bindGrantConsent,
+  effectiveGrantCollections,
+  loadStoredGrant,
+  rootsByScopeFromCollections,
+} from "./workos-grant-store";
 
 type Pilot = NonNullable<ReturnType<typeof getWorkosMcpPilot>>;
 let signingKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -31,7 +35,6 @@ export async function validateWorkosBearer(
       audience: pilot.resource,
       requiredClaims: ["exp", "sub", "sid"],
     });
-    // WorkOS uses sid for user consent and sub for the Standalone external ID.
     if (
       typeof payload.sub !== "string" ||
       !payload.sub ||
@@ -42,56 +45,62 @@ export async function validateWorkosBearer(
       return null;
     }
 
-    const grant = decodeWorkosGrant(payload[workosGrantClaim]);
     const activeUser = await findActiveUser(payload.sub);
-    if (!grant || !activeUser) return null;
+    if (!activeUser) return null;
 
-    const collections = await listWorkosUserCollections(activeUser.id);
-    if (!workosGrantIsAccessible(collections, grant)) return null;
+    const claim = decodeWorkosGrantClaim(payload[workosGrantClaim]);
+    if (!claim) return null;
 
-    const connection = { issuer: pilot.issuer, consentId: payload.sid };
-    // A root created through this consent can use its existing capabilities.
-    // It never grants access to pre-existing roots or to another connection.
-    const createdRoots = grant.collections.some((row) =>
-      row.scopes.includes(McpScope.COLLECTIONS_WRITE),
-    )
-      ? await db
-          .select({ id: mcpCreatedRoots.collectionId })
-          .from(mcpCreatedRoots)
-          .where(
-            and(
-              eq(mcpCreatedRoots.userId, activeUser.id),
-              eq(mcpCreatedRoots.issuer, connection.issuer),
-              eq(mcpCreatedRoots.consentId, connection.consentId),
-            ),
-          )
-      : [];
+    let collections;
+    let grantId: string;
+    let allowRootCreate = false;
 
-    const rootsByScope: Record<string, string[]> = {};
-    for (const scope of McpScopes) {
-      rootsByScope[scope.id] = grant.collections
-        .filter((row) => row.scopes.includes(scope.id))
-        .map((row) => row.collectionId);
-      if (rootsByScope[scope.id].length > 0) {
-        rootsByScope[scope.id] = [
-          ...new Set([
-            ...rootsByScope[scope.id],
-            ...createdRoots.map(({ id }) => id),
-          ]),
-        ];
+    if (claim.kind === "v3") {
+      const stored = await loadStoredGrant(
+        claim.grantId,
+        activeUser.id,
+        pilot.issuer,
+      );
+      if (!stored) return null;
+      grantId = stored.id;
+      allowRootCreate = stored.allowRootCreate;
+      if (!stored.consentId) {
+        await bindGrantConsent(
+          stored.id,
+          activeUser.id,
+          pilot.issuer,
+          payload.sid,
+        );
       }
+      collections = await effectiveGrantCollections(grantId, activeUser.id);
+    } else {
+      const accessible = filterAccessibleGrant(
+        await listWorkosUserCollections(activeUser.id),
+        claim.grant,
+      );
+      if (!accessible) return null;
+      collections = accessible.collections;
+      grantId = payload.sid;
     }
-    if (!McpScopes.some((scope) => rootsByScope[scope.id].length > 0)) {
+
+    const rootsByScope = rootsByScopeFromCollections(collections);
+    if (!McpScopes.some((scope) => (rootsByScope[scope.id]?.length ?? 0) > 0)) {
       return null;
     }
 
     return {
       type: "oauth",
       userId: activeUser.id,
-      connection,
+      connection: {
+        issuer: pilot.issuer,
+        consentId: payload.sid,
+        grantId,
+      },
+      allowRootCreate,
       rootsByScope,
     };
-  } catch {
+  } catch (error) {
+    logger.warn({ err: error }, "WorkOS bearer validation failed");
     return null;
   }
 }

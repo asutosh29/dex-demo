@@ -4,22 +4,29 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { env } from "~/lib/env";
+import { logger } from "~/lib/logger";
 import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
 import { isMcpWriteScope, McpScopes } from "./scopes";
 import {
   buildWorkosGrantOption,
   listWorkosUserCollections,
-  maxWorkosGrantCollections,
   validateWorkosGrantSelection,
 } from "./workos-consent";
+import {
+  claimConnectHandoff,
+  countConnectHandoffs,
+  createStoredGrant,
+  finishConnectHandoff,
+  getConnectHandoff,
+  pruneConnectHandoffs,
+  releaseConnectHandoff,
+  upsertConnectHandoff,
+} from "./workos-grant-store";
 
 const connectPath = "/api/mcp/connect";
 const cookieName = "dex_mcp_connect";
 const lifetimeSeconds = 300;
-const pending = new Map<
-  string,
-  { externalAuthId: string; expiresAt: number }
->();
+const maxHandoffs = 1024;
 
 const startSchema = z.strictObject({
   externalAuthId: z.string().regex(/^[A-Za-z0-9_-]{16,200}$/),
@@ -32,31 +39,42 @@ const completeSchema = z.strictObject({
         scopes: z.array(z.string().min(1).max(50)).min(1).max(McpScopes.length),
       }),
     )
-    .min(1)
-    .max(maxWorkosGrantCollections),
+    .min(1),
+  allowRootCreate: z.boolean().optional(),
 });
 const bodySchema = z.union([startSchema, completeSchema]);
 const completionSchema = z.object({ redirect_uri: z.url() });
 const expired = "The connection request expired";
 
 function cookieOptions() {
+  const frontendOrigin = new URL(env.FRONTEND_URL).origin;
+  const backendOrigin = new URL(env.BACKEND_URL).origin;
+  const crossSite = frontendOrigin !== backendOrigin;
+  const secure = crossSite || new URL(env.BACKEND_URL).protocol === "https:";
   return {
     path: connectPath,
     httpOnly: true,
-    sameSite: "Lax" as const,
-    secure: new URL(env.BACKEND_URL).protocol === "https:",
+    sameSite: (crossSite ? "None" : "Lax") as "None" | "Lax",
+    secure,
   };
 }
 
-function getPending(c: Context) {
+async function readPending(c: Context) {
   const browserId = getCookie(c, cookieName);
   if (!browserId) return undefined;
-  const request = pending.get(browserId);
-  if (!request || request.expiresAt <= Date.now()) {
-    pending.delete(browserId);
-    return undefined;
-  }
+  const request = await getConnectHandoff(browserId);
+  if (!request) return undefined;
   return { browserId, request };
+}
+
+function isAuthKitCallback(destination: URL, issuerOrigin: string): boolean {
+  if (destination.origin !== issuerOrigin) return false;
+  const path = destination.pathname.replace(/\/$/, "") || "/";
+  if (path === "/oauth2/external/callback") return true;
+  if (path === "/oauth/authorize/complete") {
+    return Boolean(destination.searchParams.get("state"));
+  }
+  return /^\/oauth2?\//.test(path);
 }
 
 export const workosConnect = new Hono()
@@ -72,7 +90,7 @@ export const workosConnect = new Hono()
     if (!activeUser) {
       return c.json({ error: "Your DEX account is not active" }, 403);
     }
-    if (!getPending(c)) {
+    if (!(await readPending(c))) {
       return c.json({ error: expired }, 400);
     }
 
@@ -111,19 +129,18 @@ export const workosConnect = new Hono()
     }
 
     if ("externalAuthId" in body.data) {
-      for (const [key, request] of pending) {
-        if (request.expiresAt <= Date.now()) pending.delete(key);
-      }
-      const current = getPending(c);
-      if (current) pending.delete(current.browserId);
-      if (pending.size >= 1024) {
-        return c.json({ error: "Try connecting again in a few minutes" }, 429);
+      const current = await readPending(c);
+      if (current) await finishConnectHandoff(current.browserId);
+
+      if ((await countConnectHandoffs()) >= maxHandoffs) {
+        await pruneConnectHandoffs(maxHandoffs - 1);
       }
 
       const id = randomBytes(32).toString("base64url");
-      pending.set(id, {
+      await upsertConnectHandoff({
+        id,
         externalAuthId: body.data.externalAuthId,
-        expiresAt: Date.now() + lifetimeSeconds * 1000,
+        expiresAt: new Date(Date.now() + lifetimeSeconds * 1000),
       });
       setCookie(c, cookieName, id, {
         ...cookieOptions(),
@@ -140,7 +157,7 @@ export const workosConnect = new Hono()
       return c.json({ error: "Your DEX account is not active" }, 403);
     }
 
-    const current = getPending(c);
+    const current = await readPending(c);
     if (!current) return c.json({ error: expired }, 400);
 
     const collections = await listWorkosUserCollections(activeUser.id);
@@ -155,11 +172,24 @@ export const workosConnect = new Hono()
       );
     }
 
-    // Claim the transaction once, after every check has passed.
-    if (!pending.delete(current.browserId)) {
+    const handoff = await claimConnectHandoff(current.browserId);
+    if (!handoff) {
       return c.json({ error: expired }, 400);
     }
-    deleteCookie(c, cookieName, cookieOptions());
+
+    let grantId: string;
+    try {
+      grantId = await createStoredGrant({
+        userId: activeUser.id,
+        issuer: pilot.issuer,
+        grant,
+        allowRootCreate: body.data.allowRootCreate ?? false,
+      });
+    } catch (error) {
+      await releaseConnectHandoff(current.browserId);
+      logger.warn({ err: error }, "Failed to persist MCP OAuth grant");
+      return c.json({ error: "Could not save your connection settings" }, 500);
+    }
 
     try {
       const response = await fetch(
@@ -171,9 +201,15 @@ export const workosConnect = new Hono()
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            external_auth_id: current.request.externalAuthId,
+            external_auth_id: handoff.externalAuthId,
             user: { id: activeUser.id, email: activeUser.email },
-            user_consent_options: [buildWorkosGrantOption(grant)],
+            user_consent_options: [
+              buildWorkosGrantOption({
+                grantId,
+                grant,
+                allowRootCreate: body.data.allowRootCreate ?? false,
+              }),
+            ],
           }),
           redirect: "error",
           signal: AbortSignal.timeout(5000),
@@ -182,21 +218,29 @@ export const workosConnect = new Hono()
       if (response.ok) {
         const { redirect_uri } = completionSchema.parse(await response.json());
         const destination = new URL(redirect_uri);
-        const isAuthKitCallback =
-          destination.pathname === "/oauth2/external/callback" ||
-          (destination.pathname === "/oauth/authorize/complete" &&
-            Boolean(destination.searchParams.get("state")));
         if (
-          destination.origin === new URL(pilot.issuer).origin &&
           !destination.username &&
           !destination.password &&
-          isAuthKitCallback
+          isAuthKitCallback(destination, new URL(pilot.issuer).origin)
         ) {
+          await finishConnectHandoff(current.browserId);
+          deleteCookie(c, cookieName, cookieOptions());
           return c.json({ redirectUri: destination.href });
         }
+        logger.warn(
+          { status: response.status, pathname: destination.pathname },
+          "WorkOS completion returned an unexpected redirect_uri",
+        );
+      } else {
+        logger.warn(
+          { status: response.status },
+          "WorkOS OAuth completion request failed",
+        );
       }
-    } catch {
-      // Vendor errors may contain the handoff ID; keep the response generic.
+    } catch (error) {
+      logger.warn({ err: error }, "WorkOS OAuth completion request errored");
     }
+
+    await releaseConnectHandoff(current.browserId);
     return c.json({ error: "WorkOS could not complete the connection" }, 502);
   });

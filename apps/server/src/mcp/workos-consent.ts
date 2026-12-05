@@ -11,7 +11,9 @@ import {
 /** The single signed claim that carries the grant chosen on DEX. */
 export const workosGrantClaim = "urn:dex:mcp:grant";
 
-const grantVersion = "v2";
+const grantVersionV2 = "v2";
+const grantVersionV3 = "v3";
+/** UI selection cap for legacy JWT grants; DB-backed v3 grants have no cap. */
 export const maxWorkosGrantCollections = 25;
 const maxEncodedLength = 4096;
 const uuidPattern =
@@ -101,7 +103,7 @@ export function validateWorkosGrantSelection(
   collections: WorkosUserCollection[],
   selection: WorkosGrantSelection[],
 ): WorkosGrant | null {
-  if (selection.length === 0 || selection.length > maxWorkosGrantCollections) {
+  if (selection.length === 0) {
     return null;
   }
   if (new Set(selection.map((row) => row.id)).size !== selection.length) {
@@ -131,40 +133,90 @@ export function validateWorkosGrantSelection(
   };
 }
 
-/** A grant is usable only while the user is still a member of every root. */
+/** Drop inaccessible collections; return null when nothing usable remains. */
+export function filterAccessibleGrant(
+  collections: WorkosUserCollection[],
+  grant: WorkosGrant,
+): WorkosGrant | null {
+  const grantable = new Map(
+    collections
+      .filter((collection) => collection.canGrant)
+      .map((collection) => [collection.id, collection]),
+  );
+
+  const rows: CollectionGrant[] = [];
+  for (const row of grant.collections) {
+    if (
+      !uuidPattern.test(row.collectionId) ||
+      !grantable.has(row.collectionId)
+    ) {
+      continue;
+    }
+    if (
+      row.scopes.length === 0 ||
+      new Set(row.scopes).size !== row.scopes.length ||
+      !row.scopes.every(isMcpScope)
+    ) {
+      continue;
+    }
+    rows.push({
+      collectionId: row.collectionId,
+      scopes: canonicalScopeIds(row.scopes),
+    });
+  }
+
+  if (rows.length === 0) return null;
+  rows.sort((a, b) => a.collectionId.localeCompare(b.collectionId));
+  return { collections: rows };
+}
+
+/** @deprecated Prefer {@link filterAccessibleGrant} for request-time grants. */
 export function workosGrantIsAccessible(
   collections: WorkosUserCollection[],
   grant: WorkosGrant,
 ): boolean {
-  const memberOf = new Set(collections.map((collection) => collection.id));
-  return (
-    grant.collections.length > 0 &&
-    grant.collections.length <= maxWorkosGrantCollections &&
-    grant.collections.every(
-      (row) =>
-        row.scopes.length > 0 &&
-        new Set(row.scopes).size === row.scopes.length &&
-        row.scopes.every(isMcpScope) &&
-        uuidPattern.test(row.collectionId) &&
-        memberOf.has(row.collectionId),
-    )
-  );
+  return filterAccessibleGrant(collections, grant) !== null;
 }
 
 export function encodeWorkosGrant(grant: WorkosGrant): string {
   const rows = [...grant.collections]
     .sort((a, b) => a.collectionId.localeCompare(b.collectionId))
     .map((row) => `${row.collectionId}:${toLetters(row.scopes)}`);
-  return `${grantVersion}|${rows.join(",")}`;
+  return `${grantVersionV2}|${rows.join(",")}`;
 }
 
-export function decodeWorkosGrant(value: unknown): WorkosGrant | null {
+export function encodeWorkosGrantId(grantId: string): string {
+  if (!uuidPattern.test(grantId)) {
+    throw new Error("grant id must be a UUID");
+  }
+  return `${grantVersionV3}|${grantId}`;
+}
+
+export type WorkosGrantClaim =
+  { kind: "v2"; grant: WorkosGrant } | { kind: "v3"; grantId: string };
+
+export function decodeWorkosGrantClaim(
+  value: unknown,
+): WorkosGrantClaim | null {
   if (typeof value !== "string" || value.length > maxEncodedLength) return null;
   const parts = value.split("|");
   if (parts.length !== 2) return null;
   const [version, body] = parts;
-  if (version !== grantVersion || !body) return null;
+  if (!body) return null;
+  if (version === grantVersionV3) {
+    return uuidPattern.test(body) ? { kind: "v3", grantId: body } : null;
+  }
+  if (version !== grantVersionV2) return null;
+  const grant = decodeWorkosGrantBody(body);
+  return grant ? { kind: "v2", grant } : null;
+}
 
+export function decodeWorkosGrant(value: unknown): WorkosGrant | null {
+  const claim = decodeWorkosGrantClaim(value);
+  return claim?.kind === "v2" ? claim.grant : null;
+}
+
+function decodeWorkosGrantBody(body: string): WorkosGrant | null {
   const rows = body.split(",");
   if (rows.length === 0 || rows.length > maxWorkosGrantCollections) return null;
 
@@ -200,15 +252,15 @@ export function decodeWorkosGrant(value: unknown): WorkosGrant | null {
  * WorkOS renders this one option on its confirmation screen. The value is the
  * signed grant; the label summarizes what the user approved.
  */
-export function buildWorkosGrantOption(
-  grant: WorkosGrant,
-): WorkosConsentOption {
+export function buildWorkosGrantOption(input: {
+  grantId: string;
+  grant: WorkosGrant;
+  allowRootCreate: boolean;
+}): WorkosConsentOption {
+  const { grant, grantId, allowRootCreate } = input;
   const count = grant.collections.length;
   const hasWrite = grant.collections.some((row) =>
     row.scopes.some(isMcpWriteScope),
-  );
-  const canCreateCollections = grant.collections.some((row) =>
-    row.scopes.includes(McpScope.COLLECTIONS_WRITE),
   );
   const plural = count === 1 ? "" : "s";
   return {
@@ -217,9 +269,9 @@ export function buildWorkosGrantOption(
     label: "DEX access",
     choices: [
       {
-        value: encodeWorkosGrant(grant),
-        label: canCreateCollections
-          ? `Allow configured access to ${count} collection${plural} and creation of new root collections`
+        value: encodeWorkosGrantId(grantId),
+        label: allowRootCreate
+          ? `Allow configured access to ${count} collection${plural} and creation of new top-level collections`
           : hasWrite
             ? `Allow configured access, including saving links, to ${count} collection${plural}`
             : `Allow read-only access to ${count} collection${plural}`,

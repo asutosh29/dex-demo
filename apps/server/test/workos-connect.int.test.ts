@@ -11,7 +11,7 @@ import {
 } from "~/db/schema";
 import { SignJWT } from "jose";
 import { eq } from "drizzle-orm";
-import { encodeWorkosGrant, workosGrantClaim } from "~/mcp/workos-consent";
+import { workosGrantClaim, type WorkosGrant } from "~/mcp/workos-consent";
 import { McpScope } from "~/mcp/scopes";
 
 const staging = vi.hoisted(() => {
@@ -73,7 +73,7 @@ async function signedIn(userId: string) {
   return test.login({ userId });
 }
 
-function completionBody(grant: Parameters<typeof encodeWorkosGrant>[0]) {
+function completionBody(grant: WorkosGrant) {
   return {
     external_auth_id: requestId,
     user: { id: connectedUser, email: "workos-connect@example.test" },
@@ -84,8 +84,8 @@ function completionBody(grant: Parameters<typeof encodeWorkosGrant>[0]) {
         label: "DEX access",
         choices: [
           {
-            value: encodeWorkosGrant(grant),
-            label: "Allow read-only access to 1 collection",
+            value: expect.stringMatching(/^v3\|[0-9a-f-]{36}$/i),
+            label: expect.stringContaining("1 collection"),
           },
         ],
       },
@@ -208,7 +208,7 @@ it.each([completionUri, externalCallbackUri])(
 
     const completion = vi.fn(async (url: string, init: RequestInit) => {
       expect(url).toBe("https://api.workos.com/authkit/oauth2/complete");
-      expect(JSON.parse(String(init.body))).toEqual(
+      expect(JSON.parse(String(init.body))).toMatchObject(
         completionBody({
           collections: [{ collectionId: rootId, scopes: allScopes }],
         }),

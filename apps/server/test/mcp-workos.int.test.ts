@@ -13,9 +13,11 @@ import {
 import {
   decodeWorkosGrant,
   encodeWorkosGrant,
+  encodeWorkosGrantId,
   workosGrantClaim,
   type WorkosGrant,
 } from "~/mcp/workos-consent";
+import { createStoredGrant } from "~/mcp/workos-grant-store";
 import { McpScope } from "~/mcp/scopes";
 import { createMcpApiKey } from "./helpers/auth";
 import { rpcMessage } from "./helpers/mcp";
@@ -141,18 +143,38 @@ afterAll(() => {
 
 async function signAccessToken(
   claims: JWTPayload = {},
-  options: { key?: CryptoKey; grant?: WorkosGrant | null } = {},
+  options: {
+    key?: CryptoKey;
+    grant?: WorkosGrant | null;
+    allowRootCreate?: boolean;
+    legacyV2?: boolean;
+  } = {},
 ) {
   const selected = options.grant === undefined ? defaultGrant : options.grant;
+  const subject = typeof claims.sub === "string" ? claims.sub : demoUser;
+  let grantValue: string | undefined;
+  if (selected) {
+    if (options.legacyV2) {
+      grantValue = encodeWorkosGrant(selected);
+    } else {
+      const grantId = await createStoredGrant({
+        userId: subject,
+        issuer: config.WORKOS_ISSUER,
+        grant: selected,
+        allowRootCreate: options.allowRootCreate ?? false,
+      });
+      grantValue = encodeWorkosGrantId(grantId);
+    }
+  }
   return new SignJWT({
     iss: config.WORKOS_ISSUER,
     aud: config.MCP_RESOURCE_URL,
     exp: Math.floor(Date.now() / 1000) + 60,
-    sub: demoUser,
+    sub: subject,
     sid: "consent_fixture",
     client_id: "https://mcp-client.example/metadata",
     scope: "openid",
-    ...(selected ? { [workosGrantClaim]: encodeWorkosGrant(selected) } : {}),
+    ...(grantValue ? { [workosGrantClaim]: grantValue } : {}),
     ...claims,
   })
     .setProtectedHeader({ alg: "RS256", kid: "staging-key" })
@@ -388,7 +410,10 @@ it.each([
     const app = await createApp();
     const res = await rpc(
       app,
-      await signAccessToken({}, { grant: selected }),
+      await signAccessToken(
+        {},
+        selected ? { grant: selected, legacyV2: true } : { grant: selected },
+      ),
       "tools/list",
     );
     expect(res.status).toBe(401);
@@ -559,6 +584,7 @@ it("lets the creating consent list and use the new root, with live role and scop
   const token = await signAccessToken(
     {},
     {
+      allowRootCreate: true,
       grant: grant([
         [
           writeParentId,
@@ -668,6 +694,7 @@ it("saves without the enrichment provider and immediately fetches the same item 
   const token = await signAccessToken(
     {},
     {
+      allowRootCreate: true,
       grant: grant([[rootId, scopes]]),
     },
   );

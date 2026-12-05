@@ -6,7 +6,7 @@ import { trustedOrigins } from "~/lib/constants";
 import { createAuthMiddleware, getOAuthState } from "better-auth/api";
 import {
   getWorkosMcpPilot,
-  workosConnectCallbackUrl,
+  workosConnectCallbackMatches,
 } from "./workos-mcp-pilot";
 import { addUserToGristWaitlist } from "~/services/utils/waitlist/grist";
 import { sendWaitlistConfirmationEmail } from "~/services/utils/waitlist/mailer";
@@ -100,8 +100,9 @@ export const auth = betterAuth({
             case "active":
               if (
                 getWorkosMcpPilot() &&
-                (await getOAuthState())?.callbackURL ===
-                  workosConnectCallbackUrl()
+                workosConnectCallbackMatches(
+                  (await getOAuthState())?.callbackURL ?? "",
+                )
               )
                 return;
               throw ctx.redirect(`${env.FRONTEND_URL}/dashboard`);

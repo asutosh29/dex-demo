@@ -134,6 +134,13 @@
       "when": 1796356565989,
       "tag": "0018_mcp_created_roots",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796360000000,
+      "tag": "0019_mcp_oauth_grants",
+      "breakpoints": true
     }
   ]
 }

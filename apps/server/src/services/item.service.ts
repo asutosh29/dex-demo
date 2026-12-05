@@ -114,7 +114,7 @@ export class ItemService {
       };
     } catch (error) {
       logger.warn(
-        { errorType: error instanceof Error ? error.name : "unknown" },
+        { err: error },
         "item enrichment failed; saving with available metadata",
       );
       return fallback;

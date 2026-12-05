@@ -28,6 +28,9 @@ const UiReview = import.meta.env.DEV
 const UiChatDemo = import.meta.env.DEV
   ? lazy(() => import("./pages/ui-review/chat-demo"))
   : null;
+const UiMcpConnect = import.meta.env.DEV
+  ? lazy(() => import("./pages/ui-review/mcp-connect-options"))
+  : null;
 
 function LegacySubCollectionRedirect() {
   const { collectionId, subCollectionId } = useParams();
@@ -86,6 +89,9 @@ function App() {
               <Route path="/chat/:threadId?" element={<Thread />} />
               {UiReview && <Route path="/ui" element={<UiReview />} />}
               {UiChatDemo && <Route path="/ui/chat" element={<UiChatDemo />} />}
+              {UiMcpConnect && (
+                <Route path="/ui/mcp" element={<UiMcpConnect />} />
+              )}
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />

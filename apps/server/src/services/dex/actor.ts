@@ -13,7 +13,9 @@ export type OperationActor = OperationUserActor | ApiKeyActor;
 export type ScopedActor = {
   type: "oauth";
   userId: string;
-  connection: { issuer: string; consentId: string };
+  connection: { issuer: string; consentId: string; grantId: string };
+  /** When true, the connection may create new top-level root collections. */
+  allowRootCreate: boolean;
   /**
    * Root collection IDs per scope key. The MCP layer owns the keys; the
    * Dex access helpers only receive the matching root filter.
