@@ -174,6 +174,7 @@ export class ItemService {
     const results = await db
       .select({
         ...getTableColumns(itemsTable),
+        collectionId: collectionsTable.id,
         collectionTitle: collectionsTable.title,
       })
       .from(itemsTable)

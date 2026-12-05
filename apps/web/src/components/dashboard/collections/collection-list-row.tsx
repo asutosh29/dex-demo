@@ -27,7 +27,7 @@ export const CollectionListRow = memo(function CollectionListRow({
   className,
 }: CollectionListRowProps) {
   const {
-    draggable: { attributes, listeners, setNodeRef, isDragging, active },
+    draggable: { attributes, listeners, setNodeRef, isDragging },
     dialog: { open: dialogOpen, onOpenChange: setDialogOpen, handleOpen },
     actions: { handleDelete },
   } = useCollectionItem({ item, collectionId });
@@ -56,9 +56,7 @@ export const CollectionListRow = memo(function CollectionListRow({
           "group grid grid-cols-[1fr_auto_auto] gap-4 items-center py-3 px-4 rounded-md hover:bg-muted/50 transition-all duration-200 ease-in-out",
           collectionId && "active:cursor-grabbing",
           !collectionId && "cursor-pointer",
-          collectionId &&
-            (isDragging || active?.id === item.id) &&
-            "opacity-50 scale-95",
+          collectionId && isDragging && "opacity-50 scale-95",
           className,
         )}
       >

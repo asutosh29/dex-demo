@@ -35,7 +35,7 @@ export const CollectionCard = memo(function CollectionCard({
   className,
 }: CollectionCardProps) {
   const {
-    draggable: { attributes, listeners, setNodeRef, isDragging, active },
+    draggable: { attributes, listeners, setNodeRef, isDragging },
     dialog: { open: dialogOpen, onOpenChange: setDialogOpen, handleOpen },
     actions: { handleDelete },
   } = useCollectionItem({ item, collectionId });
@@ -50,9 +50,7 @@ export const CollectionCard = memo(function CollectionCard({
           "group w-full shrink-0 rounded-lg bg-card p-1 space-y-3",
           collectionId && "cursor-grab active:cursor-grabbing",
           "transition-all duration-200 ease-in-out",
-          collectionId &&
-            (isDragging || active?.id === item.id) &&
-            "opacity-50 scale-95",
+          collectionId && isDragging && "opacity-50 scale-95",
           className,
         )}
         onClick={handleOpen}

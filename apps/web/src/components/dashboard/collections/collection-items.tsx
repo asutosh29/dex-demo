@@ -13,7 +13,7 @@ import {
 } from "@repo/ui/components/ui/context-menu";
 import { Kbd } from "@repo/ui/components/ui/kbd";
 import { ArrowUpLeft, CopyIcon, Trash } from "@repo/ui/icons";
-import { type AnyCollectionItem } from "./use-collection-item";
+import { type AnyCollectionItem, placementKey } from "./use-collection-item";
 import { trpc } from "~/lib/trpc";
 import { toast } from "@repo/ui/components/ui/sonner";
 
@@ -40,7 +40,7 @@ export function CollectionItems() {
           <ActionsContextMenu
             collectionId={collectionId}
             item={item}
-            key={item.id}
+            key={placementKey(item)}
           >
             <CollectionCard item={item} collectionId={collectionId} />
           </ActionsContextMenu>
@@ -53,7 +53,7 @@ export function CollectionItems() {
     <div className="flex flex-col">
       {filteredItems.map((item) => (
         <ActionsContextMenu
-          key={item.id}
+          key={placementKey(item)}
           item={item}
           collectionId={collectionId}
         >
