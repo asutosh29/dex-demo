@@ -201,8 +201,12 @@ export function DashboardHome({
                 Loading...
               </div>
             ) : (
+              // One row per collection the item is in, so key by both.
               recentItems.map((item) => (
-                <RecentItemRow key={item.id} item={item} />
+                <RecentItemRow
+                  key={`${item.collectionId}:${item.id}`}
+                  item={item}
+                />
               ))
             )}
           </AnimatedGroup>

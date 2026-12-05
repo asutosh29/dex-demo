@@ -122,7 +122,8 @@ export function DndProvider({ children }: { children: React.ReactNode }) {
       active.data.current?.type === "item" &&
       over.data.current?.type === "collection"
     ) {
-      const itemId = active.id as string;
+      // active.id is the card's placement key; the item id is in the data.
+      const itemId = (active.data.current.item as DraggedItem).id;
       const fromCollectionId =
         (active.data.current.sourceCollectionId as string | undefined) ??
         (active.data.current.collectionId as string | undefined);

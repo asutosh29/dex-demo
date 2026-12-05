@@ -13,6 +13,15 @@ export type AnyCollectionItem = Omit<CollectionItem, "subCollection"> & {
   subCollection?: CollectionItem["subCollection"];
 };
 
+/**
+ * A card's identity in a collection view. A root collection lists its own
+ * items and its sub-collections' items, so one item can appear twice (in the
+ * root and in a sub-collection); the item id alone isn't unique.
+ */
+export function placementKey(item: AnyCollectionItem): string {
+  return `${item.subCollection?.id ?? "root"}:${item.id}`;
+}
+
 interface UseCollectionItemOptions {
   item: AnyCollectionItem;
   collectionId?: string;
@@ -27,7 +36,9 @@ export function useCollectionItem({
 
   // Draggable setup
   const draggable = useDraggable({
-    id: item.id,
+    // Cards outside a collection (search) can't be dragged; keep their id
+    // apart from the collection card underneath.
+    id: collectionId ? placementKey(item) : `detached:${item.id}`,
     data: {
       type: "item",
       item,
