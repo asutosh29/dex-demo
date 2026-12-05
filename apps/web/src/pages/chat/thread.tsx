@@ -242,7 +242,7 @@ export default function Thread() {
             </div>
 
             {showSuggestions && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl w-full mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-3xl w-full mt-4">
                 {/* TODO: Make this dynamic by referring to recent activity and making an LLM call */}
                 {[
                   "Summarize my recent collections",
@@ -325,12 +325,9 @@ export default function Thread() {
 
         {/* Add a linear gradient bg-background at bottom and fade it out to the top */}
         <div className="sticky bottom-0 bg-linear-to-t from-background from-50% to-transparent pt-4 pb-4">
+          {/* Same width as the messages, so the box doesn't grow on the first send. */}
           <ChatPromptInput
-            className={
-              showGreeting
-                ? "w-full max-w-2xl mx-auto"
-                : "max-w-3xl mx-auto w-full bg-background rounded-lg"
-            }
+            className="max-w-3xl mx-auto w-full bg-background rounded-lg"
             sendMessage={handleSend}
           />
         </div>

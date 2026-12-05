@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertDialog,
@@ -25,6 +25,12 @@ type Task = {
   /** Where the task gets done: an app path, or a full URL (opens a new tab). */
   to: string;
 };
+
+/** Where the folded/open state is kept, so a fold survives reloads. */
+const OPEN_KEY = "dex:getting-started-open";
+
+/** How long "You're all set" shows before the finished card retires. */
+const RETIRE_AFTER_MS = 2500;
 
 /** Placeholder until the extension has a store listing. */
 const EXTENSION_URL = "https://heydex.co";
@@ -171,7 +177,14 @@ function TaskRow({
  * ticks itself off from the account's data, or the user ticks it by hand.
  */
 export function ChecklistCard() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(
+    () => localStorage.getItem(OPEN_KEY) !== "false",
+  );
+  const toggle = () =>
+    setOpen((o) => {
+      localStorage.setItem(OPEN_KEY, String(!o));
+      return !o;
+    });
   const [confirming, setConfirming] = useState(false);
   const utils = trpc.useUtils();
   const { data: onboarding } = trpc.onboarding.get.useQuery();
@@ -202,6 +215,24 @@ export function ChecklistCard() {
       utils.onboarding.get.setData(undefined, context?.before),
     onSettled: () => utils.onboarding.get.invalidate(),
   });
+
+  const { mutate: hideChecklist } = hide;
+
+  // Every task done: show "You're all set" for a moment, then retire the
+  // card for good.
+  const finished =
+    !!onboarding?.showChecklist &&
+    (Object.keys(onboarding.tasks) as TaskId[]).every(
+      (id) => onboarding.tasks[id] || onboarding.ticked.includes(id),
+    );
+  useEffect(() => {
+    if (!finished) return;
+    const t = setTimeout(
+      () => hideChecklist({ hidden: true }),
+      RETIRE_AFTER_MS,
+    );
+    return () => clearTimeout(t);
+  }, [finished, hideChecklist]);
 
   if (!onboarding?.showChecklist) return null;
 
@@ -269,7 +300,7 @@ export function ChecklistCard() {
 
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-expanded={open}
         className="flex w-full flex-col gap-2 p-3 text-left transition-colors hover:bg-muted/40"
       >
@@ -298,7 +329,7 @@ export function ChecklistCard() {
               {allDone
                 ? "You've done everything on the list."
                 : `You have ${tasks.length - count} steps left.`}{" "}
-              You can bring it back from the account menu.
+              It won't come back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
