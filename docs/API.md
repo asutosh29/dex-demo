@@ -41,7 +41,7 @@ DEX uses Better Auth for session-based authentication:
 
 ### API Key Authentication
 
-MCP clients send a Dex API key to `/mcp` in the `X-API-Key` header.
+MCP clients can send a Dex API key to `/mcp` in the `X-API-Key` header. The [WorkOS MCP pilot](#workos-mcp-pilot) also accepts bearer tokens when enabled.
 
 **Header Format:**
 
@@ -272,7 +272,10 @@ Get a root collection or sub-collection with its items. Root collections also in
     updatedAt: Date;
     itemCount: number;
   }>;
-  pagination: { hasMore: false; nextCursor: null };
+  pagination: {
+    hasMore: false;
+    nextCursor: null;
+  }
 }
 ```
 
@@ -468,7 +471,12 @@ Get all members of a root collection.
 Array<{
   userId: string;
   role: "owner" | "admin" | "member";
-  user: { id: string; name: string; email: string; image: string | null } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  } | null;
   joinedAt: Date;
 }>;
 ```
@@ -840,9 +848,21 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 
 **Endpoint:** `POST /mcp`
 
-**Authentication:** API Key (X-API-Key header)
+**Authentication:** Dex API key (`X-API-Key` header) or WorkOS bearer token when the pilot is enabled
 
 **Protocol:** JSON-RPC 2.0
+
+### WorkOS MCP pilot
+
+Enable the pilot with `WORKOS_API_KEY` (a WorkOS test key), `WORKOS_ISSUER` (the HTTPS issuer), and `MCP_RESOURCE_URL` (the public HTTPS `/mcp` URL). Any active DEX user can connect a WorkOS-enabled MCP client; there is no demo-user allowlist.
+
+- `GET /.well-known/oauth-protected-resource/mcp` publicly advertises the protected resource and its WorkOS authorization server when the pilot is enabled.
+- `/connect/mcp` is the browser handoff. Read scopes are selected by default for eligible roots. Write scopes require individual opt-in. DEX validates the selection against the user's memberships and roles, then asks WorkOS to complete the connection with a single signed consent option that summarizes the access.
+- `POST /api/mcp/connect` accepts `{ externalAuthId }` to start a transaction and `{ collections: [{ id, scopes }] }` to complete one, with 1–25 root collections and at least one scope per row. The completion cookie is single-use and expires after five minutes.
+- A `Bearer` token is accepted only when its WorkOS signature, issuer, audience, subject, and signed grant are valid, and the user is still active and still a member of every granted collection. Access is re-checked on every request, so losing a membership revokes it immediately.
+- Each collection carries its own scopes. `items:search` enables `search_items`, `items:read` enables `get_items_by_id` and `get_collection_items`, and `collections:read` enables `view_collections`. Sub-collections inherit their root's scopes.
+- `items:write` enables `add_item_to_collection` within the granted root and its sub-collections, subject to live item-add permission. Saves use available page metadata when AI enrichment is unavailable. `collections:write` enables `create_collection` under a granted root if the user has live collection-update permission. New roots created through a connection inherit only the scopes already approved in that WorkOS consent and remain subject to live membership. Other connections must grant access to that root explicitly. Existing read-only tokens stay read-only.
+- Grant shape: `v3|<grant-id>` (UUID stored in Dex with per-collection scopes). Legacy tokens may still carry `v2|<collection-id>:<letters>,...` where the letters are `s` (search), `r` (read), `c` (browse), `w` (add items), and `m` (create sub-collections / roots when enabled at connect time). Reconnect to move to `v3` grants.
 
 ### Available Tools
 
@@ -959,7 +979,11 @@ Search accessible items by relevance. Pass a nonblank query of up to 200 charact
       "tldr": "Learn JavaScript basics...",
       "tags": ["javascript"],
       "placements": [
-        { "id": "01963354-9110-7494-b31b-c2747768e101", "name": "Reading List", "parent": null }
+        {
+          "id": "01963354-9110-7494-b31b-c2747768e101",
+          "name": "Reading List",
+          "parent": null
+        }
       ]
     }
   ],
@@ -1094,7 +1118,8 @@ const trpc = createTRPCProxyClient<AppRouter>({
   links: [
     httpBatchLink({
       url: "http://localhost:8787/api/trpc",
-      fetch: (url, options) => fetch(url, { ...options, credentials: "include" }),
+      fetch: (url, options) =>
+        fetch(url, { ...options, credentials: "include" }),
     }),
   ],
 });

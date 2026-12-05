@@ -12,6 +12,7 @@ import DashboardLayout from "./components/layouts/dashboard-layout";
 
 // Lazy load route components for code splitting
 const Login = lazy(() => import("./pages/login"));
+const ConnectMcp = lazy(() => import("./pages/connect-mcp"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Collection = lazy(() => import("./pages/collection"));
 const McpSettings = lazy(() => import("./pages/settings/mcp"));
@@ -26,6 +27,9 @@ const UiReview = import.meta.env.DEV
   : null;
 const UiChatDemo = import.meta.env.DEV
   ? lazy(() => import("./pages/ui-review/chat-demo"))
+  : null;
+const UiMcpConnect = import.meta.env.DEV
+  ? lazy(() => import("./pages/ui-review/mcp-connect-options"))
   : null;
 
 function LegacySubCollectionRedirect() {
@@ -59,6 +63,7 @@ function App() {
       >
         <Routes>
           <Route path="/" element={<Login />} />
+          <Route path="/connect/mcp" element={<ConnectMcp />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
@@ -84,6 +89,9 @@ function App() {
               <Route path="/chat/:threadId?" element={<Thread />} />
               {UiReview && <Route path="/ui" element={<UiReview />} />}
               {UiChatDemo && <Route path="/ui/chat" element={<UiChatDemo />} />}
+              {UiMcpConnect && (
+                <Route path="/ui/mcp" element={<UiMcpConnect />} />
+              )}
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />

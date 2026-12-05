@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "~/db/client";
 import { collectionItemsTable, collectionsTable } from "~/db/schema";
 import { collectionIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 
 /** A collection holding an item; `parent: null` means it is a root. */
 export type Placement = {
@@ -41,8 +41,9 @@ export function itemView(item: ItemFields): ItemView {
  * by item. Collections the actor can't see are never listed.
  */
 async function placementsByItem(
-  actor: OperationActor,
+  actor: AccessActor,
   itemIds: string[],
+  rootFilter?: string[],
 ): Promise<Map<string, Placement[]>> {
   const byItem = new Map<string, Placement[]>();
   if (itemIds.length === 0) return byItem;
@@ -65,7 +66,7 @@ async function placementsByItem(
     .where(
       and(
         inArray(collectionItemsTable.itemId, itemIds),
-        collectionIsAccessible(actor),
+        collectionIsAccessible(actor, rootFilter),
       ),
     )
     .orderBy(asc(collectionsTable.id));
@@ -90,12 +91,14 @@ async function placementsByItem(
  * `placements`, loaded in one query for the whole list.
  */
 export async function placedItemViews(
-  actor: OperationActor,
+  actor: AccessActor,
   items: ItemFields[],
+  rootFilter?: string[],
 ): Promise<PlacedItemView[]> {
   const byItem = await placementsByItem(
     actor,
     items.map((i) => i.id),
+    rootFilter,
   );
   return items.map((item) => ({
     ...itemView(item),

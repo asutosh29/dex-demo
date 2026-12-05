@@ -4,6 +4,8 @@ import {
   createCollectionTool,
 } from "~/services/dex/create-collection";
 import { getMcpContext } from "../context";
+import { mcpRootFilter } from "../scope-access";
+import { McpScope } from "../scopes";
 import { runMcpTool } from "./result";
 
 const tool = createCollectionTool({
@@ -18,11 +20,22 @@ export function registerCreateCollection(server: McpServer) {
     tool.name,
     {
       description: tool.description,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: tool.inputSchema,
     },
-    async (input) =>
-      runMcpTool(tool.name, () =>
-        createCollection(getMcpContext().actor, input),
-      ),
+    async (input) => {
+      const { actor } = getMcpContext();
+      return runMcpTool(tool.name, () =>
+        createCollection(
+          actor,
+          input,
+          mcpRootFilter(actor, McpScope.COLLECTIONS_WRITE),
+        ),
+      );
+    },
   );
 }

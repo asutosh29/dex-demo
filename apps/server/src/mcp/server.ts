@@ -1,13 +1,26 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getMcpContext, runWithMcpContext } from "./context";
+import {
+  getMcpContext,
+  runWithMcpContext,
+  type McpRequestContext,
+} from "./context";
 import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { mcpAuthMiddleware, type McpContext } from "./middleware";
 import { registerDexTools } from "./tools";
+import { registerAddItemToCollection } from "./tools/add-item-to-collection";
+import { registerCreateCollection } from "./tools/create-collection";
+import { registerGetCollectionItems } from "./tools/get-collection-items";
+import { registerGetItemsById } from "./tools/get-items-by-id";
+import { registerSearchItems } from "./tools/search-items";
+import { registerViewCollections } from "./tools/view-collections";
+import { McpScope, McpScopes } from "./scopes";
 import { logger } from "~/lib/logger";
 
-export const createMcpServer = () => {
+export const createMcpServer = (
+  actor: McpRequestContext["actor"],
+): McpServer => {
   const server = new McpServer(
     {
       name: "dex-mcp-server",
@@ -20,6 +33,31 @@ export const createMcpServer = () => {
       },
     },
   );
+
+  if (actor.type === "oauth") {
+    const scopes = new Set(
+      McpScopes.filter(
+        (scope) => (actor.rootsByScope[scope.id] ?? []).length > 0,
+      ).map((scope) => scope.id),
+    );
+    if (scopes.has(McpScope.ITEMS_SEARCH)) {
+      registerSearchItems(server);
+    }
+    if (scopes.has(McpScope.ITEMS_READ)) {
+      registerGetItemsById(server);
+      registerGetCollectionItems(server);
+    }
+    if (scopes.has(McpScope.COLLECTIONS_READ)) {
+      registerViewCollections(server);
+    }
+    if (scopes.has(McpScope.ITEMS_WRITE)) {
+      registerAddItemToCollection(server);
+    }
+    if (scopes.has(McpScope.COLLECTIONS_WRITE)) {
+      registerCreateCollection(server);
+    }
+    return server;
+  }
 
   // Register test echo tool
   server.registerTool(
@@ -140,7 +178,7 @@ mcpServer.all("/", async (c) => {
     const actor = c.get("actor");
 
     // Create fresh server and transport for this request (stateless pattern)
-    const server = createMcpServer();
+    const server = createMcpServer(actor);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
