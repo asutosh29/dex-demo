@@ -52,7 +52,6 @@ export class ItemService {
       assertCan(actor, Action.ITEM_ADD);
     }
 
-    const content = await this.enrichUrl(normalizedUrl);
     const placement = data.collectionId
       ? {
           collectionId: data.collectionId,
@@ -60,26 +59,70 @@ export class ItemService {
         }
       : undefined;
 
+    const content = await this.enrichUrl(normalizedUrl, {
+      rootCollectionId: placement?.rootId,
+    });
+
     return await db.transaction((tx) =>
       this.insertItem(tx, userId, normalizedUrl, content, placement),
     );
   }
 
   /**
+   * Returns the most frequently used tags across a root collection and its
+   * direct sub-collections, used to steer the tagger toward reusing existing
+   * vocabulary instead of inventing near-duplicates.
+   */
+  async getTopCollectionTags(
+    rootCollectionId: string,
+    limit = 30,
+  ): Promise<string[]> {
+    const result = await db.execute<{ tag: string }>(sql`
+      SELECT tag
+      FROM (
+        SELECT lower(trim(unnest(${itemsTable.tags}))) AS tag
+        FROM ${itemsTable}
+        INNER JOIN ${collectionItemsTable}
+          ON ${collectionItemsTable.itemId} = ${itemsTable.id}
+        INNER JOIN ${collectionsTable}
+          ON ${collectionsTable.id} = ${collectionItemsTable.collectionId}
+        WHERE ${collectionsTable.id} = ${rootCollectionId}
+           OR ${collectionsTable.parentId} = ${rootCollectionId}
+      ) t
+      WHERE tag <> ''
+      GROUP BY tag
+      ORDER BY count(*) DESC, tag ASC
+      LIMIT ${limit}
+    `);
+
+    return result.map((r) => r.tag);
+  }
+
+  /**
    * Fetches the page at `url` and has the tagger work out its title,
    * summary and tags. Reads only; nothing is written.
    */
-  async enrichUrl(url: string): Promise<ItemContent> {
-    const [ogp, oembed] = await Promise.all([
+  async enrichUrl(
+    url: string,
+    options?: { rootCollectionId?: string },
+  ): Promise<ItemContent> {
+    const [ogp, oembed, existingTags] = await Promise.all([
       extractOpenGraphData(url),
       getOembedData(url),
+      options?.rootCollectionId
+        ? this.getTopCollectionTags(options.rootCollectionId)
+        : Promise.resolve([]),
     ]);
 
     const parsedData = await parseHtmlContent(url, oembed, ogp.description);
+    const taggerInput =
+      existingTags.length > 0
+        ? `Existing tags in this collection (prefer reusing these when relevant; only invent a new tag if none fit):\n${existingTags.join(", ")}\n\nWebpage content:\n${parsedData.content}`
+        : parsedData.content;
 
     let result;
     if (!oembed?.title && !ogp.title) {
-      result = await WebpageTaggerAgentWithTitle.generate(parsedData.content, {
+      result = await WebpageTaggerAgentWithTitle.generate(taggerInput, {
         structuredOutput: {
           schema: z.object({
             title: z.string(),
@@ -89,7 +132,7 @@ export class ItemService {
         },
       });
     } else {
-      result = await WebpageTaggerAgent.generate(parsedData.content, {
+      result = await WebpageTaggerAgent.generate(taggerInput, {
         structuredOutput: {
           schema: z.object({
             tldr: z.string(),
@@ -107,12 +150,20 @@ export class ItemService {
     }
 
     const { title: agentTitle, tldr, tags } = agentData as AgentResponse;
+    const normalizedTags = Array.from(
+      new Set(
+        (tags ?? [])
+          .map((t) => t.trim().toLowerCase())
+          .filter((t) => t.length > 0),
+      ),
+    ).slice(0, 4);
+
     return {
       title: (oembed?.title || ogp.title || agentTitle)!,
       image: ((oembed?.thumbnail_url || ogp.image) as string) || null,
       favicon: ogp.favicon ?? null,
       tldr,
-      tags,
+      tags: normalizedTags,
     };
   }
 

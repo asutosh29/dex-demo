@@ -116,7 +116,9 @@ async function createOnce(
   url: string,
   placement: ItemPlacement,
 ): Promise<{ item: Item; alreadyExisted: boolean }> {
-  const content = await itemService.enrichUrl(url);
+  const content = await itemService.enrichUrl(url, {
+    rootCollectionId: placement.rootId,
+  });
   const lockKey = `item-url:${url}`;
   return await db.transaction(async (tx) => {
     await tx.execute(
