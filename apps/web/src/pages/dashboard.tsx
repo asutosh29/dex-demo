@@ -120,14 +120,14 @@ export function DashboardHome({
 
   return (
     <>
-      <main className="w-full max-w-6xl mx-auto px-5 md:px-8 py-6 space-y-12">
+      <main className="w-full max-w-6xl mx-auto px-4 md:px-8 pt-6 pb-[calc(3rem+env(safe-area-inset-bottom,0px))] space-y-8 sm:space-y-12">
         {/* Header */}
-        <div className="text-center space-y-4 mt-10">
-          <h1 className="text-4xl 2xl:text-5xl font-display font-light">
+        <div className="text-center space-y-3 sm:space-y-4 mt-4 sm:mt-10">
+          <h1 className="text-3xl sm:text-4xl 2xl:text-5xl font-display font-light">
             {greeting},{" "}
             <span className="italic text-muted-foreground">{firstName}.</span>
           </h1>
-          <p className="text-muted-foreground 2xl:text-lg">
+          <p className="text-sm sm:text-base text-muted-foreground 2xl:text-lg">
             Your second brain holds{" "}
             <span className="text-foreground">
               {plural(totalItems, "item")}
@@ -151,7 +151,7 @@ export function DashboardHome({
               </h2>
               <Link
                 to="/gallery"
-                className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted transition-colors"
+                className="inline-flex items-center gap-1 rounded-full h-8 md:h-7 px-3 text-xs font-medium text-muted-foreground hover:text-foreground bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted active:scale-[0.97] transition-[transform,background-color,color] duration-150"
               >
                 <span>Open Gallery</span>
                 <ArrowRight className="size-3.5" />
