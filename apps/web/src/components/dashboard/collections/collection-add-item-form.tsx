@@ -81,13 +81,18 @@ export function CollectionAddItemForm() {
         )}{" "}
         <Input
           ref={inputRef}
+          type="url"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          enterKeyHint="done"
           disabled={addingItem}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="Add a link..."
-          className="pl-10 h-12 text-lg pr-10 bg-transparent"
+          className="pl-10 h-12 text-base sm:text-lg pr-4 sm:pr-24 bg-transparent"
         />
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+        <div className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 items-center gap-1">
           <Kbd>Shift + A</Kbd>
         </div>
       </div>

@@ -33,7 +33,7 @@ function CollectionContent() {
   }
 
   return (
-    <div className="space-y-6 w-225 mx-auto">
+    <div className="space-y-6 w-full max-w-[900px] mx-auto px-4 md:px-6 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
       {/* Collection Header */}
       <div className="space-y-4">
         <CollectionHeader />

@@ -49,7 +49,7 @@ const SubCollectionChip = memo(function SubCollectionChip({
       onClick={handleClick}
       title={sub.title}
       className={cn(
-        "shrink-0 inline-flex items-center gap-1.5 h-8 rounded-full px-3.5 text-xs font-medium cursor-pointer transition-colors max-w-64",
+        "shrink-0 inline-flex items-center gap-1.5 h-9 sm:h-8 rounded-full px-3.5 text-xs font-medium cursor-pointer active:scale-[0.97] transition-[transform,background-color,color] duration-150 max-w-64",
         isActive
           ? "bg-foreground text-background"
           : cn(
@@ -71,11 +71,11 @@ const SubCollectionChip = memo(function SubCollectionChip({
 
 export function CollectionFilters() {
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
       <div className="flex-1 min-w-0">
         <SubCollectionsView />
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between sm:justify-end gap-2">
         <FilterTabs />
         <ViewModes />
       </div>
@@ -95,7 +95,7 @@ const FilterTabs = () => {
         type="button"
         onClick={() => setFilter("link")}
         className={cn(
-          "h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+          "h-9 sm:h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition-[transform,background-color,color] duration-150",
           filter === "link"
             ? "bg-foreground text-background"
             : cn(
@@ -115,7 +115,7 @@ const FilterTabs = () => {
         type="button"
         onClick={() => setFilter("note")}
         className={cn(
-          "h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+          "h-9 sm:h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition-[transform,background-color,color] duration-150",
           filter === "note"
             ? "bg-foreground text-background"
             : cn(

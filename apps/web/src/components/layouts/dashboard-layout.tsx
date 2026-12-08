@@ -18,9 +18,9 @@ export default function DashboardLayout() {
     <DndProvider>
       <SidebarProvider>
         <AppSidebar variant="sidebar" />
-        <SidebarInset className="min-w-0">
-          <header className="flex h-14 shrink-0 items-center gap-2.5 px-5 md:px-8 sticky top-0 z-20 bg-background/85 backdrop-blur-md">
-            <SidebarTrigger className="-ml-1 size-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors" />
+        <SidebarInset className="min-w-0 min-h-dvh">
+          <header className="flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] shrink-0 items-center gap-2 sm:gap-2.5 px-4 md:px-8 sticky top-0 z-20 bg-background/85 backdrop-blur-md">
+            <SidebarTrigger className="-ml-1 size-9 md:size-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/70 active:scale-[0.95] transition-[transform,background-color,color] duration-150" />
             <Separator
               orientation="vertical"
               className="mr-1 data-[orientation=vertical]:h-4 bg-border/60"

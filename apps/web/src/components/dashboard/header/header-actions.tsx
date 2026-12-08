@@ -38,12 +38,12 @@ export const HeaderActions = () => {
   }, [galleryHref, navigate]);
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       <Link
         to={galleryHref}
         title="Open Gallery (G)"
         className={cn(
-          "h-8 rounded-full pl-3 pr-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground hover:text-foreground",
+          "h-9 md:h-8 rounded-full px-2.5 sm:pl-3 sm:pr-2 inline-flex items-center justify-center gap-1.5 text-[12.5px] font-medium text-muted-foreground hover:text-foreground active:scale-[0.97] transition-[transform,background-color,color] duration-150",
           CONTROL_SURFACE,
         )}
       >
