@@ -8,7 +8,7 @@ import {
 import { LayoutGrid } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
-import { GalleryAddLink } from "~/components/gallery/gallery-add-link";
+import { PasteUrlDialog } from "~/components/dashboard/collections/paste-url-dialog";
 import { GallerySearch } from "~/components/gallery/gallery-search";
 import { CONTROL_SURFACE, KEYCAP_CLASS } from "~/lib/ui-tokens";
 import { InboxButton } from "./actions/inbox";
@@ -69,10 +69,8 @@ export const HeaderActions = () => {
         basePath="/dashboard"
         dataTour="search"
       />
-      <GalleryAddLink
-        collections={collections ?? []}
+      <PasteUrlDialog
         collectionId={collectionId}
-        collectionTitle={activeCollection?.title}
         activeSubCollectionId={activeSubCollectionId}
       />
     </div>
