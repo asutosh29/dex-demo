@@ -15,6 +15,7 @@ const Login = lazy(() => import("./pages/login"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Collection = lazy(() => import("./pages/collection"));
 const Gallery = lazy(() => import("./pages/gallery"));
+const ShareTarget = lazy(() => import("./pages/share"));
 const McpSettings = lazy(() => import("./pages/settings/mcp"));
 const ModelKeysSettings = lazy(() => import("./pages/settings/model-keys"));
 const Thread = lazy(() => import("./pages/chat/thread"));
@@ -64,6 +65,7 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/gallery" element={<Gallery />} />
             <Route path="/gallery/:collectionId" element={<Gallery />} />
+            <Route path="/share" element={<ShareTarget />} />
             <Route element={<DashboardLayout />}>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/dashboard/:collectionId" element={<Collection />} />
