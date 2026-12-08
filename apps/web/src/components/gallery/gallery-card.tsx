@@ -4,7 +4,7 @@ import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
-import type { GalleryItem } from "./types";
+import { resolvePlayableVideoUrl, type GalleryItem } from "./types";
 
 const RICH_MEDIA_URL_REGEX =
   /^https?:\/\/(?:www\.|mobile\.)?(?:(?:x|twitter)\.com\/[^/?#]+\/status\/\d+|recent\.design\/i\/[a-z0-9]+)/i;
@@ -47,7 +47,9 @@ export const GalleryCard = memo(function GalleryCard({
     },
   );
 
-  const videoUrl = !videoFailed ? richMedia?.video_url : undefined;
+  const videoUrl = !videoFailed
+    ? resolvePlayableVideoUrl(richMedia?.video_url)
+    : undefined;
   const posterUrl = richMedia?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
   const domain = getDomainFromUrl(item.url);

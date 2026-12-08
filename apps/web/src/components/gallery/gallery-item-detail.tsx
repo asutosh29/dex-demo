@@ -15,7 +15,7 @@ import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import OEmbedViewer from "~/components/dashboard/collections/collection-card/oembed-viewer";
 import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
-import type { GalleryItem } from "./types";
+import { resolvePlayableVideoUrl, type GalleryItem } from "./types";
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -99,7 +99,9 @@ export function GalleryItemDetail({
         year: "numeric",
       });
 
-  const videoUrl = !videoFailed ? oembedData?.video_url : undefined;
+  const videoUrl = !videoFailed
+    ? resolvePlayableVideoUrl(oembedData?.video_url)
+    : undefined;
   const posterUrl = oembedData?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
 

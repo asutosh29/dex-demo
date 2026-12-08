@@ -75,6 +75,61 @@ export async function createApp({
     return c.text("pong");
   });
 
+  // Strict allowlisted media proxy for X/Twitter videos (video.twimg.com blocks
+  // third-party Referer headers with 403, and <video> cannot omit Referer per-tag).
+  const ALLOWED_MEDIA_PROXY_HOSTS = new Set(["video.twimg.com"]);
+  app.get("/api/media/proxy", async (c) => {
+    const rawUrl = c.req.query("url");
+    if (!rawUrl) {
+      throw invalidInput("Missing url query parameter");
+    }
+
+    let target: URL;
+    try {
+      target = new URL(rawUrl);
+    } catch {
+      throw invalidInput("Invalid media URL");
+    }
+
+    if (
+      target.protocol !== "https:" ||
+      !ALLOWED_MEDIA_PROXY_HOSTS.has(target.hostname)
+    ) {
+      throw invalidInput("Media host is not allowed");
+    }
+
+    const upstreamHeaders = new Headers();
+    const range = c.req.header("range");
+    if (range) {
+      upstreamHeaders.set("range", range);
+    }
+
+    const upstream = await fetch(target.toString(), {
+      headers: upstreamHeaders,
+      redirect: "follow",
+    });
+
+    const responseHeaders = new Headers();
+    for (const header of [
+      "content-type",
+      "content-length",
+      "content-range",
+      "accept-ranges",
+      "etag",
+      "last-modified",
+    ]) {
+      const value = upstream.headers.get(header);
+      if (value) responseHeaders.set(header, value);
+    }
+    responseHeaders.set("cache-control", "public, max-age=86400");
+    responseHeaders.set("cross-origin-resource-policy", "cross-origin");
+
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: responseHeaders,
+    });
+  });
+
   // MCP endpoint
   app.route("/mcp", mcpServer);
 
