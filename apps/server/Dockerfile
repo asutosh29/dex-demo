@@ -3,7 +3,9 @@
 # ==========================================
 # Stage 1: Base - Setup pnpm
 # ==========================================
-FROM node:22-alpine AS base
+# Debian (glibc), not Alpine (musl): onnxruntime-node, used by the local
+# embedding model, ships glibc-only binaries that fail to load on musl.
+FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -47,14 +49,19 @@ RUN pnpm turbo run  build --filter=@repo/server
 # ==========================================
 # Stage 5: Runner - Production image
 # ==========================================
-FROM node:22-alpine AS runner
+FROM node:22-bookworm-slim AS runner
 
 # Install tini for proper signal handling
-RUN apk add --no-cache tini
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tini && \
+    rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 hono
+# Create non-root user. The embedding model is cached under its home
+# (~/.cache/dex-huggingface); mount a volume there to keep it across restarts.
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 --gid nodejs --create-home --home-dir /home/hono hono && \
+    mkdir -p /home/hono/.cache/dex-huggingface && \
+    chown -R hono:nodejs /home/hono/.cache
 
 WORKDIR /app
 
@@ -79,7 +86,7 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD node -e "require('http').get('http://localhost:8787/ping', (r) => r.statusCode === 200 ? process.exit(0) : process.exit(1))"
 
 # Use tini as entrypoint for proper signal handling
-ENTRYPOINT ["/sbin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 
 # Start the server
 CMD ["node", "apps/server/dist/index.js"]
