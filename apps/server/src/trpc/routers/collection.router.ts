@@ -62,6 +62,11 @@ export const collectionRouter = router({
       );
     }),
 
+  // List all sub-collections across every collection the user can access
+  getAllSubCollections: protectedProcedure.query(async ({ ctx }) => {
+    return await collectionService.getAllSubCollections(ctx.user.id);
+  }),
+
   // Move a sub-collection to a different root
   move: protectedProcedure
     .input(

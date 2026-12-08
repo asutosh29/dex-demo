@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { memo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Check,
@@ -8,6 +8,8 @@ import {
   PanelLeft,
   Settings,
   User,
+  Users,
+  X,
 } from "@repo/ui/icons";
 import {
   DropdownMenu,
@@ -21,22 +23,31 @@ import { cn } from "@repo/ui/lib/utils";
 import { authClient } from "~/lib/auth-client";
 import { GalleryAddLink } from "./gallery-add-link";
 import { GallerySearch } from "./gallery-search";
-import type { GalleryPerson, GallerySort, GallerySubCollection } from "./types";
-import "./tabs-sliding.css";
+import type {
+  GalleryCollection,
+  GalleryPerson,
+  GallerySort,
+  GallerySubCollection,
+} from "./types";
 
 interface GalleryHeaderProps {
+  collections?: GalleryCollection[];
   activeCollectionId?: string;
   title: string;
   subCollections: GallerySubCollection[];
   activeSubCollectionId: string | null;
   activeSubCollectionTitle?: string;
+  onSelectCollection?: (collectionId: string) => void;
+  onJumpToSubCollection?: (collectionId: string, subId: string) => void;
   subtitle?: string;
   tags: string[];
-  activeTag: string | null;
-  onSelectTag: (tag: string | null) => void;
+  activeTags: string[];
+  onToggleTag: (tag: string) => void;
   people: GalleryPerson[];
-  activePersonId: string | null;
-  onSelectPerson: (personId: string | null) => void;
+  activePersonIds: string[];
+  onTogglePerson: (personId: string) => void;
+  onClearPeople: () => void;
+  onClearFilters: () => void;
   sort: GallerySort;
   onSortChange: (sort: GallerySort) => void;
   sidebarCollapsed: boolean;
@@ -54,19 +65,27 @@ const SORT_LABELS: Record<GallerySort, string> = {
 const CONTROL_SURFACE =
   "bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted transition-colors";
 
+const POPOVER_SURFACE =
+  "rounded-2xl border-0 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] bg-popover p-1.5";
+
 export const GalleryHeader = memo(function GalleryHeader({
+  collections = [],
   activeCollectionId,
   title,
-  subCollections,
+  subCollections = [],
   activeSubCollectionId,
   activeSubCollectionTitle,
+  onSelectCollection,
+  onJumpToSubCollection,
   subtitle,
   tags,
-  activeTag,
-  onSelectTag,
+  activeTags,
+  onToggleTag,
   people,
-  activePersonId,
-  onSelectPerson,
+  activePersonIds,
+  onTogglePerson,
+  onClearPeople,
+  onClearFilters,
   sort,
   onSortChange,
   sidebarCollapsed,
@@ -86,31 +105,20 @@ export const GalleryHeader = memo(function GalleryHeader({
   };
 
   const hasFilters = tags.length > 0 || people.length > 1;
+  const activeFilterCount = activeTags.length + activePersonIds.length;
 
   const filterBar = hasFilters ? (
-    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-      {people.length > 1 && (
-        <PeoplePillBar
-          people={people}
-          activePersonId={activePersonId}
-          onSelectPerson={onSelectPerson}
-        />
-      )}
-
-      {people.length > 1 && tags.length > 0 && (
-        <span className="h-4 w-px bg-border/70 shrink-0" aria-hidden="true" />
-      )}
-
-      {tags.length > 0 && (
-        <div className="min-w-0 flex-1">
-          <TagPillBar
-            tags={tags}
-            activeTag={activeTag}
-            onSelectTag={onSelectTag}
-          />
-        </div>
-      )}
-    </div>
+    <UnifiedFilterBar
+      tags={tags}
+      activeTags={activeTags}
+      onToggleTag={onToggleTag}
+      people={people}
+      activePersonIds={activePersonIds}
+      onTogglePerson={onTogglePerson}
+      onClearPeople={onClearPeople}
+      onClearFilters={onClearFilters}
+      activeFilterCount={activeFilterCount}
+    />
   ) : null;
 
   return (
@@ -167,11 +175,16 @@ export const GalleryHeader = memo(function GalleryHeader({
           )}
         </div>
 
-        {/* Right controls: Cmd+K search + sort + profile menu */}
+        {/* Right controls: Cmd+K search + sort + profile menu + add link */}
         <div className="flex items-center gap-2 shrink-0">
           <GallerySearch
+            collections={collections}
+            subCollections={subCollections}
             activeCollectionId={activeCollectionId}
             activeCollectionTitle={title}
+            activeSubCollectionId={activeSubCollectionId}
+            onSelectCollection={onSelectCollection}
+            onSelectSubCollection={onJumpToSubCollection}
           />
 
           <DropdownMenu>
@@ -193,7 +206,7 @@ export const GalleryHeader = memo(function GalleryHeader({
             <DropdownMenuContent
               align="end"
               sideOffset={6}
-              className="min-w-[168px] rounded-2xl border-0 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] bg-popover p-1.5"
+              className={cn("min-w-[168px]", POPOVER_SURFACE)}
             >
               {(["recent", "oldest", "title"] as const).map((option) => {
                 const isSelected = sort === option;
@@ -249,7 +262,7 @@ export const GalleryHeader = memo(function GalleryHeader({
             <DropdownMenuContent
               align="end"
               sideOffset={6}
-              className="w-52 rounded-2xl border-0 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] bg-popover p-1.5"
+              className={cn("w-52", POPOVER_SURFACE)}
             >
               {(userName || userEmail) && (
                 <>
@@ -300,14 +313,23 @@ export const GalleryHeader = memo(function GalleryHeader({
   );
 });
 
-const ALL_PERSON_KEY = "__all_people__";
-
-function PersonAvatar({ person }: { person: GalleryPerson }) {
+function PersonAvatar({
+  person,
+  size = "sm",
+}: {
+  person: GalleryPerson;
+  size?: "xs" | "sm";
+}) {
   const [failed, setFailed] = useState(false);
   const initial = person.name.trim()[0]?.toUpperCase() || "?";
 
   return (
-    <span className="size-[22px] rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-muted text-[10px] font-semibold text-foreground ring-1 ring-black/8 dark:ring-white/15">
+    <span
+      className={cn(
+        "rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-muted font-semibold text-foreground ring-1 ring-black/8 dark:ring-white/15",
+        size === "xs" ? "size-4 text-[9px]" : "size-5 text-[10px]",
+      )}
+    >
       {person.image && !failed ? (
         <img
           src={person.image}
@@ -316,240 +338,204 @@ function PersonAvatar({ person }: { person: GalleryPerson }) {
           className="size-full object-cover"
         />
       ) : (
-        <span>{initial}</span>
+        initial
       )}
     </span>
   );
 }
 
-function PeoplePillBar({
-  people,
-  activePersonId,
-  onSelectPerson,
-}: {
-  people: GalleryPerson[];
-  activePersonId: string | null;
-  onSelectPerson: (personId: string | null) => void;
-}) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const pillRef = useRef<HTMLSpanElement>(null);
-  const hasMeasuredRef = useRef(false);
-  const prevPeopleKeyRef = useRef<string | null>(null);
-
-  const activeKey = activePersonId ?? ALL_PERSON_KEY;
-  const peopleKey = people.map((p) => p.id).join("\0");
-
-  const moveTo = useCallback(
-    (animate: boolean) => {
-      const bar = barRef.current;
-      const pill = pillRef.current;
-      if (!bar || !pill) return;
-
-      const activeTab = bar.querySelector<HTMLButtonElement>(
-        `[data-person-tab="${CSS.escape(activeKey)}"]`,
-      );
-      if (!activeTab) return;
-
-      if (!animate) {
-        const prev = pill.style.transition;
-        pill.style.transition = "none";
-        pill.style.transform = `translateX(${activeTab.offsetLeft}px)`;
-        pill.style.width = `${activeTab.offsetWidth}px`;
-        void pill.offsetWidth;
-        pill.style.transition = prev;
-      } else {
-        pill.style.transform = `translateX(${activeTab.offsetLeft}px)`;
-        pill.style.width = `${activeTab.offsetWidth}px`;
-      }
-      hasMeasuredRef.current = true;
-    },
-    [activeKey],
-  );
-
-  useLayoutEffect(() => {
-    const listChanged =
-      prevPeopleKeyRef.current !== null &&
-      prevPeopleKeyRef.current !== peopleKey;
-    prevPeopleKeyRef.current = peopleKey;
-
-    moveTo(hasMeasuredRef.current && !listChanged);
-  }, [moveTo, peopleKey]);
-
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    if (!bar) return;
-    const observer = new ResizeObserver(() => moveTo(false));
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, [moveTo]);
-
-  return (
-    <div className="shrink-0 max-w-[45%] overflow-x-auto no-scrollbar py-0.5">
-      <div
-        ref={barRef}
-        className="t-tabs"
-        role="tablist"
-        aria-label="Filter by person"
-      >
-        <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
-
-        <button
-          data-person-tab={ALL_PERSON_KEY}
-          type="button"
-          role="tab"
-          aria-selected={activePersonId === null}
-          onClick={() => onSelectPerson(null)}
-          className="t-tab"
-        >
-          All
-        </button>
-
-        {people.map((person) => {
-          const isSelected = activePersonId === person.id;
-          return (
-            <button
-              key={person.id}
-              data-person-tab={person.id}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-label={`Filter by ${person.name}`}
-              title={`${person.name} (${person.itemCount})`}
-              onClick={() => onSelectPerson(isSelected ? null : person.id)}
-              className="t-tab t-tab-icon"
-            >
-              <PersonAvatar person={person} />
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-const ALL_TAG_KEY = "__all__";
-
-function TagPillBar({
+function UnifiedFilterBar({
   tags,
-  activeTag,
-  onSelectTag,
+  activeTags,
+  onToggleTag,
+  people,
+  activePersonIds,
+  onTogglePerson,
+  onClearPeople,
+  onClearFilters,
+  activeFilterCount,
 }: {
   tags: string[];
-  activeTag: string | null;
-  onSelectTag: (tag: string | null) => void;
+  activeTags: string[];
+  onToggleTag: (tag: string) => void;
+  people: GalleryPerson[];
+  activePersonIds: string[];
+  onTogglePerson: (personId: string) => void;
+  onClearPeople: () => void;
+  onClearFilters: () => void;
+  activeFilterCount: number;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [clipInset, setClipInset] = useState<{
-    left: number;
-    right: number;
-    animate: boolean;
-  } | null>(null);
-  const hasMeasuredRef = useRef(false);
-  const prevTagsKeyRef = useRef<string | null>(null);
-
-  const activeKey = activeTag ?? ALL_TAG_KEY;
-  const tagsKey = tags.join("\0");
-
-  const measure = useCallback(
-    (shouldAnimate: boolean) => {
-      const track = trackRef.current;
-      if (!track) return;
-      const activeEl = track.querySelector<HTMLButtonElement>(
-        `[data-tag-pill="${CSS.escape(activeKey)}"]`,
-      );
-      if (!activeEl) return;
-
-      const left = activeEl.offsetLeft;
-      const right = Math.max(
-        0,
-        track.offsetWidth - (activeEl.offsetLeft + activeEl.offsetWidth),
-      );
-      setClipInset({ left, right, animate: shouldAnimate });
-      hasMeasuredRef.current = true;
-    },
-    [activeKey],
-  );
-
-  useLayoutEffect(() => {
-    const tagsChanged =
-      prevTagsKeyRef.current !== null && prevTagsKeyRef.current !== tagsKey;
-    prevTagsKeyRef.current = tagsKey;
-
-    // Snap immediately on first mount or when switching collections/subcollections;
-    // only slide when clicking between pills in the same tag bar.
-    measure(hasMeasuredRef.current && !tagsChanged);
-  }, [measure, tagsKey]);
-
-  useLayoutEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const observer = new ResizeObserver(() => measure(false));
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [measure]);
-
-  const pillBaseClass =
-    "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap select-none";
+  const activeTagSet = new Set(activeTags);
+  const activePersonSet = new Set(activePersonIds);
+  const selectedPeople = people.filter((p) => activePersonSet.has(p.id));
+  const isAllActive = activeFilterCount === 0;
 
   return (
-    <div className="overflow-x-auto no-scrollbar py-0.5">
-      <div ref={trackRef} className="relative inline-flex items-center gap-1.5">
-        {/* Base interactive pills */}
-        <button
-          data-tag-pill={ALL_TAG_KEY}
-          type="button"
-          onClick={() => onSelectTag(null)}
-          className={cn(
-            pillBaseClass,
-            "cursor-pointer bg-zinc-200/65 text-zinc-700 dark:bg-muted/70 dark:text-muted-foreground",
-            "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-zinc-200 [@media(hover:hover)_and_(pointer:fine)]:hover:text-zinc-950",
-            "dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
-            "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
-          )}
-        >
-          All
-        </button>
-
-        {tags.map((tag) => (
-          <button
-            key={tag}
-            data-tag-pill={tag}
-            type="button"
-            onClick={() => onSelectTag(activeTag === tag ? null : tag)}
-            className={cn(
-              pillBaseClass,
-              "cursor-pointer bg-zinc-200/65 text-zinc-700 dark:bg-muted/70 dark:text-muted-foreground",
-              "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-zinc-200 [@media(hover:hover)_and_(pointer:fine)]:hover:text-zinc-950",
-              "dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
-              "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
-            )}
-          >
-            {tag}
-          </button>
-        ))}
-
-        {/* Clipped active-state duplicate so pill fill + text color slide in sync */}
-        {clipInset && (
-          <div
-            aria-hidden="true"
-            style={{
-              clipPath: `inset(0px ${clipInset.right}px 0px ${clipInset.left}px round 9999px)`,
-            }}
-            className={cn(
-              "pointer-events-none absolute inset-0 inline-flex items-center gap-1.5 bg-foreground text-background",
-              clipInset.animate &&
-                "transition-[clip-path] duration-[220ms] ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none",
-            )}
-          >
-            <span className={pillBaseClass}>All</span>
-            {tags.map((tag) => (
-              <span key={tag} className={pillBaseClass}>
-                {tag}
-              </span>
-            ))}
-          </div>
+    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+      {/* Unified "All" reset pill */}
+      <button
+        type="button"
+        onClick={onClearFilters}
+        aria-pressed={isAllActive}
+        className={cn(
+          "shrink-0 rounded-full h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+          "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
+          isAllActive
+            ? "bg-foreground text-background"
+            : "bg-zinc-200/65 text-zinc-700 dark:bg-muted/70 dark:text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-zinc-200 [@media(hover:hover)_and_(pointer:fine)]:hover:text-zinc-950 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
         )}
-      </div>
+      >
+        All
+      </button>
+
+      {/* Multi-select People filter popover */}
+      {people.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "shrink-0 inline-flex items-center gap-1.5 rounded-full h-7 px-2.5 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+                "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
+                selectedPeople.length > 0
+                  ? "bg-foreground text-background"
+                  : "bg-zinc-200/65 text-zinc-700 dark:bg-muted/70 dark:text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-zinc-200 [@media(hover:hover)_and_(pointer:fine)]:hover:text-zinc-950 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
+              )}
+            >
+              {selectedPeople.length > 0 ? (
+                <>
+                  <span className="flex items-center -space-x-1">
+                    {selectedPeople.slice(0, 3).map((person) => (
+                      <PersonAvatar key={person.id} person={person} size="xs" />
+                    ))}
+                  </span>
+                  <span>
+                    {selectedPeople.length === 1
+                      ? selectedPeople[0]!.name.split(" ")[0]
+                      : `${selectedPeople.length} people`}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Users className="size-3.5 shrink-0 opacity-75" />
+                  <span>People</span>
+                </>
+              )}
+              <ChevronDown
+                className={cn(
+                  "size-3 shrink-0",
+                  selectedPeople.length > 0
+                    ? "text-background/75"
+                    : "text-muted-foreground",
+                )}
+                strokeWidth={1.75}
+              />
+            </button>
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent
+            align="start"
+            sideOffset={6}
+            className={cn("min-w-[210px]", POPOVER_SURFACE)}
+          >
+            <div className="flex items-center justify-between px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Filter by person
+              </span>
+              {selectedPeople.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearPeople}
+                  className="text-[11px] text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {people.map((person) => {
+              const isSelected = activePersonSet.has(person.id);
+              return (
+                <DropdownMenuItem
+                  key={person.id}
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    onTogglePerson(person.id);
+                  }}
+                  className="cursor-pointer rounded-xl px-2.5 py-2 text-[13px] flex items-center justify-between gap-3 focus:bg-zinc-100 dark:focus:bg-muted/80"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <PersonAvatar person={person} size="sm" />
+                    <span
+                      className={cn(
+                        "truncate",
+                        isSelected
+                          ? "text-foreground font-medium"
+                          : "text-foreground/85",
+                      )}
+                    >
+                      {person.name}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground shrink-0">
+                      {person.itemCount}
+                    </span>
+                  </div>
+                  {isSelected && (
+                    <Check
+                      className="size-3.5 text-foreground shrink-0"
+                      strokeWidth={2}
+                    />
+                  )}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {/* Multi-select scrollable tag pills */}
+      {tags.length > 0 && (
+        <div className="overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
+          <div className="inline-flex items-center gap-1.5">
+            {tags.map((tag) => {
+              const isSelected = activeTagSet.has(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onToggleTag(tag)}
+                  className={cn(
+                    "shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+                    "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
+                    isSelected
+                      ? "bg-foreground text-background"
+                      : "bg-zinc-200/65 text-zinc-700 dark:bg-muted/70 dark:text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-zinc-200 [@media(hover:hover)_and_(pointer:fine)]:hover:text-zinc-950 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
+                  )}
+                >
+                  {isSelected && (
+                    <Check className="size-3 shrink-0" strokeWidth={2.25} />
+                  )}
+                  <span>{tag}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* One-click Clear pill when multiple filters are active */}
+      {activeFilterCount > 1 && (
+        <button
+          type="button"
+          onClick={onClearFilters}
+          aria-label="Clear all filters"
+          className="shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer"
+        >
+          <X className="size-3" />
+          <span>Clear</span>
+        </button>
+      )}
     </div>
   );
 }

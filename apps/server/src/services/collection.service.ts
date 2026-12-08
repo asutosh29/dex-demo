@@ -12,8 +12,10 @@ import {
   inArray,
   notInArray,
   isNull,
+  isNotNull,
   countDistinct,
   getTableColumns,
+  asc,
   desc,
   gte,
   lt,
@@ -159,6 +161,32 @@ export class CollectionService {
       );
 
     return userCollections;
+  }
+
+  async getAllSubCollections(userId: string) {
+    const rows = await db
+      .select({
+        id: collectionsTable.id,
+        title: collectionsTable.title,
+        parentId: collectionsTable.parentId,
+      })
+      .from(collectionsTable)
+      .innerJoin(
+        userCollectionsTable,
+        eq(userCollectionsTable.collectionId, collectionsTable.parentId),
+      )
+      .where(
+        and(
+          eq(userCollectionsTable.userId, userId),
+          isNotNull(collectionsTable.parentId),
+        ),
+      )
+      .orderBy(asc(collectionsTable.title));
+
+    return rows.filter(
+      (row): row is { id: string; title: string; parentId: string } =>
+        row.parentId !== null,
+    );
   }
 
   /**

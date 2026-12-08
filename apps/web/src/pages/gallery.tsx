@@ -24,11 +24,29 @@ export default function Gallery() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [sort, setSort] = useState<GallerySort>("recent");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [activePersonId, setActivePersonId] = useState<string | null>(null);
+  const [activeTags, setActiveTags] = useState<string[]>([]);
+  const [activePersonIds, setActivePersonIds] = useState<string[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const handleToggleTag = useCallback((tag: string) => {
+    setActiveTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  }, []);
+
+  const handleTogglePerson = useCallback((personId: string) => {
+    setActivePersonIds((prev) =>
+      prev.includes(personId)
+        ? prev.filter((id) => id !== personId)
+        : [...prev, personId],
+    );
+  }, []);
+
+  const handleClearFilters = useCallback(() => {
+    setActiveTags([]);
+    setActivePersonIds([]);
+  }, []);
 
   // Toggle sidebar with Cmd/Ctrl + B (desktop rail on md+, drawer below md)
   useEffect(() => {
@@ -121,9 +139,8 @@ export default function Gallery() {
 
   const handleSelectCollection = useCallback(
     (nextId: string) => {
-      setSearchQuery("");
-      setActiveTag(null);
-      setActivePersonId(null);
+      setActiveTags([]);
+      setActivePersonIds([]);
       navigate(`/gallery/${nextId}`);
     },
     [navigate],
@@ -131,8 +148,8 @@ export default function Gallery() {
 
   const handleSelectSubCollection = useCallback(
     (subId: string | null) => {
-      setActiveTag(null);
-      setActivePersonId(null);
+      setActiveTags([]);
+      setActivePersonIds([]);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -148,6 +165,20 @@ export default function Gallery() {
       );
     },
     [setSearchParams],
+  );
+
+  const handleJumpToSubCollection = useCallback(
+    (collectionId: string, subId: string) => {
+      if (collectionId === activeCollectionId) {
+        handleSelectSubCollection(subId);
+        return;
+      }
+      setSearchQuery("");
+      setActiveTag(null);
+      setActivePersonId(null);
+      navigate(`/gallery/${collectionId}?sub=${encodeURIComponent(subId)}`);
+    },
+    [activeCollectionId, handleSelectSubCollection, navigate],
   );
 
   const handleSelectItem = useCallback(
@@ -272,53 +303,34 @@ export default function Gallery() {
     );
   }, [members, scopedItems, collectionOwner?.id]);
 
-  // Apply person, tag / tag-group, search filter and sort
+  // Apply multi-select person + multi-select tag / tag-group filters and sort
   const filteredItems = useMemo(() => {
     let list = scopedItems;
 
-    if (activePersonId) {
-      list = list.filter(
-        (item: GalleryItem) =>
-          (item.creatorId ?? collectionOwner?.id) === activePersonId,
-      );
-    }
-
-    if (activeTag) {
-      const groupTags = tagGroupMap.get(activeTag);
-      if (groupTags) {
-        list = list.filter((item: GalleryItem) =>
-          (item.tags ?? []).some((t: string) =>
-            groupTags.has(t.trim().toLowerCase()),
-          ),
-        );
-      } else {
-        const target = activeTag.toLowerCase();
-        list = list.filter((item: GalleryItem) =>
-          (item.tags ?? []).some(
-            (t: string) => t.trim().toLowerCase() === target,
-          ),
-        );
-      }
-    }
-
-    const tokens = searchQuery
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-    if (tokens.length > 0) {
+    if (activePersonIds.length > 0) {
+      const selectedPeople = new Set(activePersonIds);
       list = list.filter((item: GalleryItem) => {
-        const haystack = [
-          item.title ?? "",
-          item.tldr ?? "",
-          item.url,
-          item.subCollection?.title ?? "",
-          ...(item.tags ?? []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return tokens.every((token) => haystack.includes(token));
+        const authorId = item.creatorId ?? collectionOwner?.id;
+        return Boolean(authorId && selectedPeople.has(authorId));
       });
+    }
+
+    if (activeTags.length > 0) {
+      const targetTagSet = new Set<string>();
+      for (const selected of activeTags) {
+        const groupTags = tagGroupMap.get(selected);
+        if (groupTags) {
+          for (const gt of groupTags) targetTagSet.add(gt);
+        } else {
+          targetTagSet.add(selected.toLowerCase());
+        }
+      }
+
+      list = list.filter((item: GalleryItem) =>
+        (item.tags ?? []).some((t: string) =>
+          targetTagSet.has(t.trim().toLowerCase()),
+        ),
+      );
     }
 
     return [...list].sort((a, b) => {
@@ -331,11 +343,10 @@ export default function Gallery() {
     });
   }, [
     scopedItems,
-    activePersonId,
+    activePersonIds,
     collectionOwner?.id,
-    activeTag,
+    activeTags,
     tagGroupMap,
-    searchQuery,
     sort,
   ]);
 
@@ -411,18 +422,23 @@ export default function Gallery() {
         )}
       >
         <GalleryHeader
+          collections={collections ?? []}
           activeCollectionId={activeCollectionId}
           title={collectionTitle}
           subCollections={collection?.children ?? []}
           activeSubCollectionId={activeSubCollectionId}
           activeSubCollectionTitle={activeSubCollectionTitle}
+          onSelectCollection={handleSelectCollection}
+          onJumpToSubCollection={handleJumpToSubCollection}
           subtitle={collectionSubtitle}
           tags={availableTags}
-          activeTag={activeTag}
-          onSelectTag={setActiveTag}
+          activeTags={activeTags}
+          onToggleTag={handleToggleTag}
           people={people}
-          activePersonId={activePersonId}
-          onSelectPerson={setActivePersonId}
+          activePersonIds={activePersonIds}
+          onTogglePerson={handleTogglePerson}
+          onClearPeople={() => setActivePersonIds([])}
+          onClearFilters={handleClearFilters}
           sort={sort}
           onSortChange={setSort}
           sidebarCollapsed={sidebarCollapsed}
@@ -437,33 +453,24 @@ export default function Gallery() {
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-28 text-center">
               <p className="text-sm font-medium text-foreground">
-                {searchQuery.trim()
-                  ? `No matches for "${searchQuery.trim()}"`
-                  : activeTag && activePersonId
-                    ? "No items match these filters"
-                    : activeTag
-                      ? `No items tagged "${activeTag}"`
-                      : activePersonId
-                        ? "No items from this person yet"
-                        : activeSubCollectionId
-                          ? "Nothing in this subcollection yet"
-                          : "This collection is empty"}
+                {activeTags.length > 0 || activePersonIds.length > 0
+                  ? "No items match these filters"
+                  : activeSubCollectionId
+                    ? "Nothing in this subcollection yet"
+                    : "This collection is empty"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground max-w-xs">
-                {searchQuery.trim() || activeTag || activePersonId
+                {activeTags.length > 0 || activePersonIds.length > 0
                   ? "Try clearing your filters or switching collections."
                   : "Items saved into this collection will appear here as a visual feed."}
               </p>
-              {(searchQuery.trim() ||
-                activeSubCollectionId ||
-                activeTag ||
-                activePersonId) && (
+              {(activeSubCollectionId ||
+                activeTags.length > 0 ||
+                activePersonIds.length > 0) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchQuery("");
-                    setActiveTag(null);
-                    setActivePersonId(null);
+                    handleClearFilters();
                     handleSelectSubCollection(null);
                   }}
                   className="mt-4 rounded-full bg-muted hover:bg-muted/80 px-4 py-1.5 text-xs font-medium text-foreground transition-colors cursor-pointer"
