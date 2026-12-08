@@ -8,7 +8,6 @@ import {
 } from "@repo/ui/components/ui/dialog";
 import { ArrowUpRight, Globe, Loader2, SearchIcon } from "@repo/ui/icons";
 import { useDebounce } from "@repo/ui/hooks/use-debounce";
-import { ScrollArea } from "@repo/ui/components/ui/scroll-area";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
@@ -186,79 +185,77 @@ export function GallerySearch({
                 </p>
               </div>
             ) : (
-              <ScrollArea className="h-full" type="auto">
-                <div className="p-2 space-y-1">
-                  {results.map((item) => {
-                    const domain = getDomainFromUrl(item.url);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectResult(item)}
-                        className="w-full flex items-start gap-3 p-2.5 rounded-xl text-left hover:bg-muted/70 transition-colors cursor-pointer group"
-                      >
-                        {/* Thumbnail or favicon */}
-                        <div className="size-12 rounded-lg overflow-hidden bg-muted/70 shrink-0 flex items-center justify-center">
-                          {item.image ? (
-                            <img
-                              src={item.image}
-                              alt=""
-                              className="size-full object-cover"
-                              loading="lazy"
-                            />
-                          ) : item.favicon ? (
-                            <img
-                              src={item.favicon}
-                              alt=""
-                              className="size-5 object-contain"
-                            />
-                          ) : (
-                            <Globe className="size-4 text-muted-foreground" />
-                          )}
+              <div className="h-full overflow-y-auto overflow-x-hidden p-2 space-y-1">
+                {results.map((item) => {
+                  const domain = getDomainFromUrl(item.url);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectResult(item)}
+                      className="w-full max-w-full flex items-start gap-3 p-2.5 rounded-xl text-left hover:bg-muted/70 transition-colors cursor-pointer group overflow-hidden"
+                    >
+                      {/* Thumbnail or favicon */}
+                      <div className="size-12 rounded-lg overflow-hidden bg-muted/70 shrink-0 flex items-center justify-center">
+                        {item.image ? (
+                          <img
+                            src={item.image}
+                            alt=""
+                            className="size-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : item.favicon ? (
+                          <img
+                            src={item.favicon}
+                            alt=""
+                            className="size-5 object-contain"
+                          />
+                        ) : (
+                          <Globe className="size-4 text-muted-foreground" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <p className="text-[13.5px] font-medium text-foreground truncate">
+                            {item.title || domain}
+                          </p>
+                          <span className="text-[11px] text-muted-foreground/80 shrink-0">
+                            {domain}
+                          </span>
                         </div>
 
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <p className="text-[13.5px] font-medium text-foreground truncate">
-                              {item.title || domain}
-                            </p>
-                            <span className="text-[11px] text-muted-foreground/80 shrink-0">
-                              {domain}
+                        {item.tldr && (
+                          <p className="text-xs text-muted-foreground line-clamp-1">
+                            {item.tldr}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          {item.collectionTitle && (
+                            <span className="rounded-full bg-foreground/10 dark:bg-foreground/15 px-2 py-0.5 text-[10.5px] font-medium text-foreground max-w-[180px] truncate">
+                              {item.collectionTitle}
+                              {item.subCollectionTitle
+                                ? ` / ${item.subCollectionTitle}`
+                                : ""}
                             </span>
-                          </div>
-
-                          {item.tldr && (
-                            <p className="text-xs text-muted-foreground line-clamp-1">
-                              {item.tldr}
-                            </p>
                           )}
-
-                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                            {item.collectionTitle && (
-                              <span className="rounded-full bg-foreground/10 dark:bg-foreground/15 px-2 py-0.5 text-[10.5px] font-medium text-foreground">
-                                {item.collectionTitle}
-                                {item.subCollectionTitle
-                                  ? ` / ${item.subCollectionTitle}`
-                                  : ""}
-                              </span>
-                            )}
-                            {item.tags?.slice(0, 3).map((tag: string) => (
-                              <span
-                                key={tag}
-                                className="rounded-full bg-zinc-200/70 dark:bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
+                          {item.tags?.slice(0, 3).map((tag: string) => (
+                            <span
+                              key={tag}
+                              className="rounded-full bg-zinc-200/70 dark:bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                            >
+                              {tag}
+                            </span>
+                          ))}
                         </div>
+                      </div>
 
-                        <ArrowUpRight className="size-4 text-muted-foreground/50 group-hover:text-foreground shrink-0 self-center transition-colors" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </ScrollArea>
+                      <ArrowUpRight className="size-4 text-muted-foreground/50 group-hover:text-foreground shrink-0 self-center transition-colors" />
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         </DialogContent>

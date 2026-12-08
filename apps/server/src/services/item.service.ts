@@ -231,6 +231,9 @@ export class ItemService {
     const limit = options?.limit ?? 30;
     const escapedLike = trimmed.replace(/[%_\\]/g, "\\$&");
     const likePattern = `%${escapedLike}%`;
+    // Word-start regex prevents short queries like "red" from matching "powered"/"shared"
+    const escapedRegex = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const wordStartRegex = `\\m${escapedRegex}`;
 
     // Build a prefix-enabled tsquery (e.g. "webg hol" -> "'webg':* & 'hol':*")
     const tokens = trimmed
@@ -256,29 +259,29 @@ export class ItemService {
       : sql`${itemsTable.searchVector} @@ websearch_to_tsquery('english', ${trimmed})`;
 
     const substringMatch = sql`(
-      ${itemsTable.title} ILIKE ${likePattern} ESCAPE '\\'
+      ${itemsTable.title} ~* ${wordStartRegex}
       OR ${itemsTable.url} ILIKE ${likePattern} ESCAPE '\\'
-      OR ${itemsTable.tldr} ILIKE ${likePattern} ESCAPE '\\'
-      OR array_to_string(${itemsTable.tags}, ' ') ILIKE ${likePattern} ESCAPE '\\'
-      OR coalesce(${itemsTable.pageContent}, '') ILIKE ${likePattern} ESCAPE '\\'
-      OR coalesce(${collectionsTable.title}, '') ILIKE ${likePattern} ESCAPE '\\'
-      OR coalesce(${parentCollection.title}, '') ILIKE ${likePattern} ESCAPE '\\'
+      OR ${itemsTable.tldr} ~* ${wordStartRegex}
+      OR array_to_string(${itemsTable.tags}, ' ') ~* ${wordStartRegex}
+      OR coalesce(${itemsTable.pageContent}, '') ~* ${wordStartRegex}
+      OR coalesce(${collectionsTable.title}, '') ~* ${wordStartRegex}
+      OR coalesce(${parentCollection.title}, '') ~* ${wordStartRegex}
     )`;
 
     const rankExpr = prefixTsQuery
       ? sql<number>`(
           coalesce(ts_rank_cd(${itemsTable.searchVector}, to_tsquery('english', ${prefixTsQuery})), 0) * 3.0
           + coalesce(ts_rank_cd(${itemsTable.searchVector}, websearch_to_tsquery('english', ${trimmed})), 0) * 2.0
-          + CASE WHEN ${itemsTable.title} ILIKE ${likePattern} ESCAPE '\\' THEN 2.0 ELSE 0 END
-          + CASE WHEN array_to_string(${itemsTable.tags}, ' ') ILIKE ${likePattern} ESCAPE '\\' THEN 1.5 ELSE 0 END
+          + CASE WHEN ${itemsTable.title} ~* ${wordStartRegex} THEN 2.0 ELSE 0 END
+          + CASE WHEN array_to_string(${itemsTable.tags}, ' ') ~* ${wordStartRegex} THEN 1.5 ELSE 0 END
           + CASE WHEN ${itemsTable.url} ILIKE ${likePattern} ESCAPE '\\' THEN 1.0 ELSE 0 END
-          + CASE WHEN coalesce(${collectionsTable.title}, '') ILIKE ${likePattern} ESCAPE '\\'
-                   OR coalesce(${parentCollection.title}, '') ILIKE ${likePattern} ESCAPE '\\' THEN 0.75 ELSE 0 END
+          + CASE WHEN coalesce(${collectionsTable.title}, '') ~* ${wordStartRegex}
+                   OR coalesce(${parentCollection.title}, '') ~* ${wordStartRegex} THEN 0.75 ELSE 0 END
         )`
       : sql<number>`(
           coalesce(ts_rank_cd(${itemsTable.searchVector}, websearch_to_tsquery('english', ${trimmed})), 0) * 2.0
-          + CASE WHEN ${itemsTable.title} ILIKE ${likePattern} ESCAPE '\\' THEN 2.0 ELSE 0 END
-          + CASE WHEN array_to_string(${itemsTable.tags}, ' ') ILIKE ${likePattern} ESCAPE '\\' THEN 1.5 ELSE 0 END
+          + CASE WHEN ${itemsTable.title} ~* ${wordStartRegex} THEN 2.0 ELSE 0 END
+          + CASE WHEN array_to_string(${itemsTable.tags}, ' ') ~* ${wordStartRegex} THEN 1.5 ELSE 0 END
           + CASE WHEN ${itemsTable.url} ILIKE ${likePattern} ESCAPE '\\' THEN 1.0 ELSE 0 END
         )`;
 
@@ -413,13 +416,17 @@ export class ItemService {
       ]);
 
       const allowedIds = new Set(allowedRows.map((r) => r.id));
-      const vectorHits = await vectorIndexService.search(queryVector, {
-        allowedIds,
-        limit: limit * 2,
-        minScore: 0.28,
-      });
+      const { textHits, imageHits } = await vectorIndexService.search(
+        queryVector,
+        {
+          allowedIds,
+          limit: limit * 2,
+          minTextScore: 0.28,
+          minImageScore: 0.22,
+        },
+      );
 
-      if (vectorHits.length === 0) {
+      if (textHits.length === 0 && imageHits.length === 0) {
         return lexicalResults;
       }
 
@@ -428,9 +435,12 @@ export class ItemService {
         byId.set(item.id, item);
       }
 
-      const missingIds = vectorHits
-        .map((h) => h.itemId)
-        .filter((id) => !byId.has(id));
+      const missingIds = Array.from(
+        new Set([
+          ...textHits.map((h) => h.itemId),
+          ...imageHits.map((h) => h.itemId),
+        ]),
+      ).filter((id) => !byId.has(id));
 
       if (missingIds.length > 0) {
         const missingConditions = [inArray(itemsTable.id, missingIds)];
@@ -479,7 +489,7 @@ export class ItemService {
         }
       }
 
-      // Reciprocal Rank Fusion (k = 60)
+      // Reciprocal Rank Fusion (k = 60) across lexical + text vector + image vector
       const K = 60;
       const rrfScores = new Map<string, number>();
 
@@ -490,11 +500,19 @@ export class ItemService {
         );
       });
 
-      vectorHits.forEach((hit, index) => {
+      textHits.forEach((hit, index) => {
         if (!byId.has(hit.itemId)) return;
         rrfScores.set(
           hit.itemId,
           (rrfScores.get(hit.itemId) ?? 0) + 1.0 / (K + index + 1),
+        );
+      });
+
+      imageHits.forEach((hit, index) => {
+        if (!byId.has(hit.itemId)) return;
+        rrfScores.set(
+          hit.itemId,
+          (rrfScores.get(hit.itemId) ?? 0) + 0.9 / (K + index + 1),
         );
       });
 

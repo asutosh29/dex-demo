@@ -38,6 +38,7 @@ export const itemsTable = pgTable(
     image: text("image"),
     searchVector: tsvector("search_vector"), // normal tsvector here, had to directly edit the migration file for adding a trigger to account for tags
     textEmbedding: real("text_embedding").array(),
+    imageEmbedding: real("image_embedding").array(),
     embeddingModel: text("embedding_model"),
     embeddingUpdatedAt: timestamp("embedding_updated_at"),
     creatorId: text("creator_id").references(() => user.id, {

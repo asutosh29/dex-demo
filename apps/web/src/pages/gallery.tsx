@@ -413,6 +413,8 @@ export default function Gallery() {
         <GalleryHeader
           activeCollectionId={activeCollectionId}
           title={collectionTitle}
+          subCollections={collection?.children ?? []}
+          activeSubCollectionId={activeSubCollectionId}
           activeSubCollectionTitle={activeSubCollectionTitle}
           subtitle={collectionSubtitle}
           tags={availableTags}

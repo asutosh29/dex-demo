@@ -19,13 +19,16 @@ import {
 } from "@repo/ui/components/ui/dropdown-menu";
 import { cn } from "@repo/ui/lib/utils";
 import { authClient } from "~/lib/auth-client";
+import { GalleryAddLink } from "./gallery-add-link";
 import { GallerySearch } from "./gallery-search";
-import type { GalleryPerson, GallerySort } from "./types";
+import type { GalleryPerson, GallerySort, GallerySubCollection } from "./types";
 import "./tabs-sliding.css";
 
 interface GalleryHeaderProps {
   activeCollectionId?: string;
   title: string;
+  subCollections: GallerySubCollection[];
+  activeSubCollectionId: string | null;
   activeSubCollectionTitle?: string;
   subtitle?: string;
   tags: string[];
@@ -54,6 +57,8 @@ const CONTROL_SURFACE =
 export const GalleryHeader = memo(function GalleryHeader({
   activeCollectionId,
   title,
+  subCollections,
+  activeSubCollectionId,
   activeSubCollectionTitle,
   subtitle,
   tags,
@@ -279,6 +284,13 @@ export const GalleryHeader = memo(function GalleryHeader({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <GalleryAddLink
+            collectionId={activeCollectionId}
+            collectionTitle={title}
+            subCollections={subCollections}
+            activeSubCollectionId={activeSubCollectionId}
+          />
         </div>
       </div>
 

@@ -31,26 +31,32 @@ async function main() {
   }
 
   let succeeded = 0;
+  let imagesIndexed = 0;
   let failed = 0;
   const startedAt = Date.now();
 
   for (let i = 0; i < targets.length; i++) {
     const item = targets[i]!;
-    const ok = await vectorIndexService.indexItem(item.id);
-    if (ok) {
+    const res = await vectorIndexService.indexItem(item.id);
+    if (res.textOk) {
       succeeded++;
     } else {
       failed++;
     }
+    if (res.imageOk) {
+      imagesIndexed++;
+    }
     if ((i + 1) % 10 === 0 || i + 1 === targets.length) {
       const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
       console.log(
-        `[${i + 1}/${targets.length}] ok=${succeeded} failed=${failed} (${elapsedSec}s)`,
+        `[${i + 1}/${targets.length}] text=${succeeded} images=${imagesIndexed} failed=${failed} (${elapsedSec}s)`,
       );
     }
   }
 
-  console.log(`Done: ${succeeded} indexed, ${failed} failed.`);
+  console.log(
+    `Done: ${succeeded} text indexed, ${imagesIndexed} images indexed, ${failed} failed.`,
+  );
   process.exit(failed > 0 && succeeded === 0 ? 1 : 0);
 }
 

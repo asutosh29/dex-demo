@@ -10,18 +10,29 @@ export interface EmbeddableItem {
   tags?: string[] | null;
   pageContent?: string | null;
   collectionTitles?: string[];
-  /** Optional visual caption from image pipeline; never required for text embedding. */
   imageDescription?: string | null;
 }
 
-type FeatureExtractionOutput = {
+type TensorLike = {
   data: Float32Array | number[];
 };
 
-type FeatureExtractionPipeline = (
-  input: string | string[],
-  options?: { pooling?: "mean" | "cls" | "none"; normalize?: boolean },
-) => Promise<FeatureExtractionOutput>;
+type EmbeddingGemmaModel = (
+  inputs: Record<string, unknown>,
+) => Promise<{ sentence_embedding: TensorLike }>;
+
+type EmbeddingGemmaProcessor = (
+  text?: string | string[] | null,
+  images?: unknown,
+) => Promise<Record<string, unknown>>;
+
+interface LoadedMultimodalRuntime {
+  model: EmbeddingGemmaModel;
+  processor: EmbeddingGemmaProcessor;
+  RawImage: {
+    fromBlob: (blob: Blob) => Promise<unknown>;
+  };
+}
 
 function normalizeVector(values: ArrayLike<number>): number[] {
   let normSq = 0;
@@ -49,7 +60,7 @@ function extractUrlTokens(url: string | null | undefined): string {
 }
 
 /**
- * Builds the structured document text for EmbeddingGemma.
+ * Builds the structured document text for EmbeddingGemma 2.
  * Uses EmbeddingGemma's recommended document prompt format:
  * `title: <title> | text: <content>`
  */
@@ -74,8 +85,7 @@ export function buildEmbeddingDocument(item: EmbeddableItem): string {
     parts.push(`Visual: ${item.imageDescription.trim()}`);
   }
   if (item.pageContent?.trim()) {
-    // Keep within EmbeddingGemma's 2048-token budget alongside metadata
-    parts.push(`Content: ${item.pageContent.trim().slice(0, 2400)}`);
+    parts.push(`Content: ${item.pageContent.trim().slice(0, 3200)}`);
   }
 
   const body = parts.join("\n") || title;
@@ -87,7 +97,7 @@ export function buildEmbeddingQuery(query: string): string {
 }
 
 export class EmbeddingService {
-  private extractorPromise: Promise<FeatureExtractionPipeline> | null = null;
+  private runtimePromise: Promise<LoadedMultimodalRuntime> | null = null;
   private isLoaded = false;
 
   get modelName(): string {
@@ -102,34 +112,57 @@ export class EmbeddingService {
     return env.EMBEDDING_PROVIDER === "ollama" || this.isLoaded;
   }
 
-  private async getLocalExtractor(): Promise<FeatureExtractionPipeline> {
-    if (!this.extractorPromise) {
-      this.extractorPromise = (async () => {
+  private async getLocalRuntime(): Promise<LoadedMultimodalRuntime> {
+    if (!this.runtimePromise) {
+      this.runtimePromise = (async () => {
         logger.info(
           { model: env.EMBEDDING_MODEL, dtype: env.EMBEDDING_DTYPE },
-          "loading local EmbeddingGemma ONNX model",
+          "loading local EmbeddingGemma 2 ONNX model (text + vision)",
         );
-        const { env: hfEnv, pipeline } =
-          await import("@huggingface/transformers");
+        const {
+          AutoConfig,
+          AutoModel,
+          AutoProcessor,
+          RawImage,
+          env: hfEnv,
+        } = await import("@huggingface/transformers");
+
         hfEnv.cacheDir = path.join(os.homedir(), ".cache", "dex-huggingface");
-        const extractor = (await pipeline(
-          "feature-extraction",
+
+        const config = (await AutoConfig.from_pretrained(
           env.EMBEDDING_MODEL,
-          { dtype: env.EMBEDDING_DTYPE },
-        )) as unknown as FeatureExtractionPipeline;
+        )) as Record<string, unknown>;
+        // Skip the 300M audio encoder so we only load text (270M) + vision (170M)
+        if ("audio_config" in config) {
+          config.audio_config = null;
+        }
+
+        const [processor, model] = await Promise.all([
+          AutoProcessor.from_pretrained(env.EMBEDDING_MODEL),
+          AutoModel.from_pretrained(env.EMBEDDING_MODEL, {
+            config: config as never,
+            dtype: env.EMBEDDING_DTYPE,
+          }),
+        ]);
+
         this.isLoaded = true;
         logger.info(
           { model: env.EMBEDDING_MODEL },
-          "local EmbeddingGemma model ready",
+          "local EmbeddingGemma 2 model ready",
         );
-        return extractor;
+
+        return {
+          model: model as unknown as EmbeddingGemmaModel,
+          processor: processor as unknown as EmbeddingGemmaProcessor,
+          RawImage: RawImage as unknown as LoadedMultimodalRuntime["RawImage"],
+        };
       })().catch((err) => {
-        this.extractorPromise = null;
+        this.runtimePromise = null;
         this.isLoaded = false;
         throw err;
       });
     }
-    return this.extractorPromise;
+    return this.runtimePromise;
   }
 
   private async embedViaOllama(input: string): Promise<number[]> {
@@ -172,12 +205,62 @@ export class EmbeddingService {
       return this.embedViaOllama(input);
     }
 
-    const extractor = await this.getLocalExtractor();
-    const output = await extractor(input, {
-      pooling: "mean",
-      normalize: true,
-    });
-    return normalizeVector(output.data);
+    const { model, processor } = await this.getLocalRuntime();
+    const inputs = await processor(input);
+    const output = await model(inputs);
+    return normalizeVector(output.sentence_embedding.data);
+  }
+
+  /**
+   * Directly embeds an image URL into EmbeddingGemma 2's shared 768-dim vector space.
+   * Strictly optional & non-fatal: returns null on fetch/decode failure so text search never fails.
+   */
+  async embedImageUrl(imageUrl: string): Promise<number[] | null> {
+    if (!this.isEnabled || env.EMBEDDING_PROVIDER !== "local") {
+      return null;
+    }
+
+    const trimmed = imageUrl.trim();
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+      return null;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 7000);
+      const response = await fetch(trimmed, {
+        signal: controller.signal,
+        headers: {
+          Accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
+        },
+      });
+      clearTimeout(timeout);
+
+      if (!response.ok) return null;
+      const contentType = response.headers.get("content-type") ?? "";
+      // Skip SVGs / non-raster responses that sharp/RawImage cannot decode as photos
+      if (!contentType.startsWith("image/") || contentType.includes("svg")) {
+        return null;
+      }
+
+      const blob = await response.blob();
+      if (blob.size === 0 || blob.size > 15 * 1024 * 1024) {
+        return null;
+      }
+
+      const { model, processor, RawImage } = await this.getLocalRuntime();
+      const rawImage = await RawImage.fromBlob(blob);
+      // EmbeddingGemma 2: pass images directly without any text prefix
+      const inputs = await processor(null, rawImage);
+      const output = await model(inputs);
+      return normalizeVector(output.sentence_embedding.data);
+    } catch (error) {
+      logger.warn(
+        { err: error, imageUrl: trimmed },
+        "optional image embedding skipped",
+      );
+      return null;
+    }
   }
 
   async embedDocument(item: EmbeddableItem): Promise<number[]> {
