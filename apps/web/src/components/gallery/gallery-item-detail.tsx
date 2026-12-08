@@ -1,0 +1,494 @@
+import { useEffect, useState } from "react";
+import { formatDistanceToNow } from "date-fns";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Globe,
+  Loader2,
+  User,
+  X,
+} from "@repo/ui/icons";
+import { cn } from "@repo/ui/lib/utils";
+import { trpc } from "~/lib/trpc";
+import { getDomainFromUrl } from "~/lib/utils";
+import OEmbedViewer from "~/components/dashboard/collections/collection-card/oembed-viewer";
+import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
+import type { GalleryItem } from "./types";
+
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
+interface GalleryItemDetailProps {
+  item: GalleryItem;
+  collectionTitle: string;
+  owner?: {
+    name?: string | null;
+    image?: string | null;
+  } | null;
+  sidebarCollapsed?: boolean;
+  isBookmarked: boolean;
+  isBookmarkPending: boolean;
+  hasPrev: boolean;
+  hasNext: boolean;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onToggleBookmark: (itemId: string) => void;
+}
+
+export function GalleryItemDetail({
+  item,
+  collectionTitle,
+  owner,
+  sidebarCollapsed = false,
+  isBookmarked,
+  isBookmarkPending,
+  hasPrev,
+  hasNext,
+  onClose,
+  onPrev,
+  onNext,
+  onToggleBookmark,
+}: GalleryItemDetailProps) {
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [failedImageId, setFailedImageId] = useState<string | null>(null);
+  const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
+  const [failedFaviconId, setFailedFaviconId] = useState<string | null>(null);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
+
+  const imageFailed = failedImageId === item.id;
+  const videoFailed = failedVideoId === item.id;
+  const faviconFailed = failedFaviconId === item.id;
+  const avatarFailed =
+    Boolean(owner?.image) && failedAvatarUrl === owner?.image;
+  const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
+
+  // Keyboard navigation: Escape, ArrowLeft, ArrowRight
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "ArrowLeft" && hasPrev) {
+        onPrev();
+      } else if (e.key === "ArrowRight" && hasNext) {
+        onNext();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [hasNext, hasPrev, onClose, onNext, onPrev]);
+
+  const { data: oembedData, isLoading: isLoadingEmbed } =
+    trpc.ogp.getOembed.useQuery(
+      { url: item.url },
+      { staleTime: 5 * 60 * 1000 },
+    );
+
+  const domain = getDomainFromUrl(item.url);
+  const createdDate = new Date(item.createdAt);
+  const relativeTime = Number.isNaN(createdDate.getTime())
+    ? ""
+    : formatDistanceToNow(createdDate, { addSuffix: true });
+  const formattedDate = Number.isNaN(createdDate.getTime())
+    ? ""
+    : createdDate.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+
+  const videoUrl = !videoFailed ? oembedData?.video_url : undefined;
+  const posterUrl = oembedData?.thumbnail_url || item.image;
+  const hasImage = Boolean(posterUrl) && !imageFailed;
+
+  return (
+    <div
+      className={cn(
+        "fixed inset-y-0 left-0 right-0 z-40 flex transition-[left] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+        !sidebarCollapsed && "md:left-56",
+      )}
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.title || domain}
+    >
+      {/* Full-overlay blurred backdrop spanning behind both left detail panel and right preview */}
+      <motion.div
+        initial={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
+        }
+        animate={
+          prefersReducedMotion
+            ? { opacity: 1 }
+            : {
+                backdropFilter: "blur(24px)",
+                WebkitBackdropFilter: "blur(24px)",
+              }
+        }
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
+        }
+        transition={{
+          duration: prefersReducedMotion ? 0.12 : 0.18,
+          ease: EASE_OUT,
+        }}
+        onClick={onClose}
+        aria-hidden="true"
+        className="absolute inset-0 z-0 bg-background/60 cursor-pointer"
+      />
+
+      {/* Left detail column */}
+      <motion.div
+        initial={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { opacity: 0, transform: "translateX(-16px)" }
+        }
+        animate={{
+          opacity: 1,
+          transform: "translateX(0px)",
+          transition: {
+            duration: prefersReducedMotion ? 0.14 : 0.24,
+            ease: EASE_OUT,
+          },
+        }}
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0, transition: { duration: 0.12 } }
+            : {
+                opacity: 0,
+                transform: "translateX(-16px)",
+                transition: { duration: 0.18, ease: EASE_OUT },
+              }
+        }
+        className="relative z-10 w-full md:w-[390px] lg:w-[420px] shrink-0 bg-background border-r border-border/60 flex flex-col h-full overflow-y-auto shadow-xl md:shadow-none"
+      >
+        {/* Top bar: Cross on left; Bookmark, Previous, Next on right */}
+        <div className="flex items-center justify-between px-6 pt-4 pb-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close detail view"
+            title="Close (Esc)"
+            className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+          >
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isBookmarkPending}
+              onClick={() => {
+                if (!isBookmarked) {
+                  setBookmarkPopCount((c) => c + 1);
+                }
+                onToggleBookmark(item.id);
+              }}
+              aria-label={
+                isBookmarked ? "Remove from Bookmark" : "Save to Bookmark"
+              }
+              title={isBookmarked ? "Remove from Bookmark" : "Save to Bookmark"}
+              aria-pressed={isBookmarked}
+              className={cn(
+                "size-8 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
+                isBookmarked
+                  ? "bg-foreground text-background"
+                  : "bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground",
+              )}
+            >
+              <AnimatedBookmarkIcon
+                isBookmarked={isBookmarked}
+                popTrigger={bookmarkPopCount}
+                className="size-3.5"
+                strokeWidth={1.75}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={onPrev}
+              disabled={!hasPrev}
+              aria-label="Previous item"
+              title="Previous item (←)"
+              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+            </button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={!hasNext}
+              aria-label="Next item"
+              title="Next item (→)"
+              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+            >
+              <ArrowRight className="size-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+
+        {/* Centered hero block */}
+        <div className="px-7 pt-2 pb-4 text-center flex flex-col items-center">
+          <div className="size-12 rounded-full ring-1 ring-black/8 dark:ring-white/10 bg-muted/50 flex items-center justify-center overflow-hidden">
+            {owner?.image && !avatarFailed ? (
+              <img
+                src={owner.image}
+                alt={owner.name ?? "Collection owner"}
+                onError={() => setFailedAvatarUrl(owner.image ?? null)}
+                className="size-full object-cover"
+              />
+            ) : ownerInitial ? (
+              <span className="text-sm font-semibold text-foreground">
+                {ownerInitial}
+              </span>
+            ) : (
+              <User className="size-5 text-muted-foreground" />
+            )}
+          </div>
+
+          <p className="mt-2.5 text-[13px] text-muted-foreground">
+            {collectionTitle}
+          </p>
+
+          <h2 className="mt-0.5 text-[17px] font-semibold tracking-tight text-foreground leading-snug">
+            {item.title || domain}
+          </h2>
+
+          {item.tldr && (
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-foreground/85 max-w-[36ch]">
+              {item.tldr}
+            </p>
+          )}
+
+          {relativeTime && (
+            <p className="mt-2.5 text-xs text-muted-foreground">
+              {relativeTime}
+            </p>
+          )}
+        </div>
+
+        {/* Mobile preview (shown only on small screens where right canvas is hidden) */}
+        {videoUrl ? (
+          <div className="md:hidden px-7 pb-6">
+            <video
+              src={videoUrl}
+              poster={posterUrl ?? undefined}
+              controls
+              autoPlay
+              loop
+              muted
+              playsInline
+              onError={() => setFailedVideoId(item.id)}
+              className="w-full rounded-xl border border-border/60 bg-black"
+            />
+          </div>
+        ) : (
+          hasImage && (
+            <div className="md:hidden px-7 pb-6">
+              <img
+                src={posterUrl!}
+                alt={item.title || domain}
+                onError={() => setFailedImageId(item.id)}
+                className="w-full rounded-xl border border-border/60 object-cover"
+              />
+            </div>
+          )
+        )}
+
+        {/* Metadata key-value rows */}
+        <div className="px-7 mt-1 divide-y divide-border/50 text-[13px]">
+          {owner?.name && (
+            <MetadataRow label="Creator">
+              <span className="text-foreground truncate max-w-[210px]">
+                {owner.name}
+              </span>
+            </MetadataRow>
+          )}
+
+          <MetadataRow label="Source">
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-foreground hover:underline max-w-[210px] truncate"
+            >
+              <span className="truncate">{domain}</span>
+              <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+            </a>
+          </MetadataRow>
+
+          {item.subCollection && (
+            <MetadataRow label="Category">
+              <span className="text-foreground">
+                {item.subCollection.title}
+              </span>
+            </MetadataRow>
+          )}
+
+          {item.tags && item.tags.length > 0 && (
+            <MetadataRow label="Tags">
+              <div className="flex flex-wrap justify-end gap-1 max-w-[240px]">
+                {item.tags.map((tag: string) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-zinc-200/70 dark:bg-muted/75 px-2 py-0.5 text-[11.5px] text-foreground/90 leading-snug"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </MetadataRow>
+          )}
+
+          {formattedDate && (
+            <MetadataRow label="Saved">
+              <span className="text-foreground">{formattedDate}</span>
+            </MetadataRow>
+          )}
+        </div>
+
+        {/* Subtle bottom external link */}
+        <div className="mt-auto px-7 py-4">
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground transition-colors py-2 px-4 text-xs font-medium"
+          >
+            <span>Open {domain}</span>
+            <ArrowUpRight className="size-3.5 text-muted-foreground" />
+          </a>
+        </div>
+      </motion.div>
+
+      {/* Right canvas with elevated preview */}
+      <div
+        onClick={onClose}
+        className="hidden md:flex flex-1 relative z-10 items-center justify-center p-10 lg:p-16 overflow-auto cursor-pointer"
+      >
+        <motion.div
+          initial={
+            prefersReducedMotion
+              ? { opacity: 0 }
+              : { opacity: 0, transform: "scale(0.96)" }
+          }
+          animate={{
+            opacity: 1,
+            transform: "scale(1)",
+            transition: {
+              duration: prefersReducedMotion ? 0.14 : 0.22,
+              ease: EASE_OUT,
+            },
+          }}
+          exit={
+            prefersReducedMotion
+              ? { opacity: 0, transition: { duration: 0.12 } }
+              : {
+                  opacity: 0,
+                  transform: "scale(0.97)",
+                  transition: { duration: 0.16, ease: EASE_OUT },
+                }
+          }
+          onClick={(e) => e.stopPropagation()}
+          className="relative z-10 cursor-default max-w-4xl w-full flex items-center justify-center"
+        >
+          {isLoadingEmbed && !hasImage && !videoUrl ? (
+            <div className="size-24 rounded-2xl bg-card border border-border/60 shadow-xl flex items-center justify-center">
+              <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : videoUrl ? (
+            <div className="rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-black max-h-[84vh] flex items-center justify-center">
+              <video
+                src={videoUrl}
+                poster={posterUrl ?? undefined}
+                controls
+                autoPlay
+                loop
+                muted
+                playsInline
+                onError={() => setFailedVideoId(item.id)}
+                className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
+              />
+            </div>
+          ) : oembedData?.html ? (
+            <div className="rounded-2xl bg-card border border-border/60 shadow-2xl p-6 max-h-[84vh] w-full max-w-[580px] overflow-auto">
+              <OEmbedViewer
+                html={oembedData.html as string}
+                className="max-h-full"
+              />
+            </div>
+          ) : hasImage ? (
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative block rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-card max-h-[84vh]"
+            >
+              <img
+                src={posterUrl!}
+                alt={item.title || domain}
+                onError={() => setFailedImageId(item.id)}
+                className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
+              />
+            </a>
+          ) : (
+            <div className="w-full max-w-xl rounded-2xl border border-border/60 bg-card shadow-2xl p-10 space-y-5">
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                {item.favicon && !faviconFailed ? (
+                  <img
+                    src={item.favicon}
+                    alt=""
+                    onError={() => setFailedFaviconId(item.id)}
+                    className="size-4 object-contain"
+                  />
+                ) : (
+                  <Globe className="size-4" />
+                )}
+                <span>{domain}</span>
+              </div>
+              <h3 className="text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                {item.title || domain}
+              </h3>
+              {item.tldr && (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {item.tldr}
+                </p>
+              )}
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline pt-2"
+              >
+                <span>Open original link</span>
+                <ArrowUpRight className="size-4" />
+              </a>
+            </div>
+          )}
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function MetadataRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <div className="flex justify-end min-w-0">{children}</div>
+    </div>
+  );
+}

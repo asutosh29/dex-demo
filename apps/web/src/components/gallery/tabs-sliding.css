@@ -1,0 +1,93 @@
+/* Tabs sliding transition — sourced from transitions.dev (tabs-sliding) */
+:root {
+  --tabs-dur: 250ms;
+  --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tabs-text-muted: rgba(15, 15, 15, 0.65);
+  --tabs-text-active: #0f0f0f;
+  --tabs-bar-bg: #ededef;
+  --tabs-pill-bg: #ffffff;
+  --tabs-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.dark {
+  --tabs-text-muted: rgba(255, 255, 255, 0.62);
+  --tabs-text-active: #ffffff;
+  --tabs-bar-bg: rgba(255, 255, 255, 0.08);
+  --tabs-pill-bg: rgba(255, 255, 255, 0.16);
+  --tabs-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.t-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 48px;
+  background: var(--tabs-bar-bg);
+}
+
+.t-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  height: 30px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tabs-text-muted);
+  cursor: pointer;
+  border-radius: 48px;
+  z-index: 1;
+  transition:
+    color var(--tabs-dur) var(--tabs-ease),
+    opacity var(--tabs-dur) var(--tabs-ease);
+}
+
+.t-tab-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.t-tab:not([aria-selected="true"]):hover,
+.t-tab[aria-selected="true"] {
+  color: var(--tabs-text-active);
+}
+
+.t-tab-icon:not([aria-selected="true"]) {
+  opacity: 0.72;
+}
+
+.t-tab-icon:not([aria-selected="true"]):hover,
+.t-tab-icon[aria-selected="true"] {
+  opacity: 1;
+}
+
+.t-tabs-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 30px;
+  width: 0;
+  background: var(--tabs-pill-bg);
+  box-shadow: var(--tabs-pill-shadow);
+  border-radius: 48px;
+  transform: translateX(0);
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    width var(--tabs-dur) var(--tabs-ease);
+  will-change: transform, width;
+  z-index: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-tabs-pill,
+  .t-tab {
+    transition: none !important;
+  }
+}

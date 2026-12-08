@@ -1,6 +1,7 @@
 import {
   pgTable,
   text,
+  jsonb,
   index,
   check,
   type AnyPgColumn,
@@ -10,6 +11,11 @@ import { uuidv7 } from "uuidv7";
 import { collectionItemsTable } from "./junctions/collection-items-schema";
 import { userCollectionsTable } from "./junctions/user-collections-schema";
 import { timestamps } from "./helpers/timestamp-schema";
+
+export type TagGroup = {
+  label: string;
+  tags: string[];
+};
 
 export const collectionsTable = pgTable(
   "collections",
@@ -22,6 +28,7 @@ export const collectionsTable = pgTable(
       (): AnyPgColumn => collectionsTable.id,
       { onDelete: "cascade" },
     ),
+    tagGroups: jsonb("tag_groups").$type<TagGroup[]>().default([]).notNull(),
     ...timestamps,
   },
   (table) => [
