@@ -1,9 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { BookmarkPlus, Loader } from "@repo/ui/icons";
-import { Input } from "@repo/ui/components/ui/input";
-import { Kbd } from "@repo/ui/components/ui/kbd";
+import { CornerDownLeft, Link2, Loader2 } from "@repo/ui/icons";
 import { toast } from "@repo/ui/components/ui/sonner";
 import { cn } from "@repo/ui/lib/utils";
+import { KEYCAP_CLASS } from "~/lib/ui-tokens";
 import { useCollection } from "./collection-context";
 import { trpc } from "~/lib/trpc";
 
@@ -24,13 +23,15 @@ export function CollectionAddItemForm() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "A" && !e.metaKey && !e.ctrlKey) {
-        // Only trigger if not in an input/textarea
         const target = e.target as HTMLElement;
         if (
           target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable
         ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"][data-state="open"]')) {
           return;
         }
         e.preventDefault();
@@ -50,12 +51,10 @@ export function CollectionAddItemForm() {
     setAddingItem(true);
 
     createItem(
-      { url, collectionId },
+      { url: url.trim(), collectionId },
       {
         onSuccess: async () => {
           await refetch();
-          // TODO: The whole collections list shouldn't need to be invalidated here just for a count update.
-          // Figure out a better way to sync count numbers for items and members across channels.
           await utils.collections.getUserCollections.invalidate();
           toast.dismiss(loadingToast);
           toast.success("Item added successfully!");
@@ -71,15 +70,25 @@ export function CollectionAddItemForm() {
     );
   };
 
+  const hasText = url.trim().length > 0;
+
   return (
-    <form onSubmit={handleSubmit} className={cn("relative rounded-lg")}>
-      <div className={cn("relative rounded-lg", addingItem && "bg-background")}>
+    <form onSubmit={handleSubmit}>
+      <div
+        className={cn(
+          "relative flex h-12 items-center gap-2.5 rounded-2xl px-4 transition-all duration-150",
+          "bg-zinc-200/45 hover:bg-zinc-200/65 dark:bg-muted/45 dark:hover:bg-muted/65",
+          "ring-1 ring-inset ring-black/6 dark:ring-white/10 focus-within:bg-background focus-within:ring-foreground/25 dark:focus-within:bg-muted/60",
+          addingItem && "opacity-75",
+        )}
+      >
         {addingItem ? (
-          <Loader className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-muted-foreground animate-spin" />
+          <Loader2 className="size-4 shrink-0 text-muted-foreground animate-spin" />
         ) : (
-          <BookmarkPlus className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-muted-foreground " />
-        )}{" "}
-        <Input
+          <Link2 className="size-4 shrink-0 text-muted-foreground" />
+        )}
+
+        <input
           ref={inputRef}
           type="url"
           inputMode="url"
@@ -89,12 +98,25 @@ export function CollectionAddItemForm() {
           disabled={addingItem}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Add a link..."
-          className="pl-10 h-12 text-base sm:text-lg pr-4 sm:pr-24 bg-transparent"
+          placeholder="Paste a link to save..."
+          className="h-full w-full bg-transparent text-base sm:text-sm text-foreground placeholder:text-muted-foreground outline-none"
         />
-        <div className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 items-center gap-1">
-          <Kbd>Shift + A</Kbd>
-        </div>
+
+        {hasText ? (
+          <button
+            type="submit"
+            disabled={addingItem}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-foreground text-background hover:opacity-90 active:scale-[0.97] h-7 px-3 text-xs font-medium transition-all cursor-pointer disabled:opacity-50"
+          >
+            <span>{addingItem ? "Saving..." : "Save"}</span>
+            {!addingItem && <CornerDownLeft className="size-3 opacity-75" />}
+          </button>
+        ) : (
+          <span className="hidden sm:inline-flex items-center gap-1 shrink-0">
+            <kbd className={KEYCAP_CLASS}>Shift</kbd>
+            <kbd className={KEYCAP_CLASS}>A</kbd>
+          </span>
+        )}
       </div>
     </form>
   );
