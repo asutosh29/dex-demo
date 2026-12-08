@@ -19,6 +19,8 @@ interface GalleryCardProps {
   isBookmarkPending: boolean;
   onToggleBookmark: (itemId: string) => void;
   onSelect: (item: GalleryItem) => void;
+  showTitleOverlay?: boolean;
+  collectionLabel?: string;
 }
 
 export const GalleryCard = memo(function GalleryCard({
@@ -28,6 +30,8 @@ export const GalleryCard = memo(function GalleryCard({
   isBookmarkPending,
   onToggleBookmark,
   onSelect,
+  showTitleOverlay = false,
+  collectionLabel,
 }: GalleryCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
@@ -86,7 +90,12 @@ export const GalleryCard = memo(function GalleryCard({
               aria-hidden="true"
             />
             <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
+              className={cn(
+                "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t to-transparent",
+                showTitleOverlay
+                  ? "h-36 from-black/85 via-black/45"
+                  : "h-20 from-black/35 via-black/10",
+              )}
               aria-hidden="true"
             />
           </div>
@@ -104,18 +113,23 @@ export const GalleryCard = memo(function GalleryCard({
               className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/8 dark:ring-white/10"
               aria-hidden="true"
             />
-            {/* Subtle scrim so corner pills stay crisp over any image */}
+            {/* Scrim so corner pills and optional link heading stay crisp over any image */}
             <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
+              className={cn(
+                "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t to-transparent",
+                showTitleOverlay
+                  ? "h-36 from-black/85 via-black/45"
+                  : "h-20 from-black/35 via-black/10",
+              )}
               aria-hidden="true"
             />
           </div>
         ) : (
           <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 group-hover:bg-muted">
             <div className="space-y-2">
-              {item.subCollection && (
+              {(item.subCollection?.title || collectionLabel) && (
                 <span className="inline-block text-[11px] font-medium text-muted-foreground">
-                  {item.subCollection.title}
+                  {item.subCollection?.title ?? collectionLabel}
                 </span>
               )}
               <h3 className="text-[15px] font-medium leading-snug text-foreground line-clamp-3">
@@ -165,29 +179,45 @@ export const GalleryCard = memo(function GalleryCard({
         />
       </button>
 
-      {/* Bottom-left: Collection owner profile avatar */}
-      <div
-        className={cn(
-          "absolute bottom-3 left-3 z-10 size-8 rounded-full flex items-center justify-center overflow-hidden",
-          "bg-background/95 backdrop-blur-md border border-white/80 dark:border-border/80 shadow-sm",
-        )}
-        title={owner?.name ?? undefined}
-      >
-        {owner?.image && !avatarFailed ? (
-          <img
-            src={owner.image}
-            alt={owner.name ?? "Collection owner"}
-            onError={() => setAvatarFailed(true)}
-            className="size-full object-cover"
-          />
-        ) : ownerInitial ? (
-          <span className="text-xs font-semibold text-foreground">
-            {ownerInitial}
-          </span>
-        ) : (
-          <User className="size-4 text-muted-foreground" />
-        )}
-      </div>
+      {/* Top-left: optional frosted collection badge when showing title overlay */}
+      {showTitleOverlay && collectionLabel && (videoUrl || hasImage) && (
+        <span className="pointer-events-none absolute top-3 left-3 z-10 max-w-[65%] truncate rounded-full bg-neutral-900/55 px-2.5 py-1 text-[11px] font-medium text-white/95 ring-1 ring-inset ring-white/15 backdrop-blur-md">
+          {collectionLabel}
+        </span>
+      )}
+
+      {/* Bottom-left: Link heading over dark gradient (home mode) or owner avatar (gallery mode) */}
+      {showTitleOverlay && (videoUrl || hasImage) ? (
+        <div className="pointer-events-none absolute inset-x-3.5 bottom-3 z-10 pr-10 space-y-0.5">
+          <h3 className="text-[13.5px] font-medium leading-snug text-white line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+            {item.title || domain}
+          </h3>
+          <p className="text-[11px] text-white/75 truncate">{domain}</p>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "absolute bottom-3 left-3 z-10 size-8 rounded-full flex items-center justify-center overflow-hidden",
+            "bg-background/95 backdrop-blur-md border border-white/80 dark:border-border/80 shadow-sm",
+          )}
+          title={owner?.name ?? undefined}
+        >
+          {owner?.image && !avatarFailed ? (
+            <img
+              src={owner.image}
+              alt={owner.name ?? "Collection owner"}
+              onError={() => setAvatarFailed(true)}
+              className="size-full object-cover"
+            />
+          ) : ownerInitial ? (
+            <span className="text-xs font-semibold text-foreground">
+              {ownerInitial}
+            </span>
+          ) : (
+            <User className="size-4 text-muted-foreground" />
+          )}
+        </div>
+      )}
 
       {/* Bottom-right: Circular external link button */}
       <a
