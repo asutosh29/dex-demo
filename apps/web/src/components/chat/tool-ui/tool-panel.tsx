@@ -20,25 +20,25 @@ export function ToolPanel({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[10px] border bg-muted/40 text-sm",
+        "overflow-hidden rounded-2xl ring-1 ring-black/6 dark:ring-white/10 bg-zinc-200/35 dark:bg-muted/40 text-sm",
         className,
       )}
     >
       {(header || raw !== undefined) && (
-        <div className="flex h-7 items-center gap-1 border-b px-2.5 text-xs">
+        <div className="flex h-8 items-center gap-1 border-b border-border/50 px-3 text-xs">
           <div className="flex min-w-0 flex-1 items-center gap-1">{header}</div>
           {raw !== undefined && (
             <button
               type="button"
               onClick={() => setShowRaw((v) => !v)}
-              className="shrink-0 rounded px-1 text-muted-foreground/70 transition-colors hover:text-foreground"
+              className="shrink-0 rounded-full px-2 py-0.5 text-muted-foreground/75 transition-colors hover:bg-muted/80 hover:text-foreground cursor-pointer"
             >
               {showRaw ? "Pretty" : "Raw"}
             </button>
           )}
         </div>
       )}
-      <div className="max-h-56 overflow-y-auto bg-background/60">
+      <div className="max-h-56 overflow-y-auto bg-background/70">
         {showRaw ? (
           <pre className="m-0 overflow-x-auto p-3 font-mono text-xs leading-relaxed whitespace-pre text-foreground/85">
             {JSON.stringify(raw, null, 2)}
@@ -86,9 +86,9 @@ export function ToolRow({
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left",
+        "flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left",
         onClick
-          ? "cursor-pointer transition-colors hover:bg-muted"
+          ? "cursor-pointer transition-colors hover:bg-zinc-200/55 dark:hover:bg-muted/70"
           : "cursor-default",
       )}
     >
