@@ -9,6 +9,7 @@ import {
 import { Bookmark, Moon, PanelLeftClose, Sun, X } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { useTheme } from "~/components/providers/theme-provider";
+import { FOOTER_KEYCAP_CLASS } from "~/lib/ui-tokens";
 import {
   isBookmarkCollectionTitle,
   type GalleryCollection,
@@ -16,6 +17,9 @@ import {
 } from "./types";
 
 const MAX_VISIBLE_SUBCOLLECTIONS = 6;
+const isMac =
+  typeof navigator !== "undefined" &&
+  /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const DOT_SPRING = { type: "spring" as const, duration: 0.26, bounce: 0 };
 const DOT_POP_SPRING = {
@@ -300,6 +304,14 @@ export const GallerySidebar = memo(function GallerySidebar({
             </>
           )}
         </nav>
+
+        <div className="shrink-0 pt-3 mt-3 border-t border-border/50 flex items-center justify-between gap-2 text-[11px] text-muted-foreground/80 select-none">
+          <span>Paste link anywhere</span>
+          <span className="inline-flex items-center gap-0.5 shrink-0">
+            <kbd className={FOOTER_KEYCAP_CLASS}>{isMac ? "⌘" : "Ctrl"}</kbd>
+            <kbd className={FOOTER_KEYCAP_CLASS}>V</kbd>
+          </span>
+        </div>
       </div>
     </LayoutGroup>
   );

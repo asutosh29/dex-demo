@@ -462,7 +462,7 @@ export default function Gallery() {
               <p className="mt-1 text-xs text-muted-foreground max-w-xs">
                 {activeTags.length > 0 || activePersonIds.length > 0
                   ? "Try clearing your filters or switching collections."
-                  : "Items saved into this collection will appear here as a visual feed."}
+                  : "Press Ctrl+V (or ⌘V) anywhere to paste and save a link into this collection."}
               </p>
               {(activeSubCollectionId ||
                 activeTags.length > 0 ||
