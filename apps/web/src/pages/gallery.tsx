@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AnimatePresence,
-  animate,
+  LayoutGroup,
   motion,
-  useMotionValue,
   useReducedMotion,
-  useTransform,
 } from "motion/react";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
@@ -151,19 +149,8 @@ export default function Gallery() {
   const adjustColumnsRef = useRef(adjustColumns);
   adjustColumnsRef.current = adjustColumns;
 
-  const columnCountRef = useRef(columnCount);
-  columnCountRef.current = columnCount;
-
   const prefersReducedMotion = useReducedMotion() ?? false;
-  const prefersReducedMotionRef = useRef(prefersReducedMotion);
-  prefersReducedMotionRef.current = prefersReducedMotion;
-
   const feedMainRef = useRef<HTMLElement | null>(null);
-  const gridWrapperRef = useRef<HTMLDivElement | null>(null);
-  const gridScale = useMotionValue(1);
-  const gridTransform = useTransform(gridScale, (s) =>
-    Math.abs(s - 1) < 0.0005 ? "none" : `scale(${s.toFixed(4)})`,
-  );
 
   const resetColumns = useCallback(() => {
     setCustomColumns(null);
@@ -310,56 +297,17 @@ export default function Gallery() {
     const WHEEL_RESET_MS = 250;
     const WHEEL_COOLDOWN_MS = 180;
     const TOUCH_RATIO_STEP = 1.22;
-    const EASE_IN_OUT: [number, number, number, number] = [0.77, 0, 0.175, 1];
 
     let wheelAccum = 0;
     let lastWheelAt = 0;
     let wheelCooldownUntil = 0;
     let touchStartDist: number | null = null;
-    let activeAnim: ReturnType<typeof animate> | null = null;
 
     const isOverlayOpen = () =>
       Boolean(
         activeItemIdParam ||
         document.querySelector('[role="dialog"][data-state="open"]'),
       );
-
-    const stopAnim = () => {
-      if (activeAnim) {
-        activeAnim.stop();
-        activeAnim = null;
-      }
-    };
-
-    const setPinchOrigin = (clientX: number, clientY: number) => {
-      const gridEl = gridWrapperRef.current;
-      if (!gridEl) return;
-      const rect = gridEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const x = Math.min(rect.width, Math.max(0, clientX - rect.left));
-      const y = Math.min(rect.height, Math.max(0, clientY - rect.top));
-      gridEl.style.transformOrigin = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
-    };
-
-    const commitColumnStep = (delta: 1 | -1) => {
-      const prevCols = columnCountRef.current;
-      const nextCols = clampColumns(prevCols + delta);
-      if (nextCols === prevCols) return;
-
-      adjustColumnsRef.current(delta);
-
-      if (prefersReducedMotionRef.current) {
-        gridScale.set(1);
-        return;
-      }
-
-      stopAnim();
-      gridScale.set(delta < 0 ? 0.94 : 1.06);
-      activeAnim = animate(gridScale, 1, {
-        duration: 0.24,
-        ease: EASE_IN_OUT,
-      });
-    };
 
     const handleWheel = (e: WheelEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey) return;
@@ -378,13 +326,11 @@ export default function Gallery() {
       if (wheelAccum >= WHEEL_THRESHOLD) {
         wheelAccum = 0;
         wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
-        setPinchOrigin(e.clientX, e.clientY);
-        commitColumnStep(1);
+        adjustColumnsRef.current(1);
       } else if (wheelAccum <= -WHEEL_THRESHOLD) {
         wheelAccum = 0;
         wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
-        setPinchOrigin(e.clientX, e.clientY);
-        commitColumnStep(-1);
+        adjustColumnsRef.current(-1);
       }
     };
 
@@ -393,19 +339,15 @@ export default function Gallery() {
       e.preventDefault();
     };
 
-    const getTouchMetrics = (touches: TouchList) => {
+    const getTouchDistance = (touches: TouchList) => {
       const a = touches[0]!;
       const b = touches[1]!;
-      return {
-        dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-        midX: (a.clientX + b.clientX) / 2,
-        midY: (a.clientY + b.clientY) / 2,
-      };
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2 && !isOverlayOpen()) {
-        touchStartDist = getTouchMetrics(e.touches).dist;
+        touchStartDist = getTouchDistance(e.touches);
       } else if (e.touches.length !== 2) {
         touchStartDist = null;
       }
@@ -419,7 +361,7 @@ export default function Gallery() {
       }
 
       e.preventDefault();
-      const { dist, midX, midY } = getTouchMetrics(e.touches);
+      const dist = getTouchDistance(e.touches);
       if (touchStartDist <= 0) {
         touchStartDist = dist;
         return;
@@ -428,12 +370,10 @@ export default function Gallery() {
       const ratio = dist / touchStartDist;
       if (ratio >= TOUCH_RATIO_STEP) {
         touchStartDist = dist;
-        setPinchOrigin(midX, midY);
-        commitColumnStep(-1);
+        adjustColumnsRef.current(-1);
       } else if (ratio <= 1 / TOUCH_RATIO_STEP) {
         touchStartDist = dist;
-        setPinchOrigin(midX, midY);
-        commitColumnStep(1);
+        adjustColumnsRef.current(1);
       }
     };
 
@@ -452,8 +392,6 @@ export default function Gallery() {
     el.addEventListener("touchcancel", handleTouchEnd, { passive: true });
 
     return () => {
-      stopAnim();
-      gridScale.set(1);
       el.removeEventListener("wheel", handleWheel);
       el.removeEventListener("gesturestart", handleGesture);
       el.removeEventListener("gesturechange", handleGesture);
@@ -462,7 +400,7 @@ export default function Gallery() {
       el.removeEventListener("touchend", handleTouchEnd);
       el.removeEventListener("touchcancel", handleTouchEnd);
     };
-  }, [activeItemIdParam, gridScale]);
+  }, [activeItemIdParam]);
 
   const { data: collections, isLoading: isLoadingCollections } =
     useUserCollections();
@@ -907,7 +845,7 @@ export default function Gallery() {
 
         <main
           ref={feedMainRef}
-          className="flex-1 overflow-x-clip px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2"
+          className="flex-1 px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2"
         >
           {isLoadingFeed ? (
             <GallerySkeleton columnCount={columnCount} />
@@ -942,33 +880,49 @@ export default function Gallery() {
             </div>
           ) : (
             <>
-              <motion.div
-                ref={gridWrapperRef}
-                className={cn(
-                  "grid items-start",
-                  columnCount >= 6 ? "gap-3" : "gap-4",
-                )}
-                style={{
-                  gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
-                  transform: gridTransform,
-                }}
-              >
-                {masonryColumns.map((colItems, colIdx) => (
-                  <div key={colIdx} className="flex flex-col min-w-0">
-                    {colItems.map((item) => (
-                      <GalleryCard
-                        key={`${item.subCollection?.id ?? "root"}:${item.id}`}
-                        item={item}
-                        owner={getItemAuthor(item)}
-                        isBookmarked={isBookmarked(item.id)}
-                        isBookmarkPending={pendingIds.has(item.id)}
-                        onToggleBookmark={toggleBookmark}
-                        onSelect={handleSelectItem}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </motion.div>
+              <LayoutGroup id="gallery-feed">
+                <div
+                  className={cn(
+                    "grid items-start",
+                    columnCount >= 6 ? "gap-3" : "gap-4",
+                  )}
+                  style={{
+                    gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {masonryColumns.map((colItems, colIdx) => (
+                    <div key={colIdx} className="flex flex-col min-w-0">
+                      {colItems.map((item) => {
+                        const cardKey = `${activeCollectionId ?? "none"}:${item.subCollection?.id ?? "root"}:${item.id}`;
+                        return (
+                          <motion.div
+                            key={cardKey}
+                            layout={!prefersReducedMotion}
+                            layoutId={
+                              prefersReducedMotion ? undefined : cardKey
+                            }
+                            transition={{
+                              layout: {
+                                duration: 0.28,
+                                ease: [0.77, 0, 0.175, 1],
+                              },
+                            }}
+                          >
+                            <GalleryCard
+                              item={item}
+                              owner={getItemAuthor(item)}
+                              isBookmarked={isBookmarked(item.id)}
+                              isBookmarkPending={pendingIds.has(item.id)}
+                              onToggleBookmark={toggleBookmark}
+                              onSelect={handleSelectItem}
+                            />
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </LayoutGroup>
 
               {hasMoreItems && (
                 <div
