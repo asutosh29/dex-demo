@@ -170,18 +170,8 @@ export const GalleryHeader = memo(function GalleryHeader({
           )}
         </div>
 
-        {/* Right controls: Cmd+K search + sort + profile menu + add link */}
+        {/* Right controls: sort + shortcut pills (Cmd+K, Ctrl+V) + profile */}
         <div className="flex items-center gap-2 shrink-0">
-          <GallerySearch
-            collections={collections}
-            subCollections={subCollections}
-            activeCollectionId={activeCollectionId}
-            activeCollectionTitle={title}
-            activeSubCollectionId={activeSubCollectionId}
-            onSelectCollection={onSelectCollection}
-            onSelectSubCollection={onJumpToSubCollection}
-          />
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -231,6 +221,30 @@ export const GalleryHeader = memo(function GalleryHeader({
               })}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <div className="flex items-center gap-1.5">
+            <GallerySearch
+              collections={collections}
+              subCollections={subCollections}
+              activeCollectionId={activeCollectionId}
+              activeCollectionTitle={title}
+              activeSubCollectionId={activeSubCollectionId}
+              onSelectCollection={onSelectCollection}
+              onSelectSubCollection={onJumpToSubCollection}
+            />
+
+            <GalleryAddLink
+              collectionId={activeCollectionId}
+              collectionTitle={title}
+              subCollections={subCollections}
+              activeSubCollectionId={activeSubCollectionId}
+            />
+          </div>
+
+          <span
+            className="hidden sm:block h-4 w-px bg-border/60 shrink-0 mx-0.5"
+            aria-hidden="true"
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -292,13 +306,6 @@ export const GalleryHeader = memo(function GalleryHeader({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <GalleryAddLink
-            collectionId={activeCollectionId}
-            collectionTitle={title}
-            subCollections={subCollections}
-            activeSubCollectionId={activeSubCollectionId}
-          />
         </div>
       </div>
 
