@@ -9,6 +9,7 @@ import { GallerySidebar } from "~/components/gallery/gallery-sidebar";
 import { GalleryHeader } from "~/components/gallery/gallery-header";
 import { GalleryCard } from "~/components/gallery/gallery-card";
 import { GalleryItemDetail } from "~/components/gallery/gallery-item-detail";
+import { ShortcutsDialog } from "~/components/gallery/shortcuts-dialog";
 import { SmoothCursor } from "~/components/gallery/smooth-cursor";
 import { useBookmarks } from "~/components/gallery/use-bookmarks";
 import type {
@@ -462,7 +463,7 @@ export default function Gallery() {
               <p className="mt-1 text-xs text-muted-foreground max-w-xs">
                 {activeTags.length > 0 || activePersonIds.length > 0
                   ? "Try clearing your filters or switching collections."
-                  : "Items saved into this collection will appear here as a visual feed."}
+                  : "Press Ctrl+V (or ⌘V) anywhere to paste and save a link into this collection."}
               </p>
               {(activeSubCollectionId ||
                 activeTags.length > 0 ||
@@ -517,6 +518,7 @@ export default function Gallery() {
         )}
       </AnimatePresence>
 
+      <ShortcutsDialog />
       <SmoothCursor />
     </div>
   );

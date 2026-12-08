@@ -30,8 +30,11 @@ import {
   Check,
   X,
   ArrowLeft,
+  Moon,
+  Sun,
 } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { useTheme } from "~/components/providers/theme-provider";
 import { canUpdateCollection, type Role } from "@repo/server/rbac/helpers";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
@@ -564,6 +567,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: collections, isLoading } = useUserCollections();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
+  const isDark = theme === "dark";
 
   const isSettings = pathname.startsWith("/settings");
   const activeTab = pathname.startsWith("/chat") ? "chats" : "collections";
@@ -603,23 +608,45 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar {...props}>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <Link to={"/dashboard"}>
-              <SidebarMenuButton>
-                <img src="/logo.svg" className="size-5" />
-                <p className="font-medium text-base">Dex</p>
-              </SidebarMenuButton>
-            </Link>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      <SidebarHeader className="gap-3 px-3 pt-3 pb-2">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-2 rounded-full px-1.5 py-1 hover:bg-muted/70 transition-colors"
+          >
+            <img
+              src="/logo.svg"
+              alt="Dex"
+              className="size-5 invert dark:invert-0"
+            />
+            <span className="font-semibold text-[15px] tracking-tight">
+              Dex
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? "light" : "dark")}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
+            className="size-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="size-3.5" />
+            ) : (
+              <Moon className="size-3.5" />
+            )}
+          </button>
+        </div>
         {isSettings ? (
           <Tabs value="settings" className="animate-in fade-in-0 duration-200">
-            <TabsList className="w-full">
-              <TabsTrigger value="settings" className="relative flex-1" asChild>
+            <TabsList className="w-full h-8 rounded-full bg-zinc-200/65 dark:bg-muted/70 p-0.5">
+              <TabsTrigger
+                value="settings"
+                className="relative flex-1 rounded-full text-xs data-[state=active]:shadow-xs"
+                asChild
+              >
                 <Link to="/dashboard" aria-label="Back to dashboard">
-                  <ArrowLeft className="absolute left-2.5 size-4" />
+                  <ArrowLeft className="absolute left-2.5 size-3.5" />
                   Settings
                 </Link>
               </TabsTrigger>
@@ -631,13 +658,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             onValueChange={handleTabChange}
             className="animate-in fade-in-0 duration-200"
           >
-            <TabsList className="w-full">
-              <TabsTrigger value="collections" className="flex-1">
+            <TabsList className="w-full h-8 rounded-full bg-zinc-200/65 dark:bg-muted/70 p-0.5">
+              <TabsTrigger
+                value="collections"
+                className="flex-1 rounded-full text-xs font-medium data-[state=active]:bg-background data-[state=active]:shadow-xs"
+              >
                 Collections
               </TabsTrigger>
               <TabsTrigger
                 value="chats"
-                className="flex-1"
+                className="flex-1 rounded-full text-xs font-medium data-[state=active]:bg-background data-[state=active]:shadow-xs"
                 data-tour="chats-tab"
               >
                 Chats

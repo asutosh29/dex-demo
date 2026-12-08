@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/ui/dialog";
 import { cn } from "@repo/ui/lib/utils";
+import { DIALOG_SURFACE } from "~/lib/ui-tokens";
 import { useKeyDialogStore } from "~/lib/stores/key-dialog-store";
 import { runLifecycleView } from "~/lib/run-lifecycle";
 import { createSendGuard } from "~/lib/send-guard";
@@ -152,10 +153,7 @@ export function ChatPromptInput({
       {freeExhausted ? (
         <div
           role="status"
-          className={cn(
-            className,
-            "mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted px-3 py-2 text-sm",
-          )}
+          className="max-w-3xl mx-auto w-full mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-200/55 dark:bg-muted/60 px-4 py-2.5 text-sm"
         >
           <span>
             You've used your {freeAllowance.promptLimit} free messages. Add an
@@ -163,6 +161,7 @@ export function ChatPromptInput({
           </span>
           <Button
             size="sm"
+            className="rounded-full"
             onClick={() => useKeyDialogStore.getState().openAny()}
           >
             Add API key
@@ -173,10 +172,7 @@ export function ChatPromptInput({
         freePromptsLeft === 1 && (
           <div
             role="status"
-            className={cn(
-              className,
-              "mb-2 rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground",
-            )}
+            className="max-w-3xl mx-auto w-full mb-2 rounded-2xl bg-zinc-200/55 dark:bg-muted/60 px-4 py-2.5 text-sm text-muted-foreground"
           >
             This is your last free message. Add your own API key to keep
             chatting.
@@ -231,6 +227,7 @@ export function ChatPromptInput({
               stop();
             }}
             disabled={(!text.trim() && !isGenerating) || isNoModelAvailable}
+            className="rounded-full"
           >
             {isGenerating ? (
               <div className="relative flex items-center justify-center text-destructive">
@@ -243,7 +240,7 @@ export function ChatPromptInput({
       </PromptInput>
 
       <Dialog open={showApiKeyAlert} onOpenChange={setShowApiKeyAlert}>
-        <DialogContent>
+        <DialogContent className={cn("sm:max-w-[425px]", DIALOG_SURFACE)}>
           <DialogHeader>
             <DialogTitle>API Key Required</DialogTitle>
             <DialogDescription>
@@ -252,10 +249,14 @@ export function ChatPromptInput({
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => setShowApiKeyAlert(false)}>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => setShowApiKeyAlert(false)}
+            >
               Cancel
             </Button>
-            <Button asChild>
+            <Button asChild className="rounded-full">
               <Link to="/settings/model-keys">Add API Keys</Link>
             </Button>
           </div>
