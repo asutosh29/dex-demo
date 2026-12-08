@@ -1,8 +1,14 @@
 import { useEffect } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { LayoutGrid } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
+import { GalleryAddLink } from "~/components/gallery/gallery-add-link";
 import { GallerySearch } from "~/components/gallery/gallery-search";
 import { CONTROL_SURFACE, KEYCAP_CLASS } from "~/lib/ui-tokens";
 import { InboxButton } from "./actions/inbox";
@@ -17,9 +23,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export const HeaderActions = () => {
   const { collectionId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { data: collections } = useUserCollections();
   const activeCollection = collections?.find((c) => c.id === collectionId);
+  const activeSubCollectionId = searchParams.get("sub");
   const galleryHref = collectionId ? `/gallery/${collectionId}` : "/gallery";
 
   useEffect(() => {
@@ -60,6 +68,12 @@ export const HeaderActions = () => {
         activeCollectionTitle={activeCollection?.title}
         basePath="/dashboard"
         dataTour="search"
+      />
+      <GalleryAddLink
+        collections={collections ?? []}
+        collectionId={collectionId}
+        collectionTitle={activeCollection?.title}
+        activeSubCollectionId={activeSubCollectionId}
       />
     </div>
   );

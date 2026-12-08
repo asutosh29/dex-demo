@@ -243,6 +243,7 @@ export const GalleryHeader = memo(function GalleryHeader({
             />
 
             <GalleryAddLink
+              collections={collections}
               collectionId={activeCollectionId}
               collectionTitle={title}
               subCollections={subCollections}

@@ -1,16 +1,40 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/ui/dialog";
-import { Check, Link2, Loader2, Plus } from "@repo/ui/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/ui/dropdown-menu";
+import {
+  Bookmark,
+  Check,
+  ChevronDown,
+  Folder,
+  Link2,
+  Loader2,
+  Plus,
+  Users,
+} from "@repo/ui/icons";
 import { toast } from "@repo/ui/components/ui/sonner";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
-import { KEYCAP_CLASS } from "~/lib/ui-tokens";
-import type { GallerySubCollection } from "./types";
+import { useUserCollections } from "~/lib/hooks/use-user-collections";
+import {
+  CONTROL_SURFACE,
+  KEYCAP_CLASS,
+  POPOVER_SURFACE,
+} from "~/lib/ui-tokens";
+import {
+  isBookmarkCollectionTitle,
+  type GalleryCollection,
+  type GallerySubCollection,
+} from "./types";
 
 const isMac =
   typeof navigator !== "undefined" &&
@@ -36,24 +60,73 @@ function normalizeUrl(raw: string): string {
 }
 
 interface GalleryAddLinkProps {
-  collectionId: string | undefined;
-  collectionTitle: string;
-  subCollections: GallerySubCollection[];
-  activeSubCollectionId: string | null;
+  collections?: GalleryCollection[];
+  collectionId?: string;
+  collectionTitle?: string;
+  subCollections?: GallerySubCollection[];
+  activeSubCollectionId?: string | null;
   className?: string;
 }
 
 export function GalleryAddLink({
+  collections: collectionsProp,
   collectionId,
   collectionTitle,
-  subCollections,
-  activeSubCollectionId,
+  subCollections: subCollectionsProp,
+  activeSubCollectionId = null,
   className,
 }: GalleryAddLinkProps) {
+  const { data: fetchedCollections } = useUserCollections();
+  const collections = useMemo(
+    () => collectionsProp ?? fetchedCollections ?? [],
+    [collectionsProp, fetchedCollections],
+  );
+
+  // Default to the current collection when inside one, otherwise the first available collection.
+  const defaultCollectionId = collectionId ?? collections[0]?.id;
+
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
+  const [selectedCollectionId, setSelectedCollectionId] = useState<
+    string | undefined
+  >(defaultCollectionId);
   const [selectedSubId, setSelectedSubId] = useState<string | null>(
     activeSubCollectionId,
+  );
+
+  const effectiveCollectionId = selectedCollectionId ?? defaultCollectionId;
+
+  const selectedCollection = useMemo(
+    () => collections.find((c) => c.id === effectiveCollectionId),
+    [collections, effectiveCollectionId],
+  );
+
+  const effectiveCollectionTitle =
+    selectedCollection?.title ??
+    (effectiveCollectionId === collectionId ? collectionTitle : undefined) ??
+    "Collection";
+
+  const isUsingInitialCollection =
+    Boolean(collectionId) &&
+    effectiveCollectionId === collectionId &&
+    subCollectionsProp !== undefined;
+
+  const { data: fetchedSubCollections } =
+    trpc.collections.getSubCollections.useQuery(
+      { parentId: effectiveCollectionId ?? "" },
+      {
+        enabled:
+          open && Boolean(effectiveCollectionId) && !isUsingInitialCollection,
+        staleTime: 60 * 1000,
+      },
+    );
+
+  const subCollections = useMemo(
+    () =>
+      isUsingInitialCollection
+        ? (subCollectionsProp ?? [])
+        : (fetchedSubCollections ?? []),
+    [isUsingInitialCollection, subCollectionsProp, fetchedSubCollections],
   );
 
   const utils = trpc.useUtils();
@@ -63,17 +136,18 @@ export function GalleryAddLink({
 
   const openDialog = useCallback(
     (initialUrl = "") => {
-      if (!collectionId) return;
+      if (!defaultCollectionId) return;
       setUrl(initialUrl);
-      setSelectedSubId(activeSubCollectionId);
+      setSelectedCollectionId(defaultCollectionId);
+      setSelectedSubId(collectionId ? activeSubCollectionId : null);
       setOpen(true);
     },
-    [collectionId, activeSubCollectionId],
+    [defaultCollectionId, collectionId, activeSubCollectionId],
   );
 
-  // Global Cmd/Ctrl + V paste anywhere on /gallery (outside text inputs)
+  // Global Cmd/Ctrl + V paste anywhere (outside text inputs)
   useEffect(() => {
-    if (!collectionId) return;
+    if (!defaultCollectionId) return;
 
     const handlePaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -81,7 +155,8 @@ export function GalleryAddLink({
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"], [role="textbox"]'))
       ) {
         return;
       }
@@ -100,7 +175,7 @@ export function GalleryAddLink({
 
     document.addEventListener("paste", handlePaste);
     return () => document.removeEventListener("paste", handlePaste);
-  }, [collectionId, openDialog]);
+  }, [defaultCollectionId, openDialog]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -109,18 +184,24 @@ export function GalleryAddLink({
     }
   };
 
+  const handleSelectCollection = (nextId: string) => {
+    setSelectedCollectionId(nextId);
+    setSelectedSubId(nextId === collectionId ? activeSubCollectionId : null);
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!collectionId || !isUrl(url) || isPending) return;
+    if (!effectiveCollectionId || !isUrl(url) || isPending) return;
 
-    const targetCollectionId = selectedSubId ?? collectionId;
+    const rootCollectionId = effectiveCollectionId;
+    const targetCollectionId = selectedSubId ?? rootCollectionId;
     const normalized = normalizeUrl(url);
     const targetSubTitle = selectedSubId
       ? subCollections.find((s) => s.id === selectedSubId)?.title
       : undefined;
     const destinationLabel = targetSubTitle
-      ? `${collectionTitle} / ${targetSubTitle}`
-      : collectionTitle;
+      ? `${effectiveCollectionTitle} / ${targetSubTitle}`
+      : effectiveCollectionTitle;
 
     setOpen(false);
     setUrl("");
@@ -129,8 +210,9 @@ export function GalleryAddLink({
       createItem({ url: normalized, collectionId: targetCollectionId }).then(
         async () => {
           await Promise.all([
-            utils.collections.get.invalidate({ id: collectionId }),
+            utils.collections.get.invalidate({ id: rootCollectionId }),
             utils.collections.getCollectionsAndItemsCount.invalidate(),
+            utils.items.getRecents.invalidate(),
           ]);
         },
       ),
@@ -142,13 +224,13 @@ export function GalleryAddLink({
     );
   };
 
-  const canSubmit = Boolean(collectionId) && isUrl(url) && !isPending;
+  const canSubmit = Boolean(effectiveCollectionId) && isUrl(url) && !isPending;
 
   return (
     <>
       <button
         type="button"
-        disabled={!collectionId}
+        disabled={!defaultCollectionId}
         onClick={() => openDialog("")}
         aria-label="Add link"
         title={`Add link (${isMac ? "⌘" : "Ctrl"}+V anywhere)`}
@@ -173,7 +255,7 @@ export function GalleryAddLink({
           <form onSubmit={handleSubmit}>
             <DialogHeader>
               <DialogTitle className="sr-only">
-                Add link to {collectionTitle}
+                Add link to {effectiveCollectionTitle}
               </DialogTitle>
               <div className="flex h-12 items-center gap-2.5 px-4 border-b border-border/60">
                 <Link2 className="size-4 shrink-0 text-muted-foreground" />
@@ -193,13 +275,87 @@ export function GalleryAddLink({
             </DialogHeader>
 
             <div className="p-4 space-y-4">
+              {/* Collection selector (defaults to current collection or first available) */}
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+                  Save to
+                </span>
+
+                {collections.length > 1 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-medium text-foreground max-w-[240px] cursor-pointer active:scale-[0.97] transition-[transform,background-color] duration-150",
+                          CONTROL_SURFACE,
+                        )}
+                      >
+                        <CollectionIcon collection={selectedCollection} />
+                        <span className="truncate">
+                          {effectiveCollectionTitle}
+                        </span>
+                        <ChevronDown
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          strokeWidth={1.75}
+                        />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      sideOffset={6}
+                      className={cn(
+                        "min-w-[210px] max-w-[280px] max-h-64 overflow-y-auto overscroll-contain",
+                        POPOVER_SURFACE,
+                      )}
+                    >
+                      {collections.map((col) => {
+                        const isSelected = col.id === effectiveCollectionId;
+                        return (
+                          <DropdownMenuItem
+                            key={col.id}
+                            onClick={() => handleSelectCollection(col.id)}
+                            className="cursor-pointer rounded-xl px-2.5 py-2 text-[13px] flex items-center justify-between gap-3 focus:bg-zinc-100 dark:focus:bg-muted/80"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CollectionIcon collection={col} />
+                              <span
+                                className={cn(
+                                  "truncate",
+                                  isSelected
+                                    ? "text-foreground font-medium"
+                                    : "text-foreground/85",
+                                )}
+                              >
+                                {col.title}
+                              </span>
+                            </div>
+                            {isSelected && (
+                              <Check
+                                className="size-3.5 text-foreground shrink-0"
+                                strokeWidth={2}
+                              />
+                            )}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground truncate max-w-[240px]">
+                    <CollectionIcon collection={selectedCollection} />
+                    <span className="truncate">{effectiveCollectionTitle}</span>
+                  </span>
+                )}
+              </div>
+
               {subCollections.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-[11px] font-medium text-muted-foreground">
-                    Save to{" "}
-                    <span className="text-foreground">{collectionTitle}</span>
+                    Subcollection{" "}
+                    <span className="text-muted-foreground/70">(optional)</span>
                   </p>
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto overscroll-contain">
                     {subCollections.map((sub) => {
                       const isSelected = selectedSubId === sub.id;
                       return (
@@ -233,16 +389,7 @@ export function GalleryAddLink({
 
               <div className="flex items-center justify-between gap-3 pt-1">
                 <p className="text-xs text-muted-foreground truncate">
-                  {subCollections.length === 0 ? (
-                    <>
-                      Adding to{" "}
-                      <span className="text-foreground font-medium">
-                        {collectionTitle}
-                      </span>
-                    </>
-                  ) : (
-                    <span>Tip: paste any URL anywhere on this page</span>
-                  )}
+                  Tip: paste any URL anywhere ({isMac ? "⌘" : "Ctrl"}+V)
                 </p>
 
                 <button
@@ -260,4 +407,18 @@ export function GalleryAddLink({
       </Dialog>
     </>
   );
+}
+
+function CollectionIcon({
+  collection,
+}: {
+  collection: GalleryCollection | undefined;
+}) {
+  if (collection && isBookmarkCollectionTitle(collection.title)) {
+    return <Bookmark className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  if (collection?.isShared) {
+    return <Users className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  return <Folder className="size-3.5 shrink-0 text-muted-foreground" />;
 }
