@@ -11,6 +11,7 @@ import {
   HeaderActions,
 } from "~/components/dashboard/header";
 import { DndProvider } from "~/components/providers/dnd-provider";
+import { ShortcutsDialog } from "~/components/gallery/shortcuts-dialog";
 
 export default function DashboardLayout() {
   return (
@@ -33,6 +34,7 @@ export default function DashboardLayout() {
             <Outlet />
           </div>
         </SidebarInset>
+        <ShortcutsDialog />
       </SidebarProvider>
     </DndProvider>
   );

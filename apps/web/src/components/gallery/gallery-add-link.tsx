@@ -9,7 +9,12 @@ import { Check, Link2, Loader2, Plus } from "@repo/ui/icons";
 import { toast } from "@repo/ui/components/ui/sonner";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
+import { KEYCAP_CLASS } from "~/lib/ui-tokens";
 import type { GallerySubCollection } from "./types";
+
+const isMac =
+  typeof navigator !== "undefined" &&
+  /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 function isUrl(text: string): boolean {
   const trimmed = text.trim();
@@ -146,14 +151,18 @@ export function GalleryAddLink({
         disabled={!collectionId}
         onClick={() => openDialog("")}
         aria-label="Add link"
-        title="Add link (or press Ctrl/⌘+V anywhere)"
+        title={`Add link (${isMac ? "⌘" : "Ctrl"}+V anywhere)`}
         className={cn(
-          "size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors disabled:opacity-40 disabled:pointer-events-none",
-          "bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted",
+          "h-8 rounded-full pl-2.5 pr-2 sm:pr-1.5 inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors disabled:opacity-40 disabled:pointer-events-none",
+          "bg-background/90 border border-border/80 hover:bg-zinc-100/80 dark:bg-muted/50 dark:border-white/10 dark:hover:bg-muted/80",
           className,
         )}
       >
-        <Plus className="size-4" strokeWidth={1.75} />
+        <Plus className="size-3.5 shrink-0" strokeWidth={1.75} />
+        <span className="hidden sm:inline-flex items-center gap-1">
+          <kbd className={KEYCAP_CLASS}>{isMac ? "⌘" : "Ctrl"}</kbd>
+          <kbd className={KEYCAP_CLASS}>V</kbd>
+        </span>
       </button>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
