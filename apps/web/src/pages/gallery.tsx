@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
 import { cn } from "@repo/ui/lib/utils";
@@ -18,6 +18,40 @@ import type {
   GalleryPerson,
   GallerySort,
 } from "~/components/gallery/types";
+
+const INITIAL_BATCH_SIZE = 16;
+const BATCH_INCREMENT = 16;
+
+function getColumnCount(): number {
+  if (typeof window === "undefined") return 4;
+  if (window.matchMedia("(min-width: 1280px)").matches) return 4;
+  if (window.matchMedia("(min-width: 1024px)").matches) return 3;
+  if (window.matchMedia("(min-width: 640px)").matches) return 2;
+  return 1;
+}
+
+function useColumnCount(): number {
+  const [cols, setCols] = useState(getColumnCount);
+
+  useEffect(() => {
+    const queries = [
+      window.matchMedia("(min-width: 1280px)"),
+      window.matchMedia("(min-width: 1024px)"),
+      window.matchMedia("(min-width: 640px)"),
+    ];
+    const update = () => setCols(getColumnCount());
+    for (const mq of queries) {
+      mq.addEventListener("change", update);
+    }
+    return () => {
+      for (const mq of queries) {
+        mq.removeEventListener("change", update);
+      }
+    };
+  }, []);
+
+  return cols;
+}
 
 export default function Gallery() {
   const { collectionId: routeCollectionId } = useParams();
@@ -427,6 +461,72 @@ export default function Gallery() {
   const isLoadingFeed =
     isLoadingCollections || (!!activeCollectionId && isLoadingCollection);
 
+  // Progressive infinite scroll: render in batches so large collections don't
+  // decode dozens of videos/images at once, and distribute round-robin into
+  // explicit columns so appending a batch never reflows existing cards.
+  const columnCount = useColumnCount();
+  const feedScopeKey = [
+    activeCollectionId ?? "",
+    activeSubCollectionId ?? "",
+    sort,
+    activeTags.join("\0"),
+    activePersonIds.join("\0"),
+  ].join("|");
+
+  const [pagination, setPagination] = useState({
+    scopeKey: "",
+    count: INITIAL_BATCH_SIZE,
+  });
+
+  const baseVisibleCount =
+    pagination.scopeKey === feedScopeKey
+      ? pagination.count
+      : INITIAL_BATCH_SIZE;
+
+  const visibleCount = Math.min(
+    filteredItems.length,
+    Math.max(baseVisibleCount, activeItemIndex >= 0 ? activeItemIndex + 4 : 0),
+  );
+  const hasMoreItems = visibleCount < filteredItems.length;
+  const remainingCount = filteredItems.length - visibleCount;
+
+  const loadMoreItems = useCallback(() => {
+    setPagination((prev) => {
+      const current =
+        prev.scopeKey === feedScopeKey ? prev.count : INITIAL_BATCH_SIZE;
+      return {
+        scopeKey: feedScopeKey,
+        count: Math.min(filteredItems.length, current + BATCH_INCREMENT),
+      };
+    });
+  }, [feedScopeKey, filteredItems.length]);
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMoreItems || isLoadingFeed) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMoreItems();
+        }
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMoreItems, isLoadingFeed, loadMoreItems]);
+
+  const masonryColumns = useMemo(() => {
+    const cols: GalleryItem[][] = Array.from({ length: columnCount }, () => []);
+    const slice = filteredItems.slice(0, visibleCount);
+    for (let i = 0; i < slice.length; i++) {
+      cols[i % columnCount]!.push(slice[i]!);
+    }
+    return cols;
+  }, [filteredItems, visibleCount, columnCount]);
+
   return (
     <div className="min-h-dvh bg-background text-foreground flex">
       <GallerySidebar
@@ -508,19 +608,45 @@ export default function Gallery() {
               )}
             </div>
           ) : (
-            <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
-              {filteredItems.map((item) => (
-                <GalleryCard
-                  key={`${item.subCollection?.id ?? "root"}:${item.id}`}
-                  item={item}
-                  owner={getItemAuthor(item)}
-                  isBookmarked={isBookmarked(item.id)}
-                  isBookmarkPending={pendingIds.has(item.id)}
-                  onToggleBookmark={toggleBookmark}
-                  onSelect={handleSelectItem}
-                />
-              ))}
-            </div>
+            <>
+              <div
+                className="grid gap-4 items-start"
+                style={{
+                  gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+                }}
+              >
+                {masonryColumns.map((colItems, colIdx) => (
+                  <div key={colIdx} className="flex flex-col min-w-0">
+                    {colItems.map((item) => (
+                      <GalleryCard
+                        key={`${item.subCollection?.id ?? "root"}:${item.id}`}
+                        item={item}
+                        owner={getItemAuthor(item)}
+                        isBookmarked={isBookmarked(item.id)}
+                        isBookmarkPending={pendingIds.has(item.id)}
+                        onToggleBookmark={toggleBookmark}
+                        onSelect={handleSelectItem}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+
+              {hasMoreItems && (
+                <div
+                  ref={sentinelRef}
+                  className="flex items-center justify-center pt-6 pb-2"
+                >
+                  <button
+                    type="button"
+                    onClick={loadMoreItems}
+                    className="rounded-full bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer"
+                  >
+                    Load more ({remainingCount} remaining)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>

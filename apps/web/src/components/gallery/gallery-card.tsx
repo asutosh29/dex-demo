@@ -1,4 +1,5 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { ArrowUpRight, User } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
@@ -33,16 +34,59 @@ export const GalleryCard = memo(function GalleryCard({
   showTitleOverlay = false,
   collectionLabel,
 }: GalleryCardProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [shouldLoadMedia, setShouldLoadMedia] = useState(false);
+  const [isInView, setIsInView] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
 
   const hasRichMedia = RICH_MEDIA_URL_REGEX.test(item.url);
+
+  // Defer oEmbed lookups until the card is near the viewport, and pause
+  // off-screen videos so scrolling large collections doesn't melt the GPU.
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      setShouldLoadMedia(true);
+      setIsInView(true);
+      return;
+    }
+
+    const prefetchObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShouldLoadMedia(true);
+          prefetchObserver.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    prefetchObserver.observe(el);
+
+    const visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        setIsInView(Boolean(entries[0]?.isIntersecting));
+      },
+      { threshold: 0.1 },
+    );
+    visibilityObserver.observe(el);
+
+    return () => {
+      prefetchObserver.disconnect();
+      visibilityObserver.disconnect();
+    };
+  }, []);
+
   const { data: richMedia } = trpc.ogp.getOembed.useQuery(
     { url: item.url },
     {
-      enabled: hasRichMedia,
+      enabled: hasRichMedia && shouldLoadMedia,
       staleTime: 15 * 60 * 1000,
     },
   );
@@ -55,8 +99,25 @@ export const GalleryCard = memo(function GalleryCard({
   const domain = getDomainFromUrl(item.url);
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !videoUrl) return;
+
+    if (isInView && !prefersReducedMotion) {
+      const playPromise = video.play();
+      if (playPromise) {
+        playPromise.catch(() => {
+          // Autoplay can be blocked before interaction; keep poster visible.
+        });
+      }
+    } else {
+      video.pause();
+    }
+  }, [isInView, videoUrl, prefersReducedMotion]);
+
   return (
     <article
+      ref={cardRef}
       role="button"
       tabIndex={0}
       onClick={() => onSelect(item)}
@@ -78,9 +139,10 @@ export const GalleryCard = memo(function GalleryCard({
         {videoUrl ? (
           <div className="relative w-full overflow-hidden bg-black">
             <video
+              ref={videoRef}
               src={videoUrl}
               poster={posterUrl ?? undefined}
-              autoPlay
+              preload="metadata"
               loop
               muted
               playsInline
@@ -107,6 +169,7 @@ export const GalleryCard = memo(function GalleryCard({
               src={posterUrl!}
               alt={item.title || domain}
               loading="lazy"
+              decoding="async"
               onError={() => setImageFailed(true)}
               className="block w-full h-auto object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none"
             />
