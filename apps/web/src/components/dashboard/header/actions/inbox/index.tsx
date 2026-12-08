@@ -6,9 +6,9 @@ import {
 import { InboxProvider, useInboxContext } from "./inbox-context";
 import { InboxHeader } from "./inbox-header";
 import { InboxList } from "./inbox-list";
-import { Button } from "@repo/ui/components/ui/button";
-import { Badge } from "@repo/ui/components/ui/badge";
 import { Inbox } from "@repo/ui/icons";
+import { cn } from "@repo/ui/lib/utils";
+import { CONTROL_SURFACE, POPOVER_SURFACE } from "~/lib/ui-tokens";
 
 function InboxPopover() {
   const { state, actions, meta } = useInboxContext();
@@ -19,21 +19,27 @@ function InboxPopover() {
   return (
     <Popover open={state.isOpen} onOpenChange={actions.setIsOpen}>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
+        <button
+          type="button"
           aria-label={ariaLabel}
-          className="relative size-8"
+          className={cn(
+            "relative size-8 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer",
+            CONTROL_SURFACE,
+          )}
         >
           <Inbox className="size-4" />
           {unreadCount > 0 && (
-            <Badge className="absolute -top-1 -right-1 size-4 flex items-center justify-center p-0 text-xs">
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-foreground text-background flex items-center justify-center text-[10px] font-semibold leading-none">
               {displayCount}
-            </Badge>
+            </span>
           )}
-        </Button>
+        </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0 overflow-hidden" align="end">
+      <PopoverContent
+        className={cn("w-80 p-0 overflow-hidden", POPOVER_SURFACE)}
+        align="end"
+        sideOffset={6}
+      >
         <InboxHeader />
         <InboxList />
       </PopoverContent>
