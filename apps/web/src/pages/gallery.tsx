@@ -9,6 +9,7 @@ import { GallerySidebar } from "~/components/gallery/gallery-sidebar";
 import { GalleryHeader } from "~/components/gallery/gallery-header";
 import { GalleryCard } from "~/components/gallery/gallery-card";
 import { GalleryItemDetail } from "~/components/gallery/gallery-item-detail";
+import { ShortcutsDialog } from "~/components/gallery/shortcuts-dialog";
 import { SmoothCursor } from "~/components/gallery/smooth-cursor";
 import { useBookmarks } from "~/components/gallery/use-bookmarks";
 import type {
@@ -517,6 +518,7 @@ export default function Gallery() {
         )}
       </AnimatePresence>
 
+      <ShortcutsDialog />
       <SmoothCursor />
     </div>
   );
