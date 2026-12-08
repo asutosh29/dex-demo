@@ -94,27 +94,39 @@ export async function parseHtmlContent(
   const maxCharacters = maxChunks * 4;
 
   try {
+    const providerName =
+      typeof oembed?.provider_name === "string"
+        ? oembed.provider_name.toLowerCase()
+        : "";
+
     // Special handling for Twitter/X
-    if (
-      oembed &&
-      ["twitter", "x"].includes((oembed.provider_name as string).toLowerCase())
-    ) {
-      const twitterText = cheerio.load(oembed.html!).text();
-      if (twitterText) {
-        const cleaned = twitterText.replace(/\s+/g, " ").trim();
-        return {
-          content:
-            cleaned.length > maxCharacters
-              ? cleaned.substring(0, maxCharacters)
-              : cleaned,
-        };
+    if (oembed && ["twitter", "x"].includes(providerName)) {
+      let twitterText = "";
+      if (typeof oembed.html === "string" && oembed.html.trim().length > 0) {
+        twitterText = cheerio.load(oembed.html).text();
+      } else {
+        logger.warn(
+          { url, provider: oembed.provider_name },
+          "oEmbed html missing for X/Twitter item; falling back to metadata",
+        );
+        const parts = [
+          oembed.title?.trim(),
+          oembed.author_name ? `by ${oembed.author_name.trim()}` : "",
+          description?.trim(),
+        ].filter((part): part is string => Boolean(part));
+        twitterText = Array.from(new Set(parts)).join(" — ");
       }
+
+      const cleaned = twitterText.replace(/\s+/g, " ").trim();
+      return {
+        content:
+          cleaned.length > maxCharacters
+            ? cleaned.substring(0, maxCharacters)
+            : cleaned,
+      };
     }
 
-    if (
-      oembed &&
-      (oembed.provider_name as string).toLowerCase() === "youtube"
-    ) {
+    if (oembed && providerName === "youtube") {
       const youtubeContent = await fetchYouTubeContent(url);
       if (youtubeContent) {
         const cleaned = youtubeContent.content.replace(/\s+/g, " ").trim();
@@ -127,8 +139,17 @@ export async function parseHtmlContent(
       }
     }
 
-    if (oembed && (oembed.provider_name as string).toLowerCase() === "reddit") {
-      const redditText = cheerio.load(oembed.html!).text();
+    if (oembed && providerName === "reddit") {
+      let redditText = "";
+      if (typeof oembed.html === "string" && oembed.html.trim().length > 0) {
+        redditText = cheerio.load(oembed.html).text();
+      } else {
+        logger.warn(
+          { url, provider: oembed.provider_name },
+          "oEmbed html missing for Reddit item; falling back to metadata",
+        );
+        redditText = [oembed.title, description].filter(Boolean).join(" — ");
+      }
       if (redditText) {
         const cleaned = redditText.replace(/\s+/g, " ").trim();
         return {
