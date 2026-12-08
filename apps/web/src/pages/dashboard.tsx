@@ -1,7 +1,8 @@
 import { authClient } from "~/lib/auth-client";
 import { trpc } from "~/lib/trpc";
-import { Badge } from "@repo/ui/components/ui/badge";
 import { ArrowRight, Globe } from "@repo/ui/icons";
+import { cn } from "@repo/ui/lib/utils";
+import { TAG_PILL_CLASS } from "~/lib/ui-tokens";
 import { useState, lazy, Suspense, type ReactNode } from "react";
 import type { RouterOutputs } from "~/lib/trpc";
 
@@ -39,50 +40,49 @@ export function RecentItemRow({ item }: { item: RecentItem }) {
       <div
         onClick={() => setDialogOpen(true)}
         data-feed-row
-        className="group py-4 rounded-md cursor-pointer hover:bg-muted/30 transition-colors -mx-4 px-4"
+        className="group py-4 rounded-2xl cursor-pointer hover:bg-zinc-200/50 dark:hover:bg-muted/55 transition-colors -mx-4 px-4"
       >
         <div className="flex items-start gap-3">
           <div className="flex-1 min-w-0 space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               {item.favicon ? (
                 <img
                   src={item.favicon}
                   alt="Favicon"
                   width={16}
                   height={16}
-                  className="w-4 h-4"
+                  className="size-4 rounded-sm shrink-0"
                 />
               ) : (
-                <Globe className="size-4 text-muted-foreground" />
+                <Globe className="size-4 text-muted-foreground shrink-0" />
               )}
-              <h3 className="truncate max-w-[44ch]">{item.title}</h3>
+              <h3 className="truncate max-w-[44ch] text-[14.5px] font-medium tracking-tight text-foreground">
+                {item.title}
+              </h3>
               <span className="text-xs text-muted-foreground">
                 {getDomain(item.url)}
               </span>
               {item.collectionTitle && (
-                <>
-                  <span className="text-xs text-muted-foreground">•</span>
-                  <span className="text-xs text-foreground">
-                    # {item.collectionTitle}
-                  </span>
-                </>
+                <span className="rounded-full bg-foreground/8 dark:bg-foreground/12 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  {item.collectionTitle}
+                </span>
               )}
             </div>
-            <p className="text-sm text-muted-foreground line-clamp-2">
+            <p className="text-[13.5px] text-muted-foreground line-clamp-2 leading-relaxed">
               {item.tldr}
             </p>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {item.tags?.slice(0, 3).map((tag) => (
-                <Badge key={tag} variant="secondary" className="text-xs">
-                  #{tag}
-                </Badge>
+                <span key={tag} className={TAG_PILL_CLASS}>
+                  {tag}
+                </span>
               ))}
               {item.tags && item.tags.length > 3 && (
-                <Badge variant="secondary" className="text-xs">
+                <span className={cn(TAG_PILL_CLASS, "tabular-nums")}>
                   +{item.tags.length - 3}
-                </Badge>
+                </span>
               )}
-              <span className="text-xs text-muted-foreground ml-auto">
+              <span className="text-xs text-muted-foreground/80 ml-auto">
                 {formatDate(item.createdAt)}
               </span>
             </div>

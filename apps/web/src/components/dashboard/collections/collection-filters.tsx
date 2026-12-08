@@ -14,6 +14,7 @@ import {
 import { Input } from "@repo/ui/components/ui/input";
 import { Check, Hash, LayoutGrid, List, Plus } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { CONTROL_SURFACE } from "~/lib/ui-tokens";
 import { useCollection } from "./collection-context";
 import { useViewModeStore } from "~/lib/stores/view-mode-store";
 import { trpc, type RouterOutputs } from "~/lib/trpc";
@@ -42,24 +43,29 @@ const SubCollectionChip = memo(function SubCollectionChip({
   const handleClick = useCallback(() => onSelect(sub.id), [onSelect, sub.id]);
 
   return (
-    <Button
+    <button
       ref={setNodeRef}
-      variant={isActive ? "default" : "secondary"}
-      effect="pop"
+      type="button"
       onClick={handleClick}
       title={sub.title}
       className={cn(
-        "shrink-0 transition-colors min-w-20 max-w-64",
+        "shrink-0 inline-flex items-center gap-1.5 h-8 rounded-full px-3.5 text-xs font-medium cursor-pointer transition-colors max-w-64",
+        isActive
+          ? "bg-foreground text-background"
+          : cn(
+              "text-zinc-700 dark:text-muted-foreground hover:text-foreground",
+              CONTROL_SURFACE,
+            ),
         isOver && "ring-2 ring-primary",
       )}
     >
       {isActive ? (
-        <Check className="h-3.5 w-3.5" />
+        <Check className="size-3.5 shrink-0" />
       ) : (
-        <Hash className="h-3.5 w-3.5" />
+        <Hash className="size-3.5 shrink-0 opacity-70" />
       )}
       <span className="truncate">{sub.title}</span>
-    </Button>
+    </button>
   );
 });
 
@@ -84,33 +90,47 @@ const FilterTabs = () => {
   } = useCollection();
 
   return (
-    <div className="flex gap-1">
-      <Button
-        variant={filter === "link" ? "secondary" : "ghost"}
-        size="sm"
+    <div className="flex gap-1.5">
+      <button
+        type="button"
         onClick={() => setFilter("link")}
-        className="rounded-full transition-all duration-200 w-fit"
+        className={cn(
+          "h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+          filter === "link"
+            ? "bg-foreground text-background"
+            : cn(
+                "text-muted-foreground hover:text-foreground",
+                CONTROL_SURFACE,
+              ),
+        )}
       >
         Links
         {filter === "link" && (
-          <span className="text-muted-foreground ml-1">
+          <span className="opacity-70 tabular-nums">
             {filteredItems.length}
           </span>
         )}
-      </Button>
-      <Button
-        variant={filter === "note" ? "secondary" : "ghost"}
-        size="sm"
+      </button>
+      <button
+        type="button"
         onClick={() => setFilter("note")}
-        className="rounded-full"
+        className={cn(
+          "h-8 rounded-full px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+          filter === "note"
+            ? "bg-foreground text-background"
+            : cn(
+                "text-muted-foreground hover:text-foreground",
+                CONTROL_SURFACE,
+              ),
+        )}
       >
         Notes
         {filter === "note" && (
-          <span className="text-muted-foreground ml-1">
+          <span className="opacity-70 tabular-nums">
             {filteredItems.length}
           </span>
         )}
-      </Button>
+      </button>
     </div>
   );
 };
@@ -119,23 +139,33 @@ const ViewModes = () => {
   const { viewMode, setViewMode } = useViewModeStore();
 
   return (
-    <div className="flex gap-1 border rounded-md p-1">
-      <Button
-        variant={viewMode === "grid" ? "secondary" : "ghost"}
-        size="icon-sm"
+    <div className="inline-flex items-center gap-0.5 rounded-full bg-zinc-200/65 dark:bg-muted/70 p-0.5">
+      <button
+        type="button"
+        aria-label="Grid view"
         onClick={() => setViewMode("grid")}
-        className="size-7"
+        className={cn(
+          "size-7 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors",
+          viewMode === "grid"
+            ? "bg-background text-foreground shadow-xs"
+            : "text-muted-foreground hover:text-foreground",
+        )}
       >
-        <LayoutGrid className="h-4 w-4" />
-      </Button>
-      <Button
-        variant={viewMode === "list" ? "secondary" : "ghost"}
-        size="icon-sm"
+        <LayoutGrid className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label="List view"
         onClick={() => setViewMode("list")}
-        className="size-7"
+        className={cn(
+          "size-7 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors",
+          viewMode === "list"
+            ? "bg-background text-foreground shadow-xs"
+            : "text-muted-foreground hover:text-foreground",
+        )}
       >
-        <List className="h-4 w-4" />
-      </Button>
+        <List className="size-3.5" />
+      </button>
     </div>
   );
 };
