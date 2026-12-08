@@ -27,6 +27,7 @@ import { ChatErrorCallout } from "~/components/chat/tool-ui/chat-error-callout";
 import { runLifecycleView } from "~/lib/run-lifecycle";
 import { Button } from "@repo/ui/components/ui/button";
 import { Shimmer } from "@repo/ui/components/ai-elements/shimmer";
+import { SOFT_SURFACE } from "~/lib/ui-tokens";
 
 /** How many messages a long thread shows at first, and adds per scroll-up. */
 const MESSAGE_PAGE_SIZE = 20;
@@ -253,7 +254,7 @@ export default function Thread() {
                   <button
                     key={index}
                     onClick={() => handleSend(suggestion)}
-                    className="text-left p-4 rounded-xl border bg-card hover:bg-muted transition-colors text-sm text-muted-foreground hover:text-foreground"
+                    className={`text-left p-4 cursor-pointer text-sm text-muted-foreground hover:text-foreground ${SOFT_SURFACE}`}
                   >
                     {suggestion}
                   </button>
@@ -327,7 +328,7 @@ export default function Thread() {
         <div className="sticky bottom-0 bg-linear-to-t from-background from-50% to-transparent pt-4 pb-4">
           {/* Same width as the messages, so the box doesn't grow on the first send. */}
           <ChatPromptInput
-            className="max-w-3xl mx-auto w-full bg-background rounded-lg"
+            className="max-w-3xl mx-auto w-full rounded-2xl bg-popover/95 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.35)] [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:shadow-none [&_[data-slot=input-group]]:rounded-2xl"
             sendMessage={handleSend}
           />
         </div>

@@ -14,6 +14,7 @@ import {
 import { Button } from "@repo/ui/components/ui/button";
 import { Check, ChevronDown, Gift, KeyRound } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { CONTROL_SURFACE, POPOVER_SURFACE } from "~/lib/ui-tokens";
 import type { RouterOutputs } from "~/lib/trpc";
 import { PROVIDER_LABELS } from "~/lib/ai-providers";
 import { groupModelsByProvider, initialProvider } from "~/lib/model-picker";
@@ -82,7 +83,10 @@ export function ModelPicker({
       <PopoverTrigger asChild>
         <PromptInputButton
           size="sm"
-          className="max-w-56 text-muted-foreground"
+          className={cn(
+            "max-w-56 h-7 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground",
+            CONTROL_SURFACE,
+          )}
           aria-label="Choose model"
         >
           {isFreeSelected ? (
@@ -101,14 +105,18 @@ export function ModelPicker({
       <PopoverContent
         align="start"
         side="top"
+        sideOffset={8}
         collisionPadding={8}
-        className="flex w-[min(40rem,calc(100vw-1rem))] flex-col overflow-hidden p-0 sm:h-96 sm:flex-row"
+        className={cn(
+          "flex w-[min(40rem,calc(100vw-1rem))] flex-col overflow-hidden p-0 sm:h-96 sm:flex-row",
+          POPOVER_SURFACE,
+        )}
       >
         {/* Provider rail: a scrolling strip on narrow screens, a column from sm up.
             Keyless users get the free model entry (with prompts left) first. */}
         <nav
           aria-label="Providers"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b p-1.5 sm:w-48 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0"
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-border/50 p-2 sm:w-48 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0"
         >
           {free && (
             <button
@@ -116,8 +124,8 @@ export function ModelPicker({
               aria-pressed={freeActive}
               onClick={() => setActiveEntry(FREE_ENTRY)}
               className={cn(
-                "flex shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                freeActive && "bg-accent font-medium",
+                "flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-zinc-200/60 dark:hover:bg-muted/70 cursor-pointer",
+                freeActive && "bg-zinc-200/80 dark:bg-muted font-medium",
               )}
             >
               <Gift className="size-4 shrink-0" />
@@ -140,8 +148,8 @@ export function ModelPicker({
                 aria-pressed={isActive}
                 onClick={() => setActiveEntry(g.provider)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                  isActive && "bg-accent font-medium",
+                  "flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-zinc-200/60 dark:hover:bg-muted/70 cursor-pointer",
+                  isActive && "bg-zinc-200/80 dark:bg-muted font-medium",
                   !g.hasKey && "text-muted-foreground",
                 )}
               >
@@ -217,8 +225,8 @@ export function ModelPicker({
 
 const modelRowClass = (isSelected: boolean) =>
   cn(
-    "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
-    isSelected && "bg-accent/60",
+    "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-zinc-200/60 dark:hover:bg-muted/70 cursor-pointer disabled:pointer-events-none disabled:opacity-50",
+    isSelected && "bg-zinc-200/80 dark:bg-muted",
   );
 
 function ModelRowLabel({ name, modelId }: { name: string; modelId: string }) {
