@@ -18,11 +18,11 @@ export default function DashboardLayout() {
       <SidebarProvider>
         <AppSidebar variant="sidebar" />
         <SidebarInset className="min-w-0">
-          <header className="flex h-14 shrink-0 items-center gap-2 px-4 sticky top-0 z-1 bg-background/70 backdrop-blur-md">
-            <SidebarTrigger className="-ml-1" />
+          <header className="flex h-14 shrink-0 items-center gap-2.5 px-5 md:px-8 sticky top-0 z-20 bg-background/85 backdrop-blur-md">
+            <SidebarTrigger className="-ml-1 size-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors" />
             <Separator
               orientation="vertical"
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="mr-1 data-[orientation=vertical]:h-4 bg-border/60"
             />
             <CollectionBreadcrumbs />
             <div className="ml-auto">
