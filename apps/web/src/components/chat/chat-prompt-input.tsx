@@ -208,6 +208,8 @@ export function ChatPromptInput({
             onClick={handleTextareaInteraction}
             onFocus={handleTextareaInteraction}
             placeholder="Ask dex"
+            enterKeyHint="send"
+            className="text-base sm:text-sm"
             readOnly={isNoModelAvailable}
           />
         </PromptInputBody>
@@ -240,7 +242,9 @@ export function ChatPromptInput({
       </PromptInput>
 
       <Dialog open={showApiKeyAlert} onOpenChange={setShowApiKeyAlert}>
-        <DialogContent className={cn("sm:max-w-[425px]", DIALOG_SURFACE)}>
+        <DialogContent
+          className={cn("w-[calc(100%-2rem)] sm:max-w-[425px]", DIALOG_SURFACE)}
+        >
           <DialogHeader>
             <DialogTitle>API Key Required</DialogTitle>
             <DialogDescription>

@@ -1,13 +1,19 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { ArrowUpRight, User } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
-import type { GalleryItem } from "./types";
+import { resolvePlayableVideoUrl, type GalleryItem } from "./types";
 
 const RICH_MEDIA_URL_REGEX =
   /^https?:\/\/(?:www\.|mobile\.)?(?:(?:x|twitter)\.com\/[^/?#]+\/status\/\d+|recent\.design\/i\/[a-z0-9]+)/i;
+
+// YouTube's hqdefault (480x360) and sddefault (640x480) are 4:3 with black
+// letterbox bars baked into top & bottom of 16:9 videos.
+const YOUTUBE_LETTERBOX_THUMB_REGEX =
+  /^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:hq|sd)default\.(?:jpg|webp)/i;
 
 interface GalleryCardProps {
   item: GalleryItem;
@@ -33,28 +39,93 @@ export const GalleryCard = memo(function GalleryCard({
   showTitleOverlay = false,
   collectionLabel,
 }: GalleryCardProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [shouldLoadMedia, setShouldLoadMedia] = useState(false);
+  const [isInView, setIsInView] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
 
   const hasRichMedia = RICH_MEDIA_URL_REGEX.test(item.url);
+
+  // Defer oEmbed lookups until the card is near the viewport, and pause
+  // off-screen videos so scrolling large collections doesn't melt the GPU.
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      setShouldLoadMedia(true);
+      setIsInView(true);
+      return;
+    }
+
+    const prefetchObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShouldLoadMedia(true);
+          prefetchObserver.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    prefetchObserver.observe(el);
+
+    const visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        setIsInView(Boolean(entries[0]?.isIntersecting));
+      },
+      { threshold: 0.1 },
+    );
+    visibilityObserver.observe(el);
+
+    return () => {
+      prefetchObserver.disconnect();
+      visibilityObserver.disconnect();
+    };
+  }, []);
+
   const { data: richMedia } = trpc.ogp.getOembed.useQuery(
     { url: item.url },
     {
-      enabled: hasRichMedia,
+      enabled: hasRichMedia && shouldLoadMedia,
       staleTime: 15 * 60 * 1000,
     },
   );
 
-  const videoUrl = !videoFailed ? richMedia?.video_url : undefined;
+  const videoUrl = !videoFailed
+    ? resolvePlayableVideoUrl(richMedia?.video_url)
+    : undefined;
   const posterUrl = richMedia?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
+  const isYouTubeLetterbox = Boolean(
+    posterUrl && YOUTUBE_LETTERBOX_THUMB_REGEX.test(posterUrl),
+  );
   const domain = getDomainFromUrl(item.url);
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !videoUrl) return;
+
+    if (isInView && !prefersReducedMotion) {
+      const playPromise = video.play();
+      if (playPromise) {
+        playPromise.catch(() => {
+          // Autoplay can be blocked before interaction; keep poster visible.
+        });
+      }
+    } else {
+      video.pause();
+    }
+  }, [isInView, videoUrl, prefersReducedMotion]);
+
   return (
     <article
+      ref={cardRef}
       role="button"
       tabIndex={0}
       onClick={() => onSelect(item)}
@@ -76,9 +147,10 @@ export const GalleryCard = memo(function GalleryCard({
         {videoUrl ? (
           <div className="relative w-full overflow-hidden bg-black">
             <video
+              ref={videoRef}
               src={videoUrl}
               poster={posterUrl ?? undefined}
-              autoPlay
+              preload="metadata"
               loop
               muted
               playsInline
@@ -100,13 +172,22 @@ export const GalleryCard = memo(function GalleryCard({
             />
           </div>
         ) : hasImage ? (
-          <div className="relative w-full overflow-hidden bg-muted/60">
+          <div
+            className={cn(
+              "relative w-full overflow-hidden bg-muted/60",
+              isYouTubeLetterbox && "aspect-video",
+            )}
+          >
             <img
               src={posterUrl!}
               alt={item.title || domain}
               loading="lazy"
+              decoding="async"
               onError={() => setImageFailed(true)}
-              className="block w-full h-auto object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none"
+              className={cn(
+                "block object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none",
+                isYouTubeLetterbox ? "size-full" : "w-full h-auto",
+              )}
             />
             {/* Subtle inner ring so light-background images stay distinct on light mode */}
             <div
@@ -125,7 +206,7 @@ export const GalleryCard = memo(function GalleryCard({
             />
           </div>
         ) : (
-          <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 group-hover:bg-muted">
+          <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-muted">
             <div className="space-y-2">
               {(item.subCollection?.title || collectionLabel) && (
                 <span className="inline-block text-[11px] font-medium text-muted-foreground">
@@ -227,7 +308,7 @@ export const GalleryCard = memo(function GalleryCard({
         aria-label={`Open ${item.title || domain}`}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "absolute bottom-3 right-3 z-10 size-8 rounded-full flex items-center justify-center",
+          "absolute bottom-3 right-3 z-10 size-9 md:size-8 rounded-full flex items-center justify-center [-webkit-touch-callout:none]",
           "bg-neutral-800/45 hover:bg-neutral-800/65 text-white ring-1 ring-inset ring-white/15 backdrop-blur-md",
           "transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
           "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95] motion-reduce:transition-none",

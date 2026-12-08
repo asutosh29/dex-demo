@@ -9,7 +9,12 @@ import { eq, and, or, inArray, sql, desc, getTableColumns } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { extractOpenGraphData, getOembedData } from "./utils/ogp";
 import { parseHtmlContent } from "./utils/html-parser";
-import { WebpageTaggerAgent, WebpageTaggerAgentWithTitle } from "./agent/tag";
+import {
+  WebpageTaggerAgent,
+  WebpageTaggerAgentWithTitle,
+  WebpageVisionTaggerAgent,
+  WebpageVisionTaggerAgentWithTitle,
+} from "./agent/tag";
 import { AgentResponse } from "~/lib/types";
 import z from "zod";
 import { getActor, assertCan, Action } from "./rbac";
@@ -127,31 +132,74 @@ export class ItemService {
     ]);
 
     const parsedData = await parseHtmlContent(url, oembed, ogp.description);
+    const trimmedText = parsedData.content.trim();
     const taggerInput =
       existingTags.length > 0
-        ? `Existing tags in this collection (prefer reusing these when relevant; only invent a new tag if none fit):\n${existingTags.join(", ")}\n\nWebpage content:\n${parsedData.content}`
-        : parsedData.content;
+        ? `Existing tags in this collection (prefer reusing these when relevant; only invent a new tag if none fit):\n${existingTags.join(", ")}\n\nWebpage content:\n${trimmedText || `URL: ${url}`}`
+        : trimmedText || `URL: ${url}`;
+
+    const needsTitle = !oembed?.title && !ogp.title;
+    const previewImageUrl = (oembed?.thumbnail_url || ogp.image) as
+      string | undefined;
+    const isUsableVisionImage =
+      typeof previewImageUrl === "string" &&
+      /^https?:\/\//i.test(previewImageUrl) &&
+      !/\.svg(?:$|\?)/i.test(previewImageUrl);
+    const shouldUseVision = trimmedText.length < 120 && isUsableVisionImage;
+
+    const schemaWithTitle = z.object({
+      title: z.string(),
+      tldr: z.string(),
+      tags: z.array(z.string()),
+    });
+    const schemaWithoutTitle = z.object({
+      tldr: z.string(),
+      tags: z.array(z.string()),
+    });
 
     let result;
-    if (!oembed?.title && !ogp.title) {
-      result = await WebpageTaggerAgentWithTitle.generate(taggerInput, {
-        structuredOutput: {
-          schema: z.object({
-            title: z.string(),
-            tldr: z.string(),
-            tags: z.array(z.string()),
-          }),
+    if (shouldUseVision) {
+      logger.info(
+        {
+          url,
+          contentLength: trimmedText.length,
+          previewImageUrl,
         },
-      });
-    } else {
-      result = await WebpageTaggerAgent.generate(taggerInput, {
-        structuredOutput: {
-          schema: z.object({
-            tldr: z.string(),
-            tags: z.array(z.string()),
-          }),
-        },
-      });
+        "Thin text content detected; using vision tagger fallback",
+      );
+      try {
+        const visionMessage = [
+          {
+            role: "user" as const,
+            content: [
+              { type: "text" as const, text: taggerInput },
+              { type: "image" as const, image: previewImageUrl },
+            ],
+          },
+        ];
+        result = needsTitle
+          ? await WebpageVisionTaggerAgentWithTitle.generate(visionMessage, {
+              structuredOutput: { schema: schemaWithTitle },
+            })
+          : await WebpageVisionTaggerAgent.generate(visionMessage, {
+              structuredOutput: { schema: schemaWithoutTitle },
+            });
+      } catch (error) {
+        logger.warn(
+          { err: error, url, previewImageUrl },
+          "Vision tagger failed; falling back to text tagger",
+        );
+      }
+    }
+
+    if (!result) {
+      result = needsTitle
+        ? await WebpageTaggerAgentWithTitle.generate(taggerInput, {
+            structuredOutput: { schema: schemaWithTitle },
+          })
+        : await WebpageTaggerAgent.generate(taggerInput, {
+            structuredOutput: { schema: schemaWithoutTitle },
+          });
     }
 
     let agentData;

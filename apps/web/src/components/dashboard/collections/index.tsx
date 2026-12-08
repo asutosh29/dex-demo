@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import { CollectionProvider } from "./collection-context";
 import { CollectionHeader } from "./collection-header";
 import { CollectionAddItemForm } from "./collection-add-item-form";
-import { PasteUrlDialog } from "./paste-url-dialog";
 import { CollectionFilters } from "./collection-filters";
 import { CollectionItems } from "./collection-items";
 import { CollectionEmptyState } from "./collection-empty-state";
@@ -33,12 +32,11 @@ function CollectionContent() {
   }
 
   return (
-    <div className="space-y-6 w-225 mx-auto">
+    <div className="space-y-6 w-full max-w-5xl mx-auto px-4 md:px-8 pt-2 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
       {/* Collection Header */}
       <div className="space-y-4">
         <CollectionHeader />
         <CollectionAddItemForm />
-        <PasteUrlDialog />
       </div>
 
       {items.length === 0 ? (

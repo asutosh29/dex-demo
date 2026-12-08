@@ -1,14 +1,11 @@
 import { useState, useEffect, cloneElement, isValidElement } from "react";
-import { Input } from "@repo/ui/components/ui/input";
-import { Button } from "@repo/ui/components/ui/button";
 import { Plus, Loader, X } from "@repo/ui/icons";
 import { useCollectionStore } from "@/lib/stores/collection-store";
 
 interface CreateCollectionProps {
   onSuccess?: (collectionId: string) => void;
   children?:
-    | React.ReactNode
-    | ((props: { onClick: () => void }) => React.ReactNode);
+    React.ReactNode | ((props: { onClick: () => void }) => React.ReactNode);
   defaultTitle?: string;
   defaultExpanded?: boolean;
   placeholder?: string;
@@ -27,7 +24,6 @@ export const CreateCollection = ({
   const [newCollectionTitle, setNewCollectionTitle] = useState(defaultTitle);
   const [isCreatingCollection, setIsCreatingCollection] = useState(false);
 
-  // Update title if defaultTitle changes
   useEffect(() => {
     if (defaultTitle) {
       setNewCollectionTitle(defaultTitle);
@@ -45,14 +41,14 @@ export const CreateCollection = ({
           title: newCollectionTitle,
         },
         (response) => {
-          if (response.ok) {
+          if (response?.ok) {
             useCollectionStore.getState().addCollection(response.data);
             const collectionId = response.data.id;
             setNewCollectionTitle("");
             setShowCreateModal(false);
             onSuccess?.(collectionId);
           } else {
-            console.error("Failed to create collection:", response.error);
+            console.error("Failed to create collection:", response?.error);
           }
           setIsCreatingCollection(false);
         },
@@ -65,8 +61,9 @@ export const CreateCollection = ({
 
   if (showCreateModal) {
     return (
-      <div className="flex items-center gap-1">
-        <Input
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
           placeholder={placeholder}
           value={newCollectionTitle}
           onChange={(e) => setNewCollectionTitle(e.target.value)}
@@ -76,61 +73,67 @@ export const CreateCollection = ({
             }
           }}
           autoFocus
+          className="flex-1 min-w-0 h-8 rounded-full bg-zinc-200/65 dark:bg-muted/70 px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none"
         />
-        <Button
-          size="icon"
-          variant="outline"
+        <button
+          type="button"
           onClick={() => {
             setShowCreateModal(false);
-            // Reset to default title or empty string
             setNewCollectionTitle(defaultTitle);
           }}
+          aria-label="Cancel"
+          className="size-8 rounded-full inline-flex items-center justify-center bg-zinc-200/65 hover:bg-zinc-200 dark:bg-muted/70 dark:hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
         >
-          <X className="w-4 h-4" />
-        </Button>
-        <Button
-          size="icon"
+          <X className="size-3.5" />
+        </button>
+        <button
+          type="button"
           onClick={handleCreateCollection}
           disabled={!newCollectionTitle.trim() || isCreatingCollection}
+          aria-label="Create collection"
+          className="size-8 rounded-full inline-flex items-center justify-center bg-foreground text-background hover:bg-foreground/90 disabled:opacity-40 transition-colors cursor-pointer shrink-0"
         >
           {isCreatingCollection ? (
-            <Loader className="animate-spin w-4 h-4" />
+            <Loader className="animate-spin size-3.5" />
           ) : (
-            <Plus className="w-4 h-4" />
+            <Plus className="size-3.5" />
           )}
-        </Button>
+        </button>
       </div>
     );
   }
 
   const handleClick = () => setShowCreateModal(true);
 
-  // asChild pattern: merge onClick into child element
   if (asChild && isValidElement(children)) {
-    const childProps = children.props as any;
-    return cloneElement(children as React.ReactElement<any>, {
-      onClick: (e: React.MouseEvent) => {
-        childProps?.onClick?.(e);
-        handleClick();
+    const childProps = children.props as {
+      onClick?: (e: React.MouseEvent) => void;
+    };
+    return cloneElement(
+      children as React.ReactElement<{
+        onClick?: (e: React.MouseEvent) => void;
+      }>,
+      {
+        onClick: (e: React.MouseEvent) => {
+          childProps?.onClick?.(e);
+          handleClick();
+        },
       },
-    });
+    );
   }
 
-  // Render prop pattern: call function with onClick handler
   if (typeof children === "function") {
     return <>{children({ onClick: handleClick })}</>;
   }
 
-  // Default trigger button
   return (
-    <Button
-      variant="outline"
-      className="w-full border-dashed"
-      size={"sm"}
+    <button
+      type="button"
       onClick={handleClick}
+      className="w-full inline-flex items-center justify-center gap-1.5 rounded-full h-8 px-3 text-xs font-medium bg-zinc-200/65 hover:bg-zinc-200 dark:bg-muted/70 dark:hover:bg-muted text-foreground transition-colors cursor-pointer"
     >
-      <Plus className="w-4 h-4 mr-2" />
-      Create New Collection
-    </Button>
+      <Plus className="size-3.5" />
+      <span>Create New Collection</span>
+    </button>
   );
 };

@@ -34,6 +34,39 @@ export const WebpageTaggerAgentWithTitle = new Agent({
   model: groq("openai/gpt-oss-120b"),
 });
 
+export const WebpageVisionTaggerAgent = new Agent({
+  id: "webpage-vision-tagger",
+  name: "Webpage Vision Tagger",
+  instructions: `You are a visual and webpage content analyzer that provides concise summaries and relevant tags from a preview image and any accompanying caption or metadata.
+
+    Your task:
+    1. Inspect the provided preview image and any caption/metadata text carefully
+    2. Generate a TLDR (Too Long; Didn't Read) - a brief 2-3 sentence summary describing what the visual/post shows and why it's notable
+    3. Generate 2-4 concise, broad tags that categorize the content (visual style, medium, topics, technologies, concepts, etc.)
+
+    Keep the TLDR clear and informative. Tags should be single words or short phrases, lowercase.
+    If an existing list of collection tags is provided, strongly prefer reusing tags from that list whenever they fit; only invent a new tag if none apply.
+    Do not include any text before or after the JSON object.`,
+  model: groq("qwen/qwen3.8-27b"),
+});
+
+export const WebpageVisionTaggerAgentWithTitle = new Agent({
+  id: "webpage-vision-tagger-with-title",
+  name: "Webpage Vision Tagger",
+  instructions: `You are a visual and webpage content analyzer that provides concise titles, summaries, and relevant tags from a preview image and any accompanying caption or metadata.
+
+    Your task:
+    1. Inspect the provided preview image and any caption/metadata text carefully.
+    2. Generate a concise title describing the visual/post.
+    3. Generate a TLDR (Too Long; Didn't Read) - a brief 2-3 sentence summary describing what the visual/post shows and why it's notable
+    4. Generate 2-4 concise, broad tags that categorize the content (visual style, medium, topics, technologies, concepts, etc.)
+
+    Keep the TLDR clear and informative. Tags should be single words or short phrases, lowercase.
+    If an existing list of collection tags is provided, strongly prefer reusing tags from that list whenever they fit; only invent a new tag if none apply.
+    Do not include any text before or after the JSON object.`,
+  model: groq("qwen/qwen3.8-27b"),
+});
+
 export const TagGrouperAgent = new Agent({
   id: "tag-grouper",
   name: "Tag Grouper",

@@ -222,7 +222,7 @@ export default function Thread() {
 
   if (threadNotFound) {
     return (
-      <div className="flex flex-col h-[calc(100svh-3.5rem)]">
+      <div className="flex flex-col h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))]">
         <ThreadNotFound />
       </div>
     );
@@ -230,14 +230,14 @@ export default function Thread() {
 
   return (
     <ThreadChatContext.Provider value={chat}>
-      <div className="flex flex-col h-[calc(100svh-3.5rem)]">
+      <div className="flex flex-col h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))]">
         {showGreeting ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-8 px-4 pb-20">
+          <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:gap-8 px-4 pb-8 sm:pb-20">
             <div className="flex flex-col items-center gap-2 text-center">
-              <h1 className="text-4xl font-medium text-muted-foreground">
+              <h1 className="text-2xl sm:text-4xl font-medium text-muted-foreground">
                 Hi {userName}!
               </h1>
-              <h2 className="text-5xl font-semibold tracking-tight">
+              <h2 className="text-3xl sm:text-5xl font-semibold tracking-tight">
                 What should we explore?
               </h2>
             </div>
@@ -269,10 +269,11 @@ export default function Thread() {
           // a fresh scroller a thread would open at the last one's offset.
           <Conversation
             key={chatId}
+            className="overscroll-contain"
             // A restored position must not be scrolled to the end.
             initial={restoresScroll ? false : "instant"}
           >
-            <ConversationContent className="max-w-3xl mx-auto w-full">
+            <ConversationContent className="max-w-3xl mx-auto w-full px-3 sm:px-4">
               <LoadOlderMessages
                 chatId={chatId}
                 hiddenCount={hiddenCount}
@@ -325,7 +326,7 @@ export default function Thread() {
         )}
 
         {/* Add a linear gradient bg-background at bottom and fade it out to the top */}
-        <div className="sticky bottom-0 bg-linear-to-t from-background from-50% to-transparent pt-4 pb-4">
+        <div className="sticky bottom-0 bg-linear-to-t from-background from-50% to-transparent px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pt-4 sm:pb-4">
           {/* Same width as the messages, so the box doesn't grow on the first send. */}
           <ChatPromptInput
             className="max-w-3xl mx-auto w-full rounded-2xl bg-popover/95 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.35)] [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:shadow-none [&_[data-slot=input-group]]:rounded-2xl"

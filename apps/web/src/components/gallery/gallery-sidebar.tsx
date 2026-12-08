@@ -155,7 +155,7 @@ export const GallerySidebar = memo(function GallerySidebar({
     <LayoutGroup id={`gallery-sidebar-${layoutScope}`}>
       <div className="flex h-full flex-col bg-background">
         {/* Top bar: Brand mark + minimal theme & collapse controls */}
-        <div className="flex items-center justify-between px-5 pt-5 pb-6">
+        <div className="flex items-center justify-between px-5 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] pb-6">
           <Link
             to="/dashboard"
             className="flex items-center gap-2.5 group"
@@ -176,7 +176,7 @@ export const GallerySidebar = memo(function GallerySidebar({
               onClick={toggleTheme}
               aria-label="Toggle theme"
               title="Toggle theme"
-              className="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors duration-150 cursor-pointer"
+              className="size-9 md:size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:scale-[0.95] transition-[transform,background-color,color] duration-150 cursor-pointer"
             >
               {theme === "dark" ? (
                 <Sun className="size-4" strokeWidth={1.75} />
@@ -200,7 +200,7 @@ export const GallerySidebar = memo(function GallerySidebar({
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Close sidebar"
-                className="md:hidden size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors duration-150 cursor-pointer"
+                className="md:hidden size-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:scale-[0.95] transition-[transform,background-color,color] duration-150 cursor-pointer"
               >
                 <X className="size-4" strokeWidth={1.75} />
               </button>
@@ -209,7 +209,7 @@ export const GallerySidebar = memo(function GallerySidebar({
         </div>
 
         {/* Collections navigation */}
-        <nav className="flex-1 overflow-y-auto px-5 pb-8 space-y-7">
+        <nav className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-7">
           {isLoading ? (
             <div className="space-y-3 pt-2">
               <div className="h-3 w-14 rounded bg-muted animate-pulse" />
@@ -322,12 +322,12 @@ export const GallerySidebar = memo(function GallerySidebar({
 
       {/* Mobile slide-over */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 h-dvh z-50 md:hidden flex">
           <div
             className="fixed inset-0 bg-background/60 backdrop-blur-xs"
             onClick={onCloseMobile}
           />
-          <aside className="relative w-64 max-w-[80vw] h-full border-r border-border bg-background shadow-xl z-10">
+          <aside className="relative w-64 max-w-[80vw] h-dvh border-r border-border bg-background shadow-xl z-10">
             {renderSidebarContent("mobile")}
           </aside>
         </div>
@@ -430,6 +430,7 @@ function SidebarSection({
             <li key={collection.id}>
               <button
                 type="button"
+                title={collection.title}
                 aria-expanded={
                   isCollectionActive && subCollections.length > 0
                     ? !isSubsCollapsed
@@ -437,7 +438,7 @@ function SidebarSection({
                 }
                 onClick={() => onSelectCollection(collection.id)}
                 className={cn(
-                  "relative w-full flex items-center gap-2 py-1 text-left text-[14px] leading-snug transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring/60 rounded-sm",
+                  "relative w-full flex items-center gap-2 py-2 md:py-1 text-left text-[14px] leading-snug transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring/60 rounded-sm",
                   isCollectionActive
                     ? "text-foreground font-medium"
                     : "text-muted-foreground hover:text-foreground",
@@ -545,9 +546,10 @@ function SidebarSection({
                           >
                             <button
                               type="button"
+                              title={sub.title}
                               onClick={() => onSelectSubCollection(sub.id)}
                               className={cn(
-                                "relative w-full flex items-center gap-2 py-0.5 text-left text-[13.5px] leading-snug transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring/60 rounded-sm",
+                                "relative w-full flex items-center gap-2 py-1.5 md:py-0.5 text-left text-[13.5px] leading-snug transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring/60 rounded-sm",
                                 isSubActive
                                   ? "text-foreground font-medium"
                                   : "text-muted-foreground hover:text-foreground",

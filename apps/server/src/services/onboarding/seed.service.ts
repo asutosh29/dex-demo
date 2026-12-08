@@ -8,6 +8,7 @@ import {
   userCollectionsTable,
 } from "~/db/schema";
 import { env } from "~/lib/env";
+import { vectorIndexService } from "~/services/search/vector-index.service";
 import {
   CLASSICS_LINKS,
   CLASSICS_TITLE,
@@ -38,14 +39,17 @@ export type SeedSummary = {
   chats: number;
 };
 
-/** Saves `links` into a collection, newest first from `newest` back. */
+/**
+ * Saves `links` into a collection, newest first from `newest` back. Returns
+ * the new item ids.
+ */
 async function addLinks(
   tx: DbTransaction,
   collectionId: string,
   creatorId: string,
   links: SeedLink[],
   newest: number,
-) {
+): Promise<string[]> {
   const rows = await tx
     .insert(itemsTable)
     .values(
@@ -58,9 +62,13 @@ async function addLinks(
   await tx
     .insert(collectionItemsTable)
     .values(rows.map(({ id }) => ({ collectionId, itemId: id })));
+  return rows.map(({ id }) => id);
 }
 
-/** Recreates a template chat's collection for `userId`; returns old → new ids. */
+/**
+ * Recreates a template chat's collection for `userId`; returns old → new
+ * collection ids and the new item ids.
+ */
 async function copyTemplateCollection(
   tx: DbTransaction,
   userId: string,
@@ -74,6 +82,7 @@ async function copyTemplateCollection(
     .insert(userCollectionsTable)
     .values({ userId, collectionId: root!.id, role: "owner" });
   const ids: Record<string, string> = { [template.id]: root!.id };
+  const itemIds: string[] = [];
 
   // Saved a day ago, before the chat that "found" them.
   const at = new Date(Date.now() - 24 * 60 * MINUTE);
@@ -103,8 +112,9 @@ async function copyTemplateCollection(
     await tx
       .insert(collectionItemsTable)
       .values(rows.map(({ id }) => ({ collectionId: child!.id, itemId: id })));
+    itemIds.push(...rows.map(({ id }) => id));
   }
-  return { rootId: root!.id, ids };
+  return { rootId: root!.id, ids, itemIds };
 }
 
 /**
@@ -118,6 +128,7 @@ async function copyTemplateChats(
   tx: DbTransaction,
   userId: string,
   dexId: string,
+  itemIds: string[],
 ) {
   const templates = await tx.execute<{
     id: string;
@@ -136,6 +147,7 @@ async function copyTemplateChats(
     const copy = tpl.metadata?.collection
       ? await copyTemplateCollection(tx, userId, tpl.metadata.collection)
       : null;
+    if (copy) itemIds.push(...copy.itemIds);
     const threadId = crypto.randomUUID();
     const shift = sql`make_interval(secs => ${tpl.shift})`;
     const metadata = JSON.stringify({
@@ -178,16 +190,40 @@ async function findDexUser(
 }
 
 /**
+ * Embeds seeded items for semantic search, one at a time so a sign-up doesn't
+ * load the CPU with a burst of embeddings. Runs after the seed commits:
+ * indexing reads the items outside the seed's transaction. Failures are
+ * logged by `indexItem` and leave the item for the backfill script.
+ */
+async function indexSeededItems(itemIds: string[]) {
+  for (const itemId of itemIds) {
+    await vectorIndexService.indexItem(itemId);
+  }
+}
+
+/**
  * Gives a new account its starting content, all in one transaction:
  *   - "Welcome to Dex", with an "Internet classics" sub-collection.
  *   - "Dex Picks", owned by the Dex user and shared with the account.
  *   - A copy of each of the Dex user's template chats.
  * The last two need the Dex user (DEX_USER_EMAIL unless `dexEmail` is
- * given) and are skipped without one.
+ * given) and are skipped without one. Once committed, the seeded links are
+ * indexed for semantic search in the background, like any saved link.
  */
 export async function seedNewUser(
   userId: string,
   { dexEmail = env.DEX_USER_EMAIL }: { dexEmail?: string } = {},
+): Promise<SeedSummary> {
+  const itemIds: string[] = [];
+  const summary = await seed(userId, dexEmail, itemIds);
+  void indexSeededItems(itemIds);
+  return summary;
+}
+
+function seed(
+  userId: string,
+  dexEmail: string | undefined,
+  itemIds: string[],
 ): Promise<SeedSummary> {
   return db.transaction(async (tx) => {
     // Everything is dated a minute or more before now, so anything the
@@ -205,13 +241,15 @@ export async function seedNewUser(
     await tx
       .insert(userCollectionsTable)
       .values({ userId, collectionId: welcome!.id, role: "owner" });
-    await addLinks(tx, welcome!.id, userId, WELCOME_LINKS, now);
-    await addLinks(
-      tx,
-      classics!.id,
-      userId,
-      CLASSICS_LINKS,
-      now - WELCOME_LINKS.length * MINUTE,
+    itemIds.push(
+      ...(await addLinks(tx, welcome!.id, userId, WELCOME_LINKS, now)),
+      ...(await addLinks(
+        tx,
+        classics!.id,
+        userId,
+        CLASSICS_LINKS,
+        now - WELCOME_LINKS.length * MINUTE,
+      )),
     );
 
     const dexId = await findDexUser(tx, userId, dexEmail);
@@ -225,15 +263,17 @@ export async function seedNewUser(
       { userId: dexId, collectionId: picks!.id, role: "owner" },
       { userId, collectionId: picks!.id, role: "member" },
     ]);
-    await addLinks(
-      tx,
-      picks!.id,
-      dexId,
-      PICKS_LINKS,
-      now - (WELCOME_LINKS.length + CLASSICS_LINKS.length) * MINUTE,
+    itemIds.push(
+      ...(await addLinks(
+        tx,
+        picks!.id,
+        dexId,
+        PICKS_LINKS,
+        now - (WELCOME_LINKS.length + CLASSICS_LINKS.length) * MINUTE,
+      )),
     );
 
-    const chats = await copyTemplateChats(tx, userId, dexId);
+    const chats = await copyTemplateChats(tx, userId, dexId, itemIds);
     return { welcomeId: welcome!.id, picksId: picks!.id, chats };
   });
 }

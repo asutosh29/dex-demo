@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AnimatePresence } from "motion/react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "motion/react";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
@@ -19,6 +24,73 @@ import type {
   GallerySort,
 } from "~/components/gallery/types";
 
+const INITIAL_BATCH_SIZE = 16;
+const BATCH_INCREMENT = 16;
+const MIN_COLUMNS = 1;
+const MAX_COLUMNS = 7;
+const COLUMNS_STORAGE_KEY = "dex:gallery-columns";
+
+function clampColumns(value: number): number {
+  return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(value)));
+}
+
+function readStoredColumns(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return null;
+    return clampColumns(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredColumns(value: number | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(COLUMNS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(COLUMNS_STORAGE_KEY, String(value));
+    }
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function getResponsiveColumnCount(): number {
+  if (typeof window === "undefined") return 4;
+  if (window.matchMedia("(min-width: 1280px)").matches) return 4;
+  if (window.matchMedia("(min-width: 1024px)").matches) return 3;
+  if (window.matchMedia("(min-width: 640px)").matches) return 2;
+  return 1;
+}
+
+function useResponsiveColumnCount(): number {
+  const [cols, setCols] = useState(getResponsiveColumnCount);
+
+  useEffect(() => {
+    const queries = [
+      window.matchMedia("(min-width: 1280px)"),
+      window.matchMedia("(min-width: 1024px)"),
+      window.matchMedia("(min-width: 640px)"),
+    ];
+    const update = () => setCols(getResponsiveColumnCount());
+    for (const mq of queries) {
+      mq.addEventListener("change", update);
+    }
+    return () => {
+      for (const mq of queries) {
+        mq.removeEventListener("change", update);
+      }
+    };
+  }, []);
+
+  return cols;
+}
+
 export default function Gallery() {
   const { collectionId: routeCollectionId } = useParams();
   const navigate = useNavigate();
@@ -29,6 +101,64 @@ export default function Gallery() {
   const [activePersonIds, setActivePersonIds] = useState<string[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const responsiveColumnCount = useResponsiveColumnCount();
+  const [customColumns, setCustomColumns] = useState<number | null>(
+    readStoredColumns,
+  );
+  const columnCount = customColumns ?? responsiveColumnCount;
+  const [columnHudLabel, setColumnHudLabel] = useState<string | null>(null);
+  const columnHudTimerRef = useRef<number | null>(null);
+
+  const showColumnHud = useCallback((label: string) => {
+    setColumnHudLabel(label);
+    if (columnHudTimerRef.current !== null) {
+      window.clearTimeout(columnHudTimerRef.current);
+    }
+    columnHudTimerRef.current = window.setTimeout(() => {
+      setColumnHudLabel(null);
+      columnHudTimerRef.current = null;
+    }, 1200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (columnHudTimerRef.current !== null) {
+        window.clearTimeout(columnHudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const setColumnsDirectly = useCallback(
+    (nextRaw: number) => {
+      const next = clampColumns(nextRaw);
+      setCustomColumns(next);
+      writeStoredColumns(next);
+      showColumnHud(`${next} ${next === 1 ? "column" : "columns"}`);
+    },
+    [showColumnHud],
+  );
+
+  const adjustColumns = useCallback(
+    (delta: 1 | -1) => {
+      setColumnsDirectly(columnCount + delta);
+    },
+    [columnCount, setColumnsDirectly],
+  );
+
+  const adjustColumnsRef = useRef(adjustColumns);
+  adjustColumnsRef.current = adjustColumns;
+
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const feedMainRef = useRef<HTMLElement | null>(null);
+
+  const resetColumns = useCallback(() => {
+    setCustomColumns(null);
+    writeStoredColumns(null);
+    showColumnHud(
+      `Auto · ${responsiveColumnCount} ${responsiveColumnCount === 1 ? "column" : "columns"}`,
+    );
+  }, [responsiveColumnCount, showColumnHud]);
 
   const handleToggleTag = useCallback((tag: string) => {
     setActiveTags((prev) =>
@@ -49,7 +179,14 @@ export default function Gallery() {
     setActivePersonIds([]);
   }, []);
 
-  // Toggle sidebar with Cmd/Ctrl + B (desktop rail on md+, drawer below md)
+  const activeItemIdParam = searchParams.get("item");
+
+  // Keyboard shortcuts:
+  // - Cmd/Ctrl + B: toggle sidebar (desktop rail on md+, drawer below md)
+  // - Cmd/Ctrl + Shift + 1–7: set gallery columns directly (1–7)
+  // - Cmd/Ctrl + Shift + '+' / '-': increase / decrease gallery columns (1–7)
+  // - Cmd/Ctrl + Shift + 0: reset gallery columns to responsive default
+  // - X: clear all active filters (when not typing in an input or modal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -64,12 +201,206 @@ export default function Gallery() {
         } else {
           setMobileSidebarOpen((prev) => !prev);
         }
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
+        const digitMatch = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+        const directColumn = digitMatch
+          ? Number.parseInt(digitMatch[1]!, 10)
+          : /^[1-7]$/.test(e.key)
+            ? Number.parseInt(e.key, 10)
+            : null;
+        const isIncrease =
+          e.key === "+" ||
+          e.key === "=" ||
+          e.code === "Equal" ||
+          e.code === "NumpadAdd";
+        const isDecrease =
+          e.key === "-" ||
+          e.key === "_" ||
+          e.code === "Minus" ||
+          e.code === "NumpadSubtract";
+        const isReset =
+          e.code === "Digit0" ||
+          e.code === "Numpad0" ||
+          e.key === "0" ||
+          e.key === ")";
+
+        if (directColumn !== null || isIncrease || isDecrease || isReset) {
+          if (
+            activeItemIdParam ||
+            document.querySelector('[role="dialog"][data-state="open"]')
+          ) {
+            return;
+          }
+          e.preventDefault();
+          if (directColumn !== null) {
+            setColumnsDirectly(directColumn);
+          } else if (isIncrease) {
+            adjustColumns(1);
+          } else if (isDecrease) {
+            adjustColumns(-1);
+          } else {
+            resetColumns();
+          }
+          return;
+        }
+      }
+
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "x" &&
+        (activeTags.length > 0 || activePersonIds.length > 0)
+      ) {
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable ||
+            target.closest('[contenteditable="true"], [role="textbox"]'))
+        ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"][data-state="open"]')) {
+          return;
+        }
+        e.preventDefault();
+        handleClearFilters();
       }
     };
     document.addEventListener("keydown", handleKeyDown, { capture: true });
     return () =>
       document.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, []);
+  }, [
+    activeItemIdParam,
+    activeTags.length,
+    activePersonIds.length,
+    adjustColumns,
+    handleClearFilters,
+    resetColumns,
+    setColumnsDirectly,
+  ]);
+
+  // Pinch-in / pinch-out on the gallery feed to change column count:
+  // - Trackpad pinch fires `wheel` with `ctrlKey: true` (deltaY > 0 = pinch in = more cols)
+  // - Touchscreens fire 2-finger `touchstart`/`touchmove` (closer = pinch in = more cols)
+  useEffect(() => {
+    const el = feedMainRef.current;
+    if (!el) return;
+
+    const WHEEL_THRESHOLD = 40;
+    const WHEEL_RESET_MS = 250;
+    const WHEEL_COOLDOWN_MS = 180;
+    const TOUCH_RATIO_STEP = 1.22;
+
+    let wheelAccum = 0;
+    let lastWheelAt = 0;
+    let wheelCooldownUntil = 0;
+    let touchStartDist: number | null = null;
+
+    const isOverlayOpen = () =>
+      Boolean(
+        activeItemIdParam ||
+        document.querySelector('[role="dialog"][data-state="open"]'),
+      );
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      if (isOverlayOpen()) return;
+
+      e.preventDefault();
+
+      const now = performance.now();
+      if (now < wheelCooldownUntil) return;
+      if (now - lastWheelAt > WHEEL_RESET_MS) {
+        wheelAccum = 0;
+      }
+      lastWheelAt = now;
+      wheelAccum += e.deltaY;
+
+      if (wheelAccum >= WHEEL_THRESHOLD) {
+        wheelAccum = 0;
+        wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
+        adjustColumnsRef.current(1);
+      } else if (wheelAccum <= -WHEEL_THRESHOLD) {
+        wheelAccum = 0;
+        wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
+        adjustColumnsRef.current(-1);
+      }
+    };
+
+    const handleGesture = (e: Event) => {
+      if (isOverlayOpen()) return;
+      e.preventDefault();
+    };
+
+    const getTouchDistance = (touches: TouchList) => {
+      const a = touches[0]!;
+      const b = touches[1]!;
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2 && !isOverlayOpen()) {
+        touchStartDist = getTouchDistance(e.touches);
+      } else if (e.touches.length !== 2) {
+        touchStartDist = null;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || touchStartDist === null) return;
+      if (isOverlayOpen()) {
+        touchStartDist = null;
+        return;
+      }
+
+      e.preventDefault();
+      const dist = getTouchDistance(e.touches);
+      if (touchStartDist <= 0) {
+        touchStartDist = dist;
+        return;
+      }
+
+      const ratio = dist / touchStartDist;
+      if (ratio >= TOUCH_RATIO_STEP) {
+        touchStartDist = dist;
+        adjustColumnsRef.current(-1);
+      } else if (ratio <= 1 / TOUCH_RATIO_STEP) {
+        touchStartDist = dist;
+        adjustColumnsRef.current(1);
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        touchStartDist = null;
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    el.addEventListener("gesturestart", handleGesture, { passive: false });
+    el.addEventListener("gesturechange", handleGesture, { passive: false });
+    el.addEventListener("touchstart", handleTouchStart, { passive: true });
+    el.addEventListener("touchmove", handleTouchMove, { passive: false });
+    el.addEventListener("touchend", handleTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", handleTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener("wheel", handleWheel);
+      el.removeEventListener("gesturestart", handleGesture);
+      el.removeEventListener("gesturechange", handleGesture);
+      el.removeEventListener("touchstart", handleTouchStart);
+      el.removeEventListener("touchmove", handleTouchMove);
+      el.removeEventListener("touchend", handleTouchEnd);
+      el.removeEventListener("touchcancel", handleTouchEnd);
+    };
+  }, [activeItemIdParam]);
 
   const { data: collections, isLoading: isLoadingCollections } =
     useUserCollections();
@@ -174,9 +505,8 @@ export default function Gallery() {
         handleSelectSubCollection(subId);
         return;
       }
-      setSearchQuery("");
-      setActiveTag(null);
-      setActivePersonId(null);
+      setActiveTags([]);
+      setActivePersonIds([]);
       navigate(`/gallery/${collectionId}?sub=${encodeURIComponent(subId)}`);
     },
     [activeCollectionId, handleSelectSubCollection, navigate],
@@ -400,8 +730,73 @@ export default function Gallery() {
   const isLoadingFeed =
     isLoadingCollections || (!!activeCollectionId && isLoadingCollection);
 
+  // Progressive infinite scroll: render in batches so large collections don't
+  // decode dozens of videos/images at once, and distribute round-robin into
+  // explicit columns so appending a batch never reflows existing cards.
+  const feedScopeKey = [
+    activeCollectionId ?? "",
+    activeSubCollectionId ?? "",
+    sort,
+    activeTags.join("\0"),
+    activePersonIds.join("\0"),
+  ].join("|");
+
+  const [pagination, setPagination] = useState({
+    scopeKey: "",
+    count: INITIAL_BATCH_SIZE,
+  });
+
+  const baseVisibleCount =
+    pagination.scopeKey === feedScopeKey
+      ? pagination.count
+      : INITIAL_BATCH_SIZE;
+
+  const visibleCount = Math.min(
+    filteredItems.length,
+    Math.max(baseVisibleCount, activeItemIndex >= 0 ? activeItemIndex + 4 : 0),
+  );
+  const hasMoreItems = visibleCount < filteredItems.length;
+  const remainingCount = filteredItems.length - visibleCount;
+
+  const loadMoreItems = useCallback(() => {
+    setPagination((prev) => {
+      const current =
+        prev.scopeKey === feedScopeKey ? prev.count : INITIAL_BATCH_SIZE;
+      return {
+        scopeKey: feedScopeKey,
+        count: Math.min(filteredItems.length, current + BATCH_INCREMENT),
+      };
+    });
+  }, [feedScopeKey, filteredItems.length]);
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMoreItems || isLoadingFeed) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMoreItems();
+        }
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMoreItems, isLoadingFeed, loadMoreItems]);
+
+  const masonryColumns = useMemo(() => {
+    const cols: GalleryItem[][] = Array.from({ length: columnCount }, () => []);
+    const slice = filteredItems.slice(0, visibleCount);
+    for (let i = 0; i < slice.length; i++) {
+      cols[i % columnCount]!.push(slice[i]!);
+    }
+    return cols;
+  }, [filteredItems, visibleCount, columnCount]);
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="min-h-dvh bg-background text-foreground flex">
       <GallerySidebar
         collections={collections ?? []}
         activeCollectionId={activeCollectionId}
@@ -448,9 +843,12 @@ export default function Gallery() {
           isLoading={isLoadingFeed}
         />
 
-        <main className="flex-1 px-5 md:px-8 pb-16 pt-2">
+        <main
+          ref={feedMainRef}
+          className="flex-1 px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2"
+        >
           {isLoadingFeed ? (
-            <GallerySkeleton />
+            <GallerySkeleton columnCount={columnCount} />
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-28 text-center">
               <p className="text-sm font-medium text-foreground">
@@ -481,19 +879,66 @@ export default function Gallery() {
               )}
             </div>
           ) : (
-            <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
-              {filteredItems.map((item) => (
-                <GalleryCard
-                  key={`${item.subCollection?.id ?? "root"}:${item.id}`}
-                  item={item}
-                  owner={getItemAuthor(item)}
-                  isBookmarked={isBookmarked(item.id)}
-                  isBookmarkPending={pendingIds.has(item.id)}
-                  onToggleBookmark={toggleBookmark}
-                  onSelect={handleSelectItem}
-                />
-              ))}
-            </div>
+            <>
+              <LayoutGroup id="gallery-feed">
+                <div
+                  className={cn(
+                    "grid items-start",
+                    columnCount >= 6 ? "gap-3" : "gap-4",
+                  )}
+                  style={{
+                    gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {masonryColumns.map((colItems, colIdx) => (
+                    <div key={colIdx} className="flex flex-col min-w-0">
+                      {colItems.map((item) => {
+                        const cardKey = `${activeCollectionId ?? "none"}:${item.subCollection?.id ?? "root"}:${item.id}`;
+                        return (
+                          <motion.div
+                            key={cardKey}
+                            layout={!prefersReducedMotion}
+                            layoutId={
+                              prefersReducedMotion ? undefined : cardKey
+                            }
+                            transition={{
+                              layout: {
+                                duration: 0.28,
+                                ease: [0.77, 0, 0.175, 1],
+                              },
+                            }}
+                          >
+                            <GalleryCard
+                              item={item}
+                              owner={getItemAuthor(item)}
+                              isBookmarked={isBookmarked(item.id)}
+                              isBookmarkPending={pendingIds.has(item.id)}
+                              onToggleBookmark={toggleBookmark}
+                              onSelect={handleSelectItem}
+                            />
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </LayoutGroup>
+
+              {hasMoreItems && (
+                <div
+                  ref={sentinelRef}
+                  className="flex items-center justify-center pt-6 pb-2"
+                >
+                  <button
+                    type="button"
+                    onClick={loadMoreItems}
+                    className="rounded-full bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer"
+                  >
+                    Load more ({remainingCount} remaining)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>
@@ -518,13 +963,30 @@ export default function Gallery() {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {columnHudLabel && (
+          <motion.div
+            key="gallery-column-hud"
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-40 rounded-full bg-zinc-900/90 dark:bg-zinc-100/95 text-white dark:text-zinc-950 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium tabular-nums shadow-lg ring-1 ring-white/10 dark:ring-black/10"
+          >
+            {columnHudLabel}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <ShortcutsDialog />
       <SmoothCursor />
     </div>
   );
 }
 
-function GallerySkeleton() {
+function GallerySkeleton({ columnCount }: { columnCount: number }) {
   const heights = [
     "h-56",
     "h-72",
@@ -534,14 +996,32 @@ function GallerySkeleton() {
     "h-80",
     "h-48",
     "h-60",
+    "h-56",
+    "h-64",
+    "h-48",
+    "h-72",
+    "h-52",
+    "h-60",
   ];
   return (
-    <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
-      {heights.map((h, i) => (
-        <div
-          key={i}
-          className={`mb-4 break-inside-avoid rounded-2xl bg-muted/60 animate-pulse ${h}`}
-        />
+    <div
+      className={cn("grid items-start", columnCount >= 6 ? "gap-3" : "gap-4")}
+      style={{
+        gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+      }}
+    >
+      {Array.from({ length: columnCount }, (_, colIdx) => (
+        <div key={colIdx} className="flex flex-col gap-4 min-w-0">
+          {[0, 1].map((rowIdx) => {
+            const h = heights[(colIdx * 2 + rowIdx) % heights.length];
+            return (
+              <div
+                key={rowIdx}
+                className={`rounded-2xl bg-muted/60 animate-pulse ${h}`}
+              />
+            );
+          })}
+        </div>
       ))}
     </div>
   );
