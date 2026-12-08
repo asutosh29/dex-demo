@@ -10,6 +10,11 @@ import { resolvePlayableVideoUrl, type GalleryItem } from "./types";
 const RICH_MEDIA_URL_REGEX =
   /^https?:\/\/(?:www\.|mobile\.)?(?:(?:x|twitter)\.com\/[^/?#]+\/status\/\d+|recent\.design\/i\/[a-z0-9]+)/i;
 
+// YouTube's hqdefault (480x360) and sddefault (640x480) are 4:3 with black
+// letterbox bars baked into top & bottom of 16:9 videos.
+const YOUTUBE_LETTERBOX_THUMB_REGEX =
+  /^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:hq|sd)default\.(?:jpg|webp)/i;
+
 interface GalleryCardProps {
   item: GalleryItem;
   owner?: {
@@ -96,6 +101,9 @@ export const GalleryCard = memo(function GalleryCard({
     : undefined;
   const posterUrl = richMedia?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
+  const isYouTubeLetterbox = Boolean(
+    posterUrl && YOUTUBE_LETTERBOX_THUMB_REGEX.test(posterUrl),
+  );
   const domain = getDomainFromUrl(item.url);
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
@@ -164,14 +172,22 @@ export const GalleryCard = memo(function GalleryCard({
             />
           </div>
         ) : hasImage ? (
-          <div className="relative w-full overflow-hidden bg-muted/60">
+          <div
+            className={cn(
+              "relative w-full overflow-hidden bg-muted/60",
+              isYouTubeLetterbox && "aspect-video",
+            )}
+          >
             <img
               src={posterUrl!}
               alt={item.title || domain}
               loading="lazy"
               decoding="async"
               onError={() => setImageFailed(true)}
-              className="block w-full h-auto object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none"
+              className={cn(
+                "block object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none",
+                isYouTubeLetterbox ? "size-full" : "w-full h-auto",
+              )}
             />
             {/* Subtle inner ring so light-background images stay distinct on light mode */}
             <div

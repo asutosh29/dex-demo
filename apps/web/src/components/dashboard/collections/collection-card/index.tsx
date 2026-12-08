@@ -25,6 +25,11 @@ const PreviewDialog = lazy(() => import("./preview-dialog"));
 const RICH_MEDIA_URL_REGEX =
   /^https?:\/\/(?:www\.|mobile\.)?(?:(?:x|twitter)\.com\/[^/?#]+\/status\/\d+|recent\.design\/i\/[a-z0-9]+)/i;
 
+// YouTube's hqdefault (480x360) and sddefault (640x480) are 4:3 with 12.5% black
+// letterbox bars baked into top & bottom of 16:9 videos.
+const YOUTUBE_LETTERBOX_THUMB_REGEX =
+  /^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:hq|sd)default\.(?:jpg|webp)/i;
+
 export type { CollectionItem };
 
 interface CollectionCardProps {
@@ -63,6 +68,9 @@ export const CollectionCard = memo(function CollectionCard({
     : undefined;
   const posterUrl = richMedia?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
+  const isYouTubeLetterbox = Boolean(
+    posterUrl && YOUTUBE_LETTERBOX_THUMB_REGEX.test(posterUrl),
+  );
   const hasVisual = Boolean(videoUrl || hasImage);
   const domain = getDomainFromUrl(item.url);
 
@@ -122,7 +130,12 @@ export const CollectionCard = memo(function CollectionCard({
               alt={item.title || domain}
               loading="lazy"
               onError={() => setImageFailed(true)}
-              className="block size-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03] motion-reduce:transition-none"
+              className={cn(
+                "block size-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                isYouTubeLetterbox
+                  ? "scale-[1.35] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.38]"
+                  : "[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]",
+              )}
             />
             <div
               className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/8 dark:ring-white/10"

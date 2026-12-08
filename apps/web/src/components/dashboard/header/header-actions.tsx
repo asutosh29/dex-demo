@@ -47,6 +47,7 @@ export const HeaderActions = () => {
 
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
+      <InboxButton />
       <Link
         to={galleryHref}
         title="Open Gallery (G)"
@@ -61,7 +62,6 @@ export const HeaderActions = () => {
           G
         </kbd>
       </Link>
-      <InboxButton />
       <GallerySearch
         collections={collections ?? []}
         activeCollectionId={collectionId}
