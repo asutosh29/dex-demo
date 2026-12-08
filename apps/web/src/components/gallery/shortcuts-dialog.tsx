@@ -45,6 +45,7 @@ const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
         keys: [MOD, "V"],
         pasteOnly: true,
       },
+      { label: "Clear all filters", keys: ["X"] },
       { label: "Previous / next item", keys: ["←", "→"] },
       { label: "Close overlay or modal", keys: ["Esc"] },
     ],
