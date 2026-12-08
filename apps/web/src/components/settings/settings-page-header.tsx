@@ -15,10 +15,10 @@ export function SettingsPageHeader({
     <div className="flex items-end justify-between gap-4">
       <div className="space-y-1">
         <div className="flex items-center gap-2">
-          <h1 className="text-3xl font-display">{title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {info}
         </div>
-        <p className="text-muted-foreground">{description}</p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       {action}
     </div>

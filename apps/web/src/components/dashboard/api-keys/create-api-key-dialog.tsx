@@ -9,6 +9,8 @@ import {
 import { CreateApiKeyForm } from "./create-api-key-form";
 import { ApiKeySuccess } from "./api-key-success";
 import type { ApiKeyMode } from "@repo/server/rbac/helpers";
+import { cn } from "@repo/ui/lib/utils";
+import { DIALOG_SURFACE } from "~/lib/ui-tokens";
 
 interface CreateApiKeyDialogProps {
   open: boolean;
@@ -42,7 +44,9 @@ export function CreateApiKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className={cn("max-h-[90vh] overflow-y-auto", DIALOG_SURFACE)}
+      >
         {result ? (
           <>
             <DialogHeader>

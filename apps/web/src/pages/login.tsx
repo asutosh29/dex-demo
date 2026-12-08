@@ -4,6 +4,8 @@ import { authClient } from "~/lib/auth-client";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatedCheck } from "@repo/ui/components/ui/animated-check";
 import { ChevronLeft } from "@repo/ui/icons";
+import { cn } from "@repo/ui/lib/utils";
+import { CARD_SURFACE } from "~/lib/ui-tokens";
 
 export default function Login() {
   const [searchParams] = useSearchParams();
@@ -23,9 +25,13 @@ export default function Login() {
   return (
     <main className="flex flex-col h-screen w-full items-center justify-center">
       <div className="absolute top-0 z-[-2] h-screen w-screen bg-background bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(255,255,255,0.15),rgba(255,255,255,0))]"></div>
-      <div className="absolute top-6 left-4 inline-flex items-center gap-2">
-        <img src="/logo.svg" className="size-6" />
-        <span className="text-lg">Dex</span>
+      <div className="absolute top-6 left-5 inline-flex items-center gap-2">
+        <img
+          src="/logo.svg"
+          alt="Dex"
+          className="size-6 invert dark:invert-0"
+        />
+        <span className="text-lg font-semibold tracking-tight">Dex</span>
       </div>
       {isWaitlisted ? (
         <WaitlistScreen
@@ -69,7 +75,7 @@ function HeroScreen({ isPending }: { isPending: boolean }) {
       <div className="space-y-2 text-center">
         <Button
           onClick={handleGoogleSignIn}
-          className="mt-8 font-medium text-base p-6"
+          className="mt-8 rounded-full font-medium text-base px-8 h-12"
           size={"lg"}
           disabled={isPending}
         >
@@ -89,11 +95,16 @@ function WaitlistScreen({ name, email }: { name: string; email: string }) {
   const navigate = useNavigate();
   return (
     <div className="max-w-xl w-full mx-auto p-8">
-      <div className="bg-card border-t rounded-2xl p-12 flex flex-col items-center text-center space-y-6 relative">
+      <div
+        className={cn(
+          "p-12 flex flex-col items-center text-center space-y-6 relative",
+          CARD_SURFACE,
+        )}
+      >
         <Button
           size={"icon"}
           variant={"ghost"}
-          className="absolute top-2 left-2 text-muted-foreground"
+          className="absolute top-3 left-3 rounded-full text-muted-foreground"
           onClick={() => {
             navigate("/");
           }}
