@@ -85,11 +85,12 @@ export const CollectionCard = memo(function CollectionCard({
           )}
           {item.subCollection && (
             <div
-              className="absolute top-2 left-2 z-10 flex items-center gap-1 rounded-full bg-background/80 backdrop-blur-sm px-2 py-0.5 text-xs font-medium"
+              title={item.subCollection.title}
+              className="absolute top-2 left-2 z-10 flex max-w-[calc(100%-3.25rem)] min-w-0 items-center gap-1 rounded-full bg-background/80 backdrop-blur-sm px-2.5 py-0.5 text-xs font-medium"
               onClick={(e) => e.stopPropagation()}
             >
-              <Hash className="h-3 w-3" />
-              {item.subCollection.title}
+              <Hash className="h-3 w-3 shrink-0" />
+              <span className="truncate">{item.subCollection.title}</span>
             </div>
           )}
           {item.image ? (

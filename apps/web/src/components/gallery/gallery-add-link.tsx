@@ -153,7 +153,7 @@ export function GalleryAddLink({
         aria-label="Add link"
         title={`Add link (${isMac ? "⌘" : "Ctrl"}+V anywhere)`}
         className={cn(
-          "h-8 rounded-full pl-2.5 pr-2 sm:pr-1.5 inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors disabled:opacity-40 disabled:pointer-events-none",
+          "h-9 md:h-8 rounded-full px-2.5 sm:pl-2.5 sm:pr-1.5 inline-flex items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer active:scale-[0.97] shrink-0 transition-[transform,background-color,color] duration-150 disabled:opacity-40 disabled:pointer-events-none",
           "bg-background/90 border border-border/80 hover:bg-zinc-100/80 dark:bg-muted/50 dark:border-white/10 dark:hover:bg-muted/80",
           className,
         )}
@@ -168,7 +168,7 @@ export function GalleryAddLink({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className="p-0 border-0 rounded-2xl ring-1 ring-black/6 dark:ring-white/10 shadow-2xl bg-popover text-popover-foreground overflow-hidden sm:max-w-md"
+          className="p-0 border-0 rounded-2xl ring-1 ring-black/6 dark:ring-white/10 shadow-2xl bg-popover text-popover-foreground overflow-hidden w-[calc(100%-2rem)] sm:max-w-md top-[10%] translate-y-0 sm:top-1/2 sm:-translate-y-1/2 max-h-[84dvh]"
         >
           <form onSubmit={handleSubmit}>
             <DialogHeader>
@@ -178,11 +178,15 @@ export function GalleryAddLink({
               <div className="flex h-12 items-center gap-2.5 px-4 border-b border-border/60">
                 <Link2 className="size-4 shrink-0 text-muted-foreground" />
                 <input
-                  type="text"
+                  type="url"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  enterKeyHint="done"
                   placeholder="Paste a URL..."
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
-                  className="placeholder:text-muted-foreground bg-transparent flex w-full h-full py-3 text-sm outline-hidden"
+                  className="placeholder:text-muted-foreground bg-transparent flex w-full h-full py-3 text-base sm:text-sm outline-hidden"
                   autoFocus
                 />
               </div>
@@ -195,27 +199,31 @@ export function GalleryAddLink({
                     Save to{" "}
                     <span className="text-foreground">{collectionTitle}</span>
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                     {subCollections.map((sub) => {
                       const isSelected = selectedSubId === sub.id;
                       return (
                         <button
                           key={sub.id}
                           type="button"
+                          title={sub.title}
                           onClick={() =>
                             setSelectedSubId(isSelected ? null : sub.id)
                           }
                           className={cn(
-                            "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                            "inline-flex max-w-full items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
                             isSelected
                               ? "bg-foreground text-background"
                               : "bg-zinc-200/65 text-zinc-700 hover:bg-zinc-200 dark:bg-muted/70 dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground",
                           )}
                         >
                           {isSelected && (
-                            <Check className="size-3" strokeWidth={2} />
+                            <Check
+                              className="size-3 shrink-0"
+                              strokeWidth={2}
+                            />
                           )}
-                          <span>{sub.title}</span>
+                          <span className="truncate">{sub.title}</span>
                         </button>
                       );
                     })}

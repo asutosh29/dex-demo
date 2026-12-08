@@ -108,7 +108,7 @@ export function GalleryItemDetail({
   return (
     <div
       className={cn(
-        "fixed inset-y-0 left-0 right-0 z-40 flex transition-[left] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+        "fixed inset-y-0 left-0 right-0 h-dvh z-40 flex transition-[left] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
         !sidebarCollapsed && "md:left-56",
       )}
       role="dialog"
@@ -168,16 +168,16 @@ export function GalleryItemDetail({
                 transition: { duration: 0.18, ease: EASE_OUT },
               }
         }
-        className="relative z-10 w-full md:w-[390px] lg:w-[420px] shrink-0 bg-background border-r border-border/60 flex flex-col h-full overflow-y-auto shadow-xl md:shadow-none"
+        className="relative z-10 w-full md:w-[390px] lg:w-[420px] shrink-0 bg-background border-r border-border/60 flex flex-col h-dvh overflow-y-auto overscroll-contain shadow-xl md:shadow-none"
       >
         {/* Top bar: Cross on left; Bookmark, Previous, Next on right */}
-        <div className="flex items-center justify-between px-6 pt-4 pb-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
+        <div className="flex items-center justify-between px-5 md:px-6 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
           <button
             type="button"
             onClick={onClose}
             aria-label="Close detail view"
             title="Close (Esc)"
-            className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+            className="size-9 md:size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
           >
             <X className="size-4" strokeWidth={1.75} />
           </button>
@@ -198,7 +198,7 @@ export function GalleryItemDetail({
               title={isBookmarked ? "Remove from Bookmark" : "Save to Bookmark"}
               aria-pressed={isBookmarked}
               className={cn(
-                "size-8 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
+                "size-9 md:size-8 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
                 isBookmarked
                   ? "bg-foreground text-background"
                   : "bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground",
@@ -218,7 +218,7 @@ export function GalleryItemDetail({
               disabled={!hasPrev}
               aria-label="Previous item"
               title="Previous item (←)"
-              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+              className="size-9 md:size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
             >
               <ArrowLeft className="size-3.5" strokeWidth={1.75} />
             </button>
@@ -229,7 +229,7 @@ export function GalleryItemDetail({
               disabled={!hasNext}
               aria-label="Next item"
               title="Next item (→)"
-              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
+              className="size-9 md:size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
             >
               <ArrowRight className="size-3.5" strokeWidth={1.75} />
             </button>
@@ -357,12 +357,12 @@ export function GalleryItemDetail({
         </div>
 
         {/* Subtle bottom external link */}
-        <div className="mt-auto px-7 py-4">
+        <div className="mt-auto px-7 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           <a
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground transition-colors py-2 px-4 text-xs font-medium"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground active:scale-[0.98] transition-[transform,background-color] duration-150 py-2.5 md:py-2 px-4 text-xs font-medium"
           >
             <span>Open {domain}</span>
             <ArrowUpRight className="size-3.5 text-muted-foreground" />

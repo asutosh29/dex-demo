@@ -49,7 +49,9 @@ export default function Gallery() {
     setActivePersonIds([]);
   }, []);
 
-  // Toggle sidebar with Cmd/Ctrl + B (desktop rail on md+, drawer below md)
+  // Keyboard shortcuts:
+  // - Cmd/Ctrl + B: toggle sidebar (desktop rail on md+, drawer below md)
+  // - X: clear all active filters (when not typing in an input or modal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -64,12 +66,38 @@ export default function Gallery() {
         } else {
           setMobileSidebarOpen((prev) => !prev);
         }
+        return;
+      }
+
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "x" &&
+        (activeTags.length > 0 || activePersonIds.length > 0)
+      ) {
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable ||
+            target.closest('[contenteditable="true"], [role="textbox"]'))
+        ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"][data-state="open"]')) {
+          return;
+        }
+        e.preventDefault();
+        handleClearFilters();
       }
     };
     document.addEventListener("keydown", handleKeyDown, { capture: true });
     return () =>
       document.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, []);
+  }, [activeTags.length, activePersonIds.length, handleClearFilters]);
 
   const { data: collections, isLoading: isLoadingCollections } =
     useUserCollections();
@@ -174,9 +202,8 @@ export default function Gallery() {
         handleSelectSubCollection(subId);
         return;
       }
-      setSearchQuery("");
-      setActiveTag(null);
-      setActivePersonId(null);
+      setActiveTags([]);
+      setActivePersonIds([]);
       navigate(`/gallery/${collectionId}?sub=${encodeURIComponent(subId)}`);
     },
     [activeCollectionId, handleSelectSubCollection, navigate],
@@ -401,7 +428,7 @@ export default function Gallery() {
     isLoadingCollections || (!!activeCollectionId && isLoadingCollection);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="min-h-dvh bg-background text-foreground flex">
       <GallerySidebar
         collections={collections ?? []}
         activeCollectionId={activeCollectionId}
@@ -448,7 +475,7 @@ export default function Gallery() {
           isLoading={isLoadingFeed}
         />
 
-        <main className="flex-1 px-5 md:px-8 pb-16 pt-2">
+        <main className="flex-1 px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2">
           {isLoadingFeed ? (
             <GallerySkeleton />
           ) : filteredItems.length === 0 ? (

@@ -34,6 +34,7 @@ const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
     title: "Gallery & Items",
     items: [
       { label: "Paste URL anywhere to save", keys: [MOD, "V"] },
+      { label: "Clear all filters", keys: ["X"] },
       { label: "Previous / next item", keys: ["←", "→"] },
       { label: "Close overlay or modal", keys: ["Esc"] },
     ],

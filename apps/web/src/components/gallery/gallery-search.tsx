@@ -347,7 +347,7 @@ export function GallerySearch({
         aria-label="Search Dex"
         data-tour={dataTour}
         className={cn(
-          "h-8 rounded-full pl-2.5 pr-2 sm:pr-1.5 inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer transition-colors",
+          "h-9 md:h-8 rounded-full px-2.5 sm:pl-2.5 sm:pr-1.5 inline-flex items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer active:scale-[0.97] transition-[transform,background-color,color] duration-150",
           "bg-background/90 border border-border/80 hover:bg-zinc-100/80 dark:bg-muted/50 dark:border-white/10 dark:hover:bg-muted/80",
           className,
         )}
@@ -362,7 +362,10 @@ export function GallerySearch({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className={cn("p-0 gap-0 overflow-hidden max-w-xl", DIALOG_SURFACE)}
+          className={cn(
+            "p-0 gap-0 overflow-hidden w-[calc(100%-2rem)] sm:max-w-xl top-[8%] translate-y-0 sm:top-1/2 sm:-translate-y-1/2 max-h-[84dvh]",
+            DIALOG_SURFACE,
+          )}
         >
           <DialogHeader className="sr-only">
             <DialogTitle>Command Palette</DialogTitle>
@@ -379,12 +382,13 @@ export function GallerySearch({
             <CommandInput
               value={query}
               onValueChange={setQuery}
+              enterKeyHint="search"
               placeholder={
                 scope === "current" && activeCollectionTitle
                   ? `Search in ${activeCollectionTitle}...`
                   : "Jump to a collection or search items..."
               }
-              className="h-12 text-sm"
+              className="h-12 text-base sm:text-sm"
             />
 
             {activeCollectionId && activeCollectionTitle && (
@@ -427,7 +431,7 @@ export function GallerySearch({
               </div>
             )}
 
-            <CommandList className="max-h-[400px] min-h-[260px] scroll-py-2">
+            <CommandList className="max-h-[400px] min-h-[260px] scroll-py-2 overscroll-contain">
               {showEmpty && (
                 <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                   <SearchIcon className="size-8 text-muted-foreground/40 mb-2.5" />
@@ -654,7 +658,7 @@ export function GallerySearch({
               )}
             </CommandList>
 
-            <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-t border-border/50 bg-muted/20 text-[11px] text-muted-foreground">
+            <div className="hidden sm:flex items-center justify-between gap-3 px-3.5 py-2 border-t border-border/50 bg-muted/20 text-[11px] text-muted-foreground">
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1">
                   <kbd className={FOOTER_KEYCAP_CLASS}>↑</kbd>

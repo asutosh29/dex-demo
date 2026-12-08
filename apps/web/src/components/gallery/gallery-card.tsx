@@ -127,7 +127,7 @@ export const GalleryCard = memo(function GalleryCard({
             />
           </div>
         ) : (
-          <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 group-hover:bg-muted">
+          <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-muted">
             <div className="space-y-2">
               {(item.subCollection?.title || collectionLabel) && (
                 <span className="inline-block text-[11px] font-medium text-muted-foreground">
@@ -229,7 +229,7 @@ export const GalleryCard = memo(function GalleryCard({
         aria-label={`Open ${item.title || domain}`}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "absolute bottom-3 right-3 z-10 size-8 rounded-full flex items-center justify-center",
+          "absolute bottom-3 right-3 z-10 size-9 md:size-8 rounded-full flex items-center justify-center [-webkit-touch-callout:none]",
           "bg-neutral-800/45 hover:bg-neutral-800/65 text-white ring-1 ring-inset ring-white/15 backdrop-blur-md",
           "transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
           "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95] motion-reduce:transition-none",
