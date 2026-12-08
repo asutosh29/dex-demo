@@ -56,11 +56,13 @@ export function GalleryItemDetail({
   const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
   const [failedFaviconId, setFailedFaviconId] = useState<string | null>(null);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [loadedIframeId, setLoadedIframeId] = useState<string | null>(null);
   const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
 
   const imageFailed = failedImageId === item.id;
   const videoFailed = failedVideoId === item.id;
   const faviconFailed = failedFaviconId === item.id;
+  const iframeLoaded = loadedIframeId === item.id;
   const avatarFailed =
     Boolean(owner?.image) && failedAvatarUrl === owner?.image;
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
@@ -86,6 +88,12 @@ export function GalleryItemDetail({
       { staleTime: 5 * 60 * 1000 },
     );
 
+  const { data: canIframe, isLoading: isLoadingCanIframe } =
+    trpc.ogp.canIframe.useQuery(
+      { url: item.url },
+      { staleTime: 5 * 60 * 1000 },
+    );
+
   const domain = getDomainFromUrl(item.url);
   const createdDate = new Date(item.createdAt);
   const relativeTime = Number.isNaN(createdDate.getTime())
@@ -104,6 +112,7 @@ export function GalleryItemDetail({
     : undefined;
   const posterUrl = oembedData?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
+  const showIframe = Boolean(canIframe) && !videoUrl && !oembedData?.html;
 
   return (
     <div
@@ -291,6 +300,26 @@ export function GalleryItemDetail({
               className="w-full rounded-xl border border-border/60 bg-black"
             />
           </div>
+        ) : showIframe ? (
+          <div className="md:hidden px-5 pb-6">
+            <div className="relative w-full h-[52dvh] rounded-xl overflow-hidden border border-border/60 bg-background">
+              {!iframeLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-muted/40 pointer-events-none">
+                  <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                </div>
+              )}
+              <iframe
+                key={item.id}
+                src={item.url}
+                title={item.title || domain}
+                onLoad={() => setLoadedIframeId(item.id)}
+                className={cn(
+                  "w-full h-full border-0 bg-white transition-opacity duration-200",
+                  iframeLoaded ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </div>
+          </div>
         ) : (
           hasImage && (
             <div className="md:hidden px-7 pb-6">
@@ -373,7 +402,10 @@ export function GalleryItemDetail({
       {/* Right canvas with elevated preview */}
       <div
         onClick={onClose}
-        className="hidden md:flex flex-1 relative z-10 items-center justify-center p-10 lg:p-16 overflow-auto cursor-pointer"
+        className={cn(
+          "hidden md:flex flex-1 relative z-10 items-center justify-center overflow-auto cursor-pointer",
+          showIframe ? "p-6 lg:p-10" : "p-10 lg:p-16",
+        )}
       >
         <motion.div
           initial={
@@ -399,9 +431,12 @@ export function GalleryItemDetail({
                 }
           }
           onClick={(e) => e.stopPropagation()}
-          className="relative z-10 cursor-default max-w-4xl w-full flex items-center justify-center"
+          className={cn(
+            "relative z-10 cursor-default w-full flex items-center justify-center",
+            showIframe ? "max-w-5xl h-[86vh]" : "max-w-4xl",
+          )}
         >
-          {isLoadingEmbed && !hasImage && !videoUrl ? (
+          {(isLoadingEmbed || isLoadingCanIframe) && !hasImage && !videoUrl ? (
             <div className="size-24 rounded-2xl bg-card border border-border/60 shadow-xl flex items-center justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
             </div>
@@ -424,6 +459,33 @@ export function GalleryItemDetail({
               <OEmbedViewer
                 html={oembedData.html as string}
                 className="max-h-full"
+              />
+            </div>
+          ) : showIframe ? (
+            <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-background">
+              {!iframeLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-card/90 pointer-events-none z-10">
+                  {hasImage ? (
+                    <img
+                      src={posterUrl!}
+                      alt={item.title || domain}
+                      className="w-full h-full object-contain opacity-40"
+                    />
+                  ) : null}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                  </div>
+                </div>
+              )}
+              <iframe
+                key={item.id}
+                src={item.url}
+                title={item.title || domain}
+                onLoad={() => setLoadedIframeId(item.id)}
+                className={cn(
+                  "w-full h-full border-0 bg-white transition-opacity duration-200",
+                  iframeLoaded ? "opacity-100" : "opacity-0",
+                )}
               />
             </div>
           ) : hasImage ? (
