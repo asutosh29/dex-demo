@@ -22,14 +22,25 @@ import {
   Folder,
   FolderOpen,
   Globe,
+  LayoutGrid,
   Loader2,
+  MessageSquare,
+  Moon,
   SearchIcon,
+  Settings,
+  Sun,
   Users,
 } from "@repo/ui/icons";
 import { useDebounce } from "@repo/ui/hooks/use-debounce";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
+import { useTheme } from "~/components/providers/theme-provider";
+import {
+  DIALOG_SURFACE,
+  FOOTER_KEYCAP_CLASS,
+  KEYCAP_CLASS,
+} from "~/lib/ui-tokens";
 import {
   isBookmarkCollectionTitle,
   type GalleryCollection,
@@ -42,6 +53,8 @@ interface GallerySearchProps {
   activeCollectionId?: string;
   activeCollectionTitle?: string;
   activeSubCollectionId?: string | null;
+  basePath?: "/gallery" | "/dashboard";
+  dataTour?: string;
   onSelectCollection?: (collectionId: string) => void;
   onSelectSubCollection?: (
     collectionId: string,
@@ -53,12 +66,6 @@ interface GallerySearchProps {
 const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-
-const KEYCAP_CLASS =
-  "inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1.5 font-sans text-[11px] font-medium leading-none select-none bg-zinc-100 text-zinc-600 border border-zinc-200/90 shadow-[0_1px_0_rgba(0,0,0,0.08)] dark:bg-zinc-800/90 dark:text-zinc-300 dark:border-white/10 dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]";
-
-const FOOTER_KEYCAP_CLASS =
-  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] px-1 font-sans text-[10px] font-medium leading-none select-none bg-zinc-200/70 text-muted-foreground dark:bg-muted dark:text-muted-foreground";
 
 function scoreMatch(text: string, query: string): number {
   const hay = text.toLowerCase();
@@ -76,11 +83,14 @@ export function GallerySearch({
   activeCollectionId,
   activeCollectionTitle,
   activeSubCollectionId,
+  basePath = "/gallery",
+  dataTour,
   onSelectCollection,
   onSelectSubCollection,
   className,
 }: GallerySearchProps) {
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<"all" | "current">("all");
@@ -230,7 +240,7 @@ export function GallerySearch({
     if (onSelectCollection) {
       onSelectCollection(collectionId);
     } else {
-      navigate(`/gallery/${collectionId}`);
+      navigate(`${basePath}/${collectionId}`);
     }
   };
 
@@ -244,7 +254,7 @@ export function GallerySearch({
       onSelectSubCollection(parentId, subCollectionId);
     } else {
       navigate(
-        `/gallery/${parentId}?sub=${encodeURIComponent(subCollectionId)}`,
+        `${basePath}/${parentId}?sub=${encodeURIComponent(subCollectionId)}`,
       );
     }
   };
@@ -265,22 +275,69 @@ export function GallerySearch({
         params.set("sub", item.subCollectionId);
       }
       params.set("item", item.id);
-      navigate(`/gallery/${targetCollectionId}?${params.toString()}`);
+      navigate(`${basePath}/${targetCollectionId}?${params.toString()}`);
     } else {
       window.open(item.url, "_blank", "noopener,noreferrer");
     }
   };
 
+  const quickActions = useMemo(() => {
+    const isDark = theme === "dark";
+    const allActions = [
+      {
+        id: "new-chat",
+        label: "New Chat",
+        keywords: "chat assistant ai ask",
+        icon: MessageSquare,
+        run: () => navigate("/chat"),
+      },
+      {
+        id: "open-gallery",
+        label: basePath === "/gallery" ? "Dashboard Home" : "Gallery View",
+        keywords:
+          basePath === "/gallery" ? "dashboard home" : "gallery feed visual",
+        icon: LayoutGrid,
+        run: () =>
+          navigate(basePath === "/gallery" ? "/dashboard" : "/gallery"),
+      },
+      {
+        id: "settings",
+        label: "Settings & MCP",
+        keywords: "settings mcp api keys model keys preferences",
+        icon: Settings,
+        run: () => navigate("/settings/mcp"),
+      },
+      {
+        id: "toggle-theme",
+        label: isDark ? "Switch to Light Mode" : "Switch to Dark Mode",
+        keywords: "theme dark light appearance mode",
+        icon: isDark ? Sun : Moon,
+        run: () => setTheme(isDark ? "light" : "dark"),
+      },
+    ];
+
+    if (!trimmedQuery) {
+      return allActions;
+    }
+
+    return allActions.filter(
+      (action) =>
+        scoreMatch(`${action.label} ${action.keywords}`, trimmedQuery) > 0,
+    );
+  }, [theme, setTheme, navigate, basePath, trimmedQuery]);
+
   const itemResults = trimmedQuery.length > 0 ? (results ?? []) : [];
   const hasCollections = matchingCollections.length > 0;
   const hasSubCollections = matchingSubCollections.length > 0;
   const hasItems = itemResults.length > 0;
+  const hasActions = quickActions.length > 0;
   const showEmpty =
     trimmedQuery.length > 0 &&
     !isLoading &&
     !hasCollections &&
     !hasSubCollections &&
-    !hasItems;
+    !hasItems &&
+    !hasActions;
 
   return (
     <>
@@ -288,6 +345,7 @@ export function GallerySearch({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search Dex"
+        data-tour={dataTour}
         className={cn(
           "h-8 rounded-full pl-2.5 pr-2 sm:pr-1.5 inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer transition-colors",
           "bg-background/90 border border-border/80 hover:bg-zinc-100/80 dark:bg-muted/50 dark:border-white/10 dark:hover:bg-muted/80",
@@ -304,7 +362,7 @@ export function GallerySearch({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className="p-0 gap-0 border-0 rounded-2xl ring-1 ring-black/6 dark:ring-white/10 shadow-2xl bg-popover text-popover-foreground overflow-hidden max-w-xl"
+          className={cn("p-0 gap-0 overflow-hidden max-w-xl", DIALOG_SURFACE)}
         >
           <DialogHeader className="sr-only">
             <DialogTitle>Command Palette</DialogTitle>
@@ -560,6 +618,39 @@ export function GallerySearch({
                     );
                   })}
                 </CommandGroup>
+              )}
+
+              {hasActions && (
+                <>
+                  {(hasCollections || hasSubCollections || hasItems) && (
+                    <CommandSeparator className="my-1 bg-border/50" />
+                  )}
+                  <CommandGroup heading="Quick Actions">
+                    {quickActions.map((action) => {
+                      const Icon = action.icon;
+                      return (
+                        <CommandItem
+                          key={action.id}
+                          value={`action:${action.id}`}
+                          onSelect={() => {
+                            setOpen(false);
+                            setQuery("");
+                            action.run();
+                          }}
+                          className="group rounded-xl px-2.5 py-2 cursor-pointer data-[selected=true]:bg-zinc-200/70 dark:data-[selected=true]:bg-muted/80 data-[selected=true]:text-foreground"
+                        >
+                          <span className="size-7 rounded-lg bg-zinc-200/60 dark:bg-muted/70 flex items-center justify-center shrink-0 text-muted-foreground group-data-[selected=true]:text-foreground">
+                            <Icon className="size-3.5" />
+                          </span>
+                          <span className="flex-1 min-w-0 truncate text-[13.5px] font-medium">
+                            {action.label}
+                          </span>
+                          <CornerDownLeft className="size-3.5 text-muted-foreground/70 opacity-0 group-data-[selected=true]:opacity-100 transition-opacity" />
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </>
               )}
             </CommandList>
 
