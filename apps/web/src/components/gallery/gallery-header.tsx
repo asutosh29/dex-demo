@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Check,
   ChevronDown,
+  Download,
   LogOut,
   Menu,
   PanelLeft,
@@ -20,6 +21,7 @@ import {
 } from "@repo/ui/components/ui/dropdown-menu";
 import { cn } from "@repo/ui/lib/utils";
 import { authClient } from "~/lib/auth-client";
+import { useInstallPrompt } from "~/lib/hooks/use-install-prompt";
 import {
   CONTROL_SURFACE,
   KEYCAP_CLASS,
@@ -92,6 +94,7 @@ export const GalleryHeader = memo(function GalleryHeader({
   isLoading,
 }: GalleryHeaderProps) {
   const navigate = useNavigate();
+  const { canInstall, promptInstall } = useInstallPrompt();
   const { data: session } = authClient.useSession();
   const userImage = session?.user?.image;
   const userName = session?.user?.name;
@@ -295,6 +298,15 @@ export const GalleryHeader = memo(function GalleryHeader({
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator className="bg-border/60" />
                 </>
+              )}
+              {canInstall && (
+                <DropdownMenuItem
+                  onClick={() => void promptInstall()}
+                  className="cursor-pointer rounded-lg text-xs gap-2"
+                >
+                  <Download className="size-3.5 text-muted-foreground" />
+                  <span>Install app</span>
+                </DropdownMenuItem>
               )}
               <DropdownMenuItem
                 onClick={() => navigate("/settings/mcp")}
