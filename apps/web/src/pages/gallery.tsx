@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AnimatePresence } from "motion/react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
@@ -21,8 +28,41 @@ import type {
 
 const INITIAL_BATCH_SIZE = 16;
 const BATCH_INCREMENT = 16;
+const MIN_COLUMNS = 1;
+const MAX_COLUMNS = 7;
+const COLUMNS_STORAGE_KEY = "dex:gallery-columns";
 
-function getColumnCount(): number {
+function clampColumns(value: number): number {
+  return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(value)));
+}
+
+function readStoredColumns(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return null;
+    return clampColumns(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredColumns(value: number | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(COLUMNS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(COLUMNS_STORAGE_KEY, String(value));
+    }
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function getResponsiveColumnCount(): number {
   if (typeof window === "undefined") return 4;
   if (window.matchMedia("(min-width: 1280px)").matches) return 4;
   if (window.matchMedia("(min-width: 1024px)").matches) return 3;
@@ -30,8 +70,8 @@ function getColumnCount(): number {
   return 1;
 }
 
-function useColumnCount(): number {
-  const [cols, setCols] = useState(getColumnCount);
+function useResponsiveColumnCount(): number {
+  const [cols, setCols] = useState(getResponsiveColumnCount);
 
   useEffect(() => {
     const queries = [
@@ -39,7 +79,7 @@ function useColumnCount(): number {
       window.matchMedia("(min-width: 1024px)"),
       window.matchMedia("(min-width: 640px)"),
     ];
-    const update = () => setCols(getColumnCount());
+    const update = () => setCols(getResponsiveColumnCount());
     for (const mq of queries) {
       mq.addEventListener("change", update);
     }
@@ -64,6 +104,75 @@ export default function Gallery() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  const responsiveColumnCount = useResponsiveColumnCount();
+  const [customColumns, setCustomColumns] = useState<number | null>(
+    readStoredColumns,
+  );
+  const columnCount = customColumns ?? responsiveColumnCount;
+  const [columnHudLabel, setColumnHudLabel] = useState<string | null>(null);
+  const columnHudTimerRef = useRef<number | null>(null);
+
+  const showColumnHud = useCallback((label: string) => {
+    setColumnHudLabel(label);
+    if (columnHudTimerRef.current !== null) {
+      window.clearTimeout(columnHudTimerRef.current);
+    }
+    columnHudTimerRef.current = window.setTimeout(() => {
+      setColumnHudLabel(null);
+      columnHudTimerRef.current = null;
+    }, 1200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (columnHudTimerRef.current !== null) {
+        window.clearTimeout(columnHudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const setColumnsDirectly = useCallback(
+    (nextRaw: number) => {
+      const next = clampColumns(nextRaw);
+      setCustomColumns(next);
+      writeStoredColumns(next);
+      showColumnHud(`${next} ${next === 1 ? "column" : "columns"}`);
+    },
+    [showColumnHud],
+  );
+
+  const adjustColumns = useCallback(
+    (delta: 1 | -1) => {
+      setColumnsDirectly(columnCount + delta);
+    },
+    [columnCount, setColumnsDirectly],
+  );
+
+  const adjustColumnsRef = useRef(adjustColumns);
+  adjustColumnsRef.current = adjustColumns;
+
+  const columnCountRef = useRef(columnCount);
+  columnCountRef.current = columnCount;
+
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const prefersReducedMotionRef = useRef(prefersReducedMotion);
+  prefersReducedMotionRef.current = prefersReducedMotion;
+
+  const feedMainRef = useRef<HTMLElement | null>(null);
+  const gridWrapperRef = useRef<HTMLDivElement | null>(null);
+  const gridScale = useMotionValue(1);
+  const gridTransform = useTransform(gridScale, (s) =>
+    Math.abs(s - 1) < 0.0005 ? "none" : `scale(${s.toFixed(4)})`,
+  );
+
+  const resetColumns = useCallback(() => {
+    setCustomColumns(null);
+    writeStoredColumns(null);
+    showColumnHud(
+      `Auto · ${responsiveColumnCount} ${responsiveColumnCount === 1 ? "column" : "columns"}`,
+    );
+  }, [responsiveColumnCount, showColumnHud]);
+
   const handleToggleTag = useCallback((tag: string) => {
     setActiveTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
@@ -83,8 +192,13 @@ export default function Gallery() {
     setActivePersonIds([]);
   }, []);
 
+  const activeItemIdParam = searchParams.get("item");
+
   // Keyboard shortcuts:
   // - Cmd/Ctrl + B: toggle sidebar (desktop rail on md+, drawer below md)
+  // - Cmd/Ctrl + Shift + 1–7: set gallery columns directly (1–7)
+  // - Cmd/Ctrl + Shift + '+' / '-': increase / decrease gallery columns (1–7)
+  // - Cmd/Ctrl + Shift + 0: reset gallery columns to responsive default
   // - X: clear all active filters (when not typing in an input or modal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -101,6 +215,50 @@ export default function Gallery() {
           setMobileSidebarOpen((prev) => !prev);
         }
         return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
+        const digitMatch = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+        const directColumn = digitMatch
+          ? Number.parseInt(digitMatch[1]!, 10)
+          : /^[1-7]$/.test(e.key)
+            ? Number.parseInt(e.key, 10)
+            : null;
+        const isIncrease =
+          e.key === "+" ||
+          e.key === "=" ||
+          e.code === "Equal" ||
+          e.code === "NumpadAdd";
+        const isDecrease =
+          e.key === "-" ||
+          e.key === "_" ||
+          e.code === "Minus" ||
+          e.code === "NumpadSubtract";
+        const isReset =
+          e.code === "Digit0" ||
+          e.code === "Numpad0" ||
+          e.key === "0" ||
+          e.key === ")";
+
+        if (directColumn !== null || isIncrease || isDecrease || isReset) {
+          if (
+            activeItemIdParam ||
+            document.querySelector('[role="dialog"][data-state="open"]')
+          ) {
+            return;
+          }
+          e.preventDefault();
+          if (directColumn !== null) {
+            setColumnsDirectly(directColumn);
+          } else if (isIncrease) {
+            adjustColumns(1);
+          } else if (isDecrease) {
+            adjustColumns(-1);
+          } else {
+            resetColumns();
+          }
+          return;
+        }
       }
 
       if (
@@ -131,7 +289,180 @@ export default function Gallery() {
     document.addEventListener("keydown", handleKeyDown, { capture: true });
     return () =>
       document.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [activeTags.length, activePersonIds.length, handleClearFilters]);
+  }, [
+    activeItemIdParam,
+    activeTags.length,
+    activePersonIds.length,
+    adjustColumns,
+    handleClearFilters,
+    resetColumns,
+    setColumnsDirectly,
+  ]);
+
+  // Pinch-in / pinch-out on the gallery feed to change column count:
+  // - Trackpad pinch fires `wheel` with `ctrlKey: true` (deltaY > 0 = pinch in = more cols)
+  // - Touchscreens fire 2-finger `touchstart`/`touchmove` (closer = pinch in = more cols)
+  useEffect(() => {
+    const el = feedMainRef.current;
+    if (!el) return;
+
+    const WHEEL_THRESHOLD = 40;
+    const WHEEL_RESET_MS = 250;
+    const WHEEL_COOLDOWN_MS = 180;
+    const TOUCH_RATIO_STEP = 1.22;
+    const EASE_IN_OUT: [number, number, number, number] = [0.77, 0, 0.175, 1];
+
+    let wheelAccum = 0;
+    let lastWheelAt = 0;
+    let wheelCooldownUntil = 0;
+    let touchStartDist: number | null = null;
+    let activeAnim: ReturnType<typeof animate> | null = null;
+
+    const isOverlayOpen = () =>
+      Boolean(
+        activeItemIdParam ||
+        document.querySelector('[role="dialog"][data-state="open"]'),
+      );
+
+    const stopAnim = () => {
+      if (activeAnim) {
+        activeAnim.stop();
+        activeAnim = null;
+      }
+    };
+
+    const setPinchOrigin = (clientX: number, clientY: number) => {
+      const gridEl = gridWrapperRef.current;
+      if (!gridEl) return;
+      const rect = gridEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const x = Math.min(rect.width, Math.max(0, clientX - rect.left));
+      const y = Math.min(rect.height, Math.max(0, clientY - rect.top));
+      gridEl.style.transformOrigin = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    };
+
+    const commitColumnStep = (delta: 1 | -1) => {
+      const prevCols = columnCountRef.current;
+      const nextCols = clampColumns(prevCols + delta);
+      if (nextCols === prevCols) return;
+
+      adjustColumnsRef.current(delta);
+
+      if (prefersReducedMotionRef.current) {
+        gridScale.set(1);
+        return;
+      }
+
+      stopAnim();
+      gridScale.set(delta < 0 ? 0.94 : 1.06);
+      activeAnim = animate(gridScale, 1, {
+        duration: 0.24,
+        ease: EASE_IN_OUT,
+      });
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      if (isOverlayOpen()) return;
+
+      e.preventDefault();
+
+      const now = performance.now();
+      if (now < wheelCooldownUntil) return;
+      if (now - lastWheelAt > WHEEL_RESET_MS) {
+        wheelAccum = 0;
+      }
+      lastWheelAt = now;
+      wheelAccum += e.deltaY;
+
+      if (wheelAccum >= WHEEL_THRESHOLD) {
+        wheelAccum = 0;
+        wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
+        setPinchOrigin(e.clientX, e.clientY);
+        commitColumnStep(1);
+      } else if (wheelAccum <= -WHEEL_THRESHOLD) {
+        wheelAccum = 0;
+        wheelCooldownUntil = now + WHEEL_COOLDOWN_MS;
+        setPinchOrigin(e.clientX, e.clientY);
+        commitColumnStep(-1);
+      }
+    };
+
+    const handleGesture = (e: Event) => {
+      if (isOverlayOpen()) return;
+      e.preventDefault();
+    };
+
+    const getTouchMetrics = (touches: TouchList) => {
+      const a = touches[0]!;
+      const b = touches[1]!;
+      return {
+        dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+        midX: (a.clientX + b.clientX) / 2,
+        midY: (a.clientY + b.clientY) / 2,
+      };
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2 && !isOverlayOpen()) {
+        touchStartDist = getTouchMetrics(e.touches).dist;
+      } else if (e.touches.length !== 2) {
+        touchStartDist = null;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || touchStartDist === null) return;
+      if (isOverlayOpen()) {
+        touchStartDist = null;
+        return;
+      }
+
+      e.preventDefault();
+      const { dist, midX, midY } = getTouchMetrics(e.touches);
+      if (touchStartDist <= 0) {
+        touchStartDist = dist;
+        return;
+      }
+
+      const ratio = dist / touchStartDist;
+      if (ratio >= TOUCH_RATIO_STEP) {
+        touchStartDist = dist;
+        setPinchOrigin(midX, midY);
+        commitColumnStep(-1);
+      } else if (ratio <= 1 / TOUCH_RATIO_STEP) {
+        touchStartDist = dist;
+        setPinchOrigin(midX, midY);
+        commitColumnStep(1);
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        touchStartDist = null;
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    el.addEventListener("gesturestart", handleGesture, { passive: false });
+    el.addEventListener("gesturechange", handleGesture, { passive: false });
+    el.addEventListener("touchstart", handleTouchStart, { passive: true });
+    el.addEventListener("touchmove", handleTouchMove, { passive: false });
+    el.addEventListener("touchend", handleTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", handleTouchEnd, { passive: true });
+
+    return () => {
+      stopAnim();
+      gridScale.set(1);
+      el.removeEventListener("wheel", handleWheel);
+      el.removeEventListener("gesturestart", handleGesture);
+      el.removeEventListener("gesturechange", handleGesture);
+      el.removeEventListener("touchstart", handleTouchStart);
+      el.removeEventListener("touchmove", handleTouchMove);
+      el.removeEventListener("touchend", handleTouchEnd);
+      el.removeEventListener("touchcancel", handleTouchEnd);
+    };
+  }, [activeItemIdParam, gridScale]);
 
   const { data: collections, isLoading: isLoadingCollections } =
     useUserCollections();
@@ -464,7 +795,6 @@ export default function Gallery() {
   // Progressive infinite scroll: render in batches so large collections don't
   // decode dozens of videos/images at once, and distribute round-robin into
   // explicit columns so appending a batch never reflows existing cards.
-  const columnCount = useColumnCount();
   const feedScopeKey = [
     activeCollectionId ?? "",
     activeSubCollectionId ?? "",
@@ -575,9 +905,12 @@ export default function Gallery() {
           isLoading={isLoadingFeed}
         />
 
-        <main className="flex-1 px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2">
+        <main
+          ref={feedMainRef}
+          className="flex-1 overflow-x-clip px-4 md:px-8 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-2"
+        >
           {isLoadingFeed ? (
-            <GallerySkeleton />
+            <GallerySkeleton columnCount={columnCount} />
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-28 text-center">
               <p className="text-sm font-medium text-foreground">
@@ -609,10 +942,15 @@ export default function Gallery() {
             </div>
           ) : (
             <>
-              <div
-                className="grid gap-4 items-start"
+              <motion.div
+                ref={gridWrapperRef}
+                className={cn(
+                  "grid items-start",
+                  columnCount >= 6 ? "gap-3" : "gap-4",
+                )}
                 style={{
                   gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+                  transform: gridTransform,
                 }}
               >
                 {masonryColumns.map((colItems, colIdx) => (
@@ -630,7 +968,7 @@ export default function Gallery() {
                     ))}
                   </div>
                 ))}
-              </div>
+              </motion.div>
 
               {hasMoreItems && (
                 <div
@@ -671,13 +1009,30 @@ export default function Gallery() {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {columnHudLabel && (
+          <motion.div
+            key="gallery-column-hud"
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-40 rounded-full bg-zinc-900/90 dark:bg-zinc-100/95 text-white dark:text-zinc-950 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium tabular-nums shadow-lg ring-1 ring-white/10 dark:ring-black/10"
+          >
+            {columnHudLabel}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <ShortcutsDialog />
       <SmoothCursor />
     </div>
   );
 }
 
-function GallerySkeleton() {
+function GallerySkeleton({ columnCount }: { columnCount: number }) {
   const heights = [
     "h-56",
     "h-72",
@@ -687,14 +1042,32 @@ function GallerySkeleton() {
     "h-80",
     "h-48",
     "h-60",
+    "h-56",
+    "h-64",
+    "h-48",
+    "h-72",
+    "h-52",
+    "h-60",
   ];
   return (
-    <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
-      {heights.map((h, i) => (
-        <div
-          key={i}
-          className={`mb-4 break-inside-avoid rounded-2xl bg-muted/60 animate-pulse ${h}`}
-        />
+    <div
+      className={cn("grid items-start", columnCount >= 6 ? "gap-3" : "gap-4")}
+      style={{
+        gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+      }}
+    >
+      {Array.from({ length: columnCount }, (_, colIdx) => (
+        <div key={colIdx} className="flex flex-col gap-4 min-w-0">
+          {[0, 1].map((rowIdx) => {
+            const h = heights[(colIdx * 2 + rowIdx) % heights.length];
+            return (
+              <div
+                key={rowIdx}
+                className={`rounded-2xl bg-muted/60 animate-pulse ${h}`}
+              />
+            );
+          })}
+        </div>
       ))}
     </div>
   );
