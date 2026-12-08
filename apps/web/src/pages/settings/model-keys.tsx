@@ -26,7 +26,10 @@ export default function ModelKeysSettings() {
           title="Model keys"
           description="Bring your own API keys for AI models (OpenAI, Anthropic, Groq, Gemini)."
           action={
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button
+              onClick={() => setDialogOpen(true)}
+              className="rounded-full px-4"
+            >
               <Plus />
               Add Provider Key
             </Button>
@@ -35,8 +38,8 @@ export default function ModelKeysSettings() {
 
         {isLoading ? (
           <div className="space-y-4">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-48" />
+            <Skeleton className="h-12 rounded-2xl" />
+            <Skeleton className="h-48 rounded-2xl" />
           </div>
         ) : aiKeys && aiKeys.length > 0 ? (
           <ModelKeysDataTable data={aiKeys} />

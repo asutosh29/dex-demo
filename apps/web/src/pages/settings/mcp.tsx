@@ -33,7 +33,10 @@ export default function McpSettings() {
           description="Keys used to access your collections via MCP and other integrations."
           info={<ApiKeyModesPopover />}
           action={
-            <Button onClick={() => setCreateDialogOpen(true)}>
+            <Button
+              onClick={() => setCreateDialogOpen(true)}
+              className="rounded-full px-4"
+            >
               <Plus />
               Create Key
             </Button>
@@ -42,8 +45,8 @@ export default function McpSettings() {
 
         {isLoading ? (
           <div className="space-y-4">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-48" />
+            <Skeleton className="h-12 rounded-2xl" />
+            <Skeleton className="h-48 rounded-2xl" />
           </div>
         ) : apiKeys && apiKeys.length > 0 ? (
           <ApiKeysDataTable data={apiKeys} />
