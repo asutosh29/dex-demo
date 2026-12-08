@@ -62,14 +62,36 @@ export default defineBackground(() => {
       return true;
     }
 
+    if (message.type === "GET_SUBCOLLECTIONS") {
+      trpc.collections.getAllSubCollections
+        .query()
+        .then((subCollections) => {
+          sendResponse({ ok: true, data: subCollections, error: null });
+        })
+        .catch((error) => {
+          console.error("[BG] GET_SUBCOLLECTIONS error", error);
+          sendResponse({
+            ok: false,
+            data: null,
+            error: (error as Error).message,
+          });
+        });
+      return true;
+    }
+
     if (message.type === "ADD_ITEM_TO_COLLECTION") {
-      const { url, collectionId } = message;
+      const { url, collectionId, subCollectionId } = message;
       console.log("[BG] ADD_ITEM_TO_COLLECTION received", {
         url,
         collectionId,
+        subCollectionId,
       });
       trpc.items.create
-        .mutate({ url, collectionId })
+        .mutate({
+          url,
+          collectionId,
+          ...(subCollectionId ? { subCollectionId } : {}),
+        })
         .then((item) => {
           console.log("[BG] ADD_ITEM_TO_COLLECTION success", item);
           sendResponse({ ok: true, data: item, error: null });
@@ -129,6 +151,21 @@ export default defineBackground(() => {
       console.log("[BG] SIGN_IN received");
       browser.tabs.create({
         url: `${import.meta.env.WXT_FRONTEND_URL}/login`,
+      });
+    }
+
+    if (message.type === "OPEN_GALLERY") {
+      const { collectionId, subCollectionId, itemId } = message;
+      const base = (
+        import.meta.env.WXT_FRONTEND_URL || "http://localhost:5173"
+      ).replace(/\/$/, "");
+      const params = new URLSearchParams();
+      if (subCollectionId) params.set("sub", subCollectionId);
+      if (itemId) params.set("item", itemId);
+      const query = params.toString();
+      const path = collectionId ? `/gallery/${collectionId}` : "/gallery";
+      browser.tabs.create({
+        url: `${base}${path}${query ? `?${query}` : ""}`,
       });
     }
   });
