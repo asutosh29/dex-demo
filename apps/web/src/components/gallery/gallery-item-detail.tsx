@@ -57,12 +57,14 @@ export function GalleryItemDetail({
   const [failedFaviconId, setFailedFaviconId] = useState<string | null>(null);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [loadedIframeId, setLoadedIframeId] = useState<string | null>(null);
+  const [preferMediaId, setPreferMediaId] = useState<string | null>(null);
   const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
 
   const imageFailed = failedImageId === item.id;
   const videoFailed = failedVideoId === item.id;
   const faviconFailed = failedFaviconId === item.id;
   const iframeLoaded = loadedIframeId === item.id;
+  const preferMedia = preferMediaId === item.id;
   const avatarFailed =
     Boolean(owner?.image) && failedAvatarUrl === owner?.image;
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
@@ -112,7 +114,9 @@ export function GalleryItemDetail({
     : undefined;
   const posterUrl = oembedData?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
-  const showIframe = Boolean(canIframe) && !videoUrl && !oembedData?.html;
+  const hasFallbackMedia = Boolean(videoUrl) || hasImage;
+  const canShowIframe = Boolean(canIframe) && !oembedData?.html;
+  const showIframe = canShowIframe && !preferMedia;
 
   return (
     <div
@@ -153,12 +157,194 @@ export function GalleryItemDetail({
         className="absolute inset-0 z-0 bg-background/60 cursor-pointer"
       />
 
-      {/* Left detail column */}
+      {/* Left canvas with full live site / media preview */}
+      <div
+        onClick={onClose}
+        className={cn(
+          "hidden md:flex flex-1 min-w-0 relative z-10 items-center justify-center overflow-auto cursor-pointer",
+          showIframe ? "p-4 lg:p-6" : "p-8 lg:p-14",
+        )}
+      >
+        <motion.div
+          initial={
+            prefersReducedMotion
+              ? { opacity: 0 }
+              : { opacity: 0, transform: "scale(0.96)" }
+          }
+          animate={{
+            opacity: 1,
+            transform: "scale(1)",
+            transition: {
+              duration: prefersReducedMotion ? 0.14 : 0.22,
+              ease: EASE_OUT,
+            },
+          }}
+          exit={
+            prefersReducedMotion
+              ? { opacity: 0, transition: { duration: 0.12 } }
+              : {
+                  opacity: 0,
+                  transform: "scale(0.97)",
+                  transition: { duration: 0.16, ease: EASE_OUT },
+                }
+          }
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "relative z-10 cursor-default w-full flex items-center justify-center",
+            showIframe ? "h-full" : "max-w-4xl",
+          )}
+        >
+          {(isLoadingEmbed || isLoadingCanIframe) && !hasImage && !videoUrl ? (
+            <div className="size-24 rounded-2xl bg-card border border-border/60 shadow-xl flex items-center justify-center">
+              <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : oembedData?.html ? (
+            <div className="rounded-2xl bg-card border border-border/60 shadow-2xl p-6 max-h-[88vh] w-full max-w-[580px] overflow-auto">
+              <OEmbedViewer
+                html={oembedData.html as string}
+                className="max-h-full"
+              />
+            </div>
+          ) : showIframe ? (
+            <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-background">
+              {!iframeLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-card/90 pointer-events-none z-10">
+                  {hasImage ? (
+                    <img
+                      src={posterUrl!}
+                      alt={item.title || domain}
+                      className="w-full h-full object-contain opacity-40"
+                    />
+                  ) : null}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                  </div>
+                </div>
+              )}
+              <iframe
+                key={item.id}
+                src={item.url}
+                title={item.title || domain}
+                onLoad={() => setLoadedIframeId(item.id)}
+                className={cn(
+                  "w-full h-full border-0 bg-white transition-opacity duration-200",
+                  iframeLoaded ? "opacity-100" : "opacity-0",
+                )}
+              />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 px-3 pb-3 flex items-end justify-between gap-2 bg-linear-to-t from-background/70 via-background/30 to-transparent">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/75 hover:bg-background/90 backdrop-blur-xl shadow-md px-3 py-1.5 text-xs font-medium text-foreground transition-colors"
+                >
+                  <ArrowUpRight className="size-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate max-w-[240px]">{domain}</span>
+                </a>
+                {hasFallbackMedia && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferMediaId(item.id)}
+                    className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/75 hover:bg-background/90 backdrop-blur-xl shadow-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    Show preview
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : videoUrl ? (
+            <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-black max-h-[88vh] flex items-center justify-center">
+              <video
+                src={videoUrl}
+                poster={posterUrl ?? undefined}
+                controls
+                autoPlay
+                loop
+                muted
+                playsInline
+                onError={() => setFailedVideoId(item.id)}
+                className="block max-h-[88vh] max-w-full w-auto h-auto object-contain"
+              />
+              {canShowIframe && (
+                <button
+                  type="button"
+                  onClick={() => setPreferMediaId(null)}
+                  className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/65 hover:bg-black/80 backdrop-blur-xl shadow-md px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
+                >
+                  <Globe className="size-3.5" />
+                  <span>Live site</span>
+                </button>
+              )}
+            </div>
+          ) : hasImage ? (
+            <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-card max-h-[88vh]">
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group relative block"
+              >
+                <img
+                  src={posterUrl!}
+                  alt={item.title || domain}
+                  onError={() => setFailedImageId(item.id)}
+                  className="block max-h-[88vh] max-w-full w-auto h-auto object-contain"
+                />
+              </a>
+              {canShowIframe && (
+                <button
+                  type="button"
+                  onClick={() => setPreferMediaId(null)}
+                  className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/80 hover:bg-background/95 backdrop-blur-xl shadow-md px-3 py-1.5 text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  <Globe className="size-3.5 text-muted-foreground" />
+                  <span>Live site</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="w-full max-w-xl rounded-2xl border border-border/60 bg-card shadow-2xl p-10 space-y-5">
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                {item.favicon && !faviconFailed ? (
+                  <img
+                    src={item.favicon}
+                    alt=""
+                    onError={() => setFailedFaviconId(item.id)}
+                    className="size-4 object-contain"
+                  />
+                ) : (
+                  <Globe className="size-4" />
+                )}
+                <span>{domain}</span>
+              </div>
+              <h3 className="text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                {item.title || domain}
+              </h3>
+              {item.tldr && (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {item.tldr}
+                </p>
+              )}
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline pt-2"
+              >
+                <span>Open original link</span>
+                <ArrowUpRight className="size-4" />
+              </a>
+            </div>
+          )}
+        </motion.div>
+      </div>
+
+      {/* Right detail column */}
       <motion.div
         initial={
           prefersReducedMotion
             ? { opacity: 0 }
-            : { opacity: 0, transform: "translateX(-16px)" }
+            : { opacity: 0, transform: "translateX(16px)" }
         }
         animate={{
           opacity: 1,
@@ -173,11 +359,11 @@ export function GalleryItemDetail({
             ? { opacity: 0, transition: { duration: 0.12 } }
             : {
                 opacity: 0,
-                transform: "translateX(-16px)",
+                transform: "translateX(16px)",
                 transition: { duration: 0.18, ease: EASE_OUT },
               }
         }
-        className="relative z-10 w-full md:w-[390px] lg:w-[420px] shrink-0 bg-background border-r border-border/60 flex flex-col h-dvh overflow-y-auto overscroll-contain shadow-xl md:shadow-none"
+        className="relative z-10 w-full md:w-[360px] lg:w-[400px] shrink-0 bg-background border-l border-border/60 flex flex-col h-dvh overflow-y-auto overscroll-contain shadow-xl md:shadow-none"
       >
         {/* Top bar: Cross on left; Bookmark, Previous, Next on right */}
         <div className="flex items-center justify-between px-5 md:px-6 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
@@ -285,22 +471,8 @@ export function GalleryItemDetail({
           )}
         </div>
 
-        {/* Mobile preview (shown only on small screens where right canvas is hidden) */}
-        {videoUrl ? (
-          <div className="md:hidden px-7 pb-6">
-            <video
-              src={videoUrl}
-              poster={posterUrl ?? undefined}
-              controls
-              autoPlay
-              loop
-              muted
-              playsInline
-              onError={() => setFailedVideoId(item.id)}
-              className="w-full rounded-xl border border-border/60 bg-black"
-            />
-          </div>
-        ) : showIframe ? (
+        {/* Mobile preview (shown only on small screens where left canvas is hidden) */}
+        {showIframe ? (
           <div className="md:hidden px-5 pb-6">
             <div className="relative w-full h-[52dvh] rounded-xl overflow-hidden border border-border/60 bg-background">
               {!iframeLoaded && (
@@ -319,6 +491,20 @@ export function GalleryItemDetail({
                 )}
               />
             </div>
+          </div>
+        ) : videoUrl ? (
+          <div className="md:hidden px-7 pb-6">
+            <video
+              src={videoUrl}
+              poster={posterUrl ?? undefined}
+              controls
+              autoPlay
+              loop
+              muted
+              playsInline
+              onError={() => setFailedVideoId(item.id)}
+              className="w-full rounded-xl border border-border/60 bg-black"
+            />
           </div>
         ) : (
           hasImage && (
@@ -398,146 +584,6 @@ export function GalleryItemDetail({
           </a>
         </div>
       </motion.div>
-
-      {/* Right canvas with elevated preview */}
-      <div
-        onClick={onClose}
-        className={cn(
-          "hidden md:flex flex-1 relative z-10 items-center justify-center overflow-auto cursor-pointer",
-          showIframe ? "p-6 lg:p-10" : "p-10 lg:p-16",
-        )}
-      >
-        <motion.div
-          initial={
-            prefersReducedMotion
-              ? { opacity: 0 }
-              : { opacity: 0, transform: "scale(0.96)" }
-          }
-          animate={{
-            opacity: 1,
-            transform: "scale(1)",
-            transition: {
-              duration: prefersReducedMotion ? 0.14 : 0.22,
-              ease: EASE_OUT,
-            },
-          }}
-          exit={
-            prefersReducedMotion
-              ? { opacity: 0, transition: { duration: 0.12 } }
-              : {
-                  opacity: 0,
-                  transform: "scale(0.97)",
-                  transition: { duration: 0.16, ease: EASE_OUT },
-                }
-          }
-          onClick={(e) => e.stopPropagation()}
-          className={cn(
-            "relative z-10 cursor-default w-full flex items-center justify-center",
-            showIframe ? "max-w-5xl h-[86vh]" : "max-w-4xl",
-          )}
-        >
-          {(isLoadingEmbed || isLoadingCanIframe) && !hasImage && !videoUrl ? (
-            <div className="size-24 rounded-2xl bg-card border border-border/60 shadow-xl flex items-center justify-center">
-              <Loader2 className="size-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : videoUrl ? (
-            <div className="rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-black max-h-[84vh] flex items-center justify-center">
-              <video
-                src={videoUrl}
-                poster={posterUrl ?? undefined}
-                controls
-                autoPlay
-                loop
-                muted
-                playsInline
-                onError={() => setFailedVideoId(item.id)}
-                className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
-              />
-            </div>
-          ) : oembedData?.html ? (
-            <div className="rounded-2xl bg-card border border-border/60 shadow-2xl p-6 max-h-[84vh] w-full max-w-[580px] overflow-auto">
-              <OEmbedViewer
-                html={oembedData.html as string}
-                className="max-h-full"
-              />
-            </div>
-          ) : showIframe ? (
-            <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-background">
-              {!iframeLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center bg-card/90 pointer-events-none z-10">
-                  {hasImage ? (
-                    <img
-                      src={posterUrl!}
-                      alt={item.title || domain}
-                      className="w-full h-full object-contain opacity-40"
-                    />
-                  ) : null}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
-                  </div>
-                </div>
-              )}
-              <iframe
-                key={item.id}
-                src={item.url}
-                title={item.title || domain}
-                onLoad={() => setLoadedIframeId(item.id)}
-                className={cn(
-                  "w-full h-full border-0 bg-white transition-opacity duration-200",
-                  iframeLoaded ? "opacity-100" : "opacity-0",
-                )}
-              />
-            </div>
-          ) : hasImage ? (
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group relative block rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-card max-h-[84vh]"
-            >
-              <img
-                src={posterUrl!}
-                alt={item.title || domain}
-                onError={() => setFailedImageId(item.id)}
-                className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
-              />
-            </a>
-          ) : (
-            <div className="w-full max-w-xl rounded-2xl border border-border/60 bg-card shadow-2xl p-10 space-y-5">
-              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
-                {item.favicon && !faviconFailed ? (
-                  <img
-                    src={item.favicon}
-                    alt=""
-                    onError={() => setFailedFaviconId(item.id)}
-                    className="size-4 object-contain"
-                  />
-                ) : (
-                  <Globe className="size-4" />
-                )}
-                <span>{domain}</span>
-              </div>
-              <h3 className="text-2xl font-semibold tracking-tight text-foreground leading-snug">
-                {item.title || domain}
-              </h3>
-              {item.tldr && (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {item.tldr}
-                </p>
-              )}
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline pt-2"
-              >
-                <span>Open original link</span>
-                <ArrowUpRight className="size-4" />
-              </a>
-            </div>
-          )}
-        </motion.div>
-      </div>
     </div>
   );
 }

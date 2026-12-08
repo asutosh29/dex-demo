@@ -14,36 +14,64 @@ export const ogpRouter = router({
   canIframe: publicProcedure
     .input(z.object({ url: z.url() }))
     .query(async ({ input }) => {
-      try {
-        const response = await fetch(input.url, { method: "HEAD" });
-        const xFrameOptions = response.headers.get("x-frame-options");
-        const contentSecurityPolicy = response.headers.get(
-          "content-security-policy",
-        );
+      const fetchHeaders = async (method: "HEAD" | "GET") => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetch(input.url, {
+            method,
+            redirect: "follow",
+            signal: controller.signal,
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (compatible; DexBot/1.0; +https://dex.app)",
+            },
+          });
+          // Don't download body on GET fallback — headers are enough
+          if (method === "GET") {
+            void response.body?.cancel();
+          }
+          return response;
+        } finally {
+          clearTimeout(timeout);
+        }
+      };
 
-        // Check X-Frame-Options
+      try {
+        let response = await fetchHeaders("HEAD");
+        if (!response.ok) {
+          response = await fetchHeaders("GET");
+        }
+        if (!response.ok) {
+          return false;
+        }
+
+        const xFrameOptions = response.headers
+          .get("x-frame-options")
+          ?.toLowerCase();
         if (
           xFrameOptions &&
-          (xFrameOptions.toLowerCase() === "sameorigin" ||
-            xFrameOptions.toLowerCase() === "deny")
+          (xFrameOptions.includes("deny") ||
+            xFrameOptions.includes("sameorigin") ||
+            xFrameOptions.includes("allow-from"))
         ) {
           return false;
         }
 
-        // Check Content-Security-Policy for frame-ancestors
-        if (contentSecurityPolicy) {
-          const frameAncestors =
-            contentSecurityPolicy.includes("frame-ancestors");
-          if (frameAncestors) {
-            return false;
+        const csp = response.headers.get("content-security-policy");
+        if (csp) {
+          const match = /frame-ancestors\s+([^;]+)/i.exec(csp);
+          if (match) {
+            const directive = match[1]!.trim();
+            if (directive !== "*") {
+              return false;
+            }
           }
         }
 
-        // If none of the restrictive headers are present
         return true;
       } catch (error) {
         logger.warn({ err: error }, "embed permission check failed");
-        // Assume cannot embed if there's an error fetching headers
         return false;
       }
     }),
