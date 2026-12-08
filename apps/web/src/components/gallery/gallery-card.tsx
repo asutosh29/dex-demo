@@ -1,8 +1,13 @@
 import { memo, useState } from "react";
-import { ArrowUpRight, Bookmark, User } from "@repo/ui/icons";
+import { ArrowUpRight, User } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
+import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
 import type { GalleryItem } from "./types";
+
+const RICH_MEDIA_URL_REGEX =
+  /^https?:\/\/(?:www\.|mobile\.)?(?:(?:x|twitter)\.com\/[^/?#]+\/status\/\d+|recent\.design\/i\/[a-z0-9]+)/i;
 
 interface GalleryCardProps {
   item: GalleryItem;
@@ -25,9 +30,22 @@ export const GalleryCard = memo(function GalleryCard({
   onSelect,
 }: GalleryCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
 
-  const hasImage = Boolean(item.image) && !imageFailed;
+  const hasRichMedia = RICH_MEDIA_URL_REGEX.test(item.url);
+  const { data: richMedia } = trpc.ogp.getOembed.useQuery(
+    { url: item.url },
+    {
+      enabled: hasRichMedia,
+      staleTime: 15 * 60 * 1000,
+    },
+  );
+
+  const videoUrl = !videoFailed ? richMedia?.video_url : undefined;
+  const posterUrl = richMedia?.thumbnail_url || item.image;
+  const hasImage = Boolean(posterUrl) && !imageFailed;
   const domain = getDomainFromUrl(item.url);
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
@@ -45,53 +63,76 @@ export const GalleryCard = memo(function GalleryCard({
       className={cn(
         "group relative mb-4 break-inside-avoid overflow-hidden rounded-2xl",
         "border border-border/90 bg-card text-card-foreground shadow-[0_1px_3px_rgba(0,0,0,0.05)]",
-        "transition-all duration-200 hover:border-foreground/25 hover:shadow-md",
+        "transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-foreground/25 hover:shadow-md",
         "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
-      {/* Visual body: image or clean typographic fallback */}
-      {hasImage ? (
-        <div className="relative w-full overflow-hidden bg-muted/60">
-          <img
-            src={item.image!}
-            alt={item.title || domain}
-            loading="lazy"
-            onError={() => setImageFailed(true)}
-            className="block w-full h-auto object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
-          />
-          {/* Subtle inner ring so light-background images stay distinct on light mode */}
-          <div
-            className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/8 dark:ring-white/10"
-            aria-hidden="true"
-          />
-          {/* Subtle scrim so corner pills stay crisp over any image */}
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
-            aria-hidden="true"
-          />
-        </div>
-      ) : (
-        <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors group-hover:bg-muted">
-          <div className="space-y-2">
-            {item.subCollection && (
-              <span className="inline-block text-[11px] font-medium text-muted-foreground">
-                {item.subCollection.title}
-              </span>
-            )}
-            <h3 className="text-[15px] font-medium leading-snug text-foreground line-clamp-3">
-              {item.title || domain}
-            </h3>
-            {item.tldr && (
-              <p className="text-xs leading-relaxed text-muted-foreground line-clamp-4">
-                {item.tldr}
-              </p>
-            )}
+      {/* Visual body: native video, image, or clean typographic fallback */}
+      <div className="w-full">
+        {videoUrl ? (
+          <div className="relative w-full overflow-hidden bg-black">
+            <video
+              src={videoUrl}
+              poster={posterUrl ?? undefined}
+              autoPlay
+              loop
+              muted
+              playsInline
+              onError={() => setVideoFailed(true)}
+              className="block w-full h-auto object-cover"
+            />
+            <div
+              className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/8 dark:ring-white/10"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
+              aria-hidden="true"
+            />
           </div>
-          <p className="mt-4 text-[11px] text-muted-foreground/75 truncate">
-            {domain}
-          </p>
-        </div>
-      )}
+        ) : hasImage ? (
+          <div className="relative w-full overflow-hidden bg-muted/60">
+            <img
+              src={posterUrl!}
+              alt={item.title || domain}
+              loading="lazy"
+              onError={() => setImageFailed(true)}
+              className="block w-full h-auto object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none"
+            />
+            {/* Subtle inner ring so light-background images stay distinct on light mode */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/8 dark:ring-white/10"
+              aria-hidden="true"
+            />
+            {/* Subtle scrim so corner pills stay crisp over any image */}
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
+              aria-hidden="true"
+            />
+          </div>
+        ) : (
+          <div className="min-h-[196px] p-5 pb-16 flex flex-col justify-between bg-muted/75 dark:bg-muted/45 transition-colors duration-150 group-hover:bg-muted">
+            <div className="space-y-2">
+              {item.subCollection && (
+                <span className="inline-block text-[11px] font-medium text-muted-foreground">
+                  {item.subCollection.title}
+                </span>
+              )}
+              <h3 className="text-[15px] font-medium leading-snug text-foreground line-clamp-3">
+                {item.title || domain}
+              </h3>
+              {item.tldr && (
+                <p className="text-xs leading-relaxed text-muted-foreground line-clamp-4">
+                  {item.tldr}
+                </p>
+              )}
+            </div>
+            <p className="mt-4 text-[11px] text-muted-foreground/75 truncate">
+              {domain}
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Top-right: Bookmark button (appears on hover, stays visible when bookmarked) */}
       <button
@@ -101,18 +142,27 @@ export const GalleryCard = memo(function GalleryCard({
         aria-pressed={isBookmarked}
         onClick={(e) => {
           e.stopPropagation();
+          if (!isBookmarked) {
+            setBookmarkPopCount((c) => c + 1);
+          }
           onToggleBookmark(item.id);
         }}
         className={cn(
           "absolute top-3 right-3 z-10 size-9 rounded-full flex items-center justify-center",
-          "backdrop-blur-md border transition-all duration-150 cursor-pointer",
+          "backdrop-blur-md ring-1 ring-inset cursor-pointer",
+          "transition-[transform,opacity,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+          "active:scale-[0.95] motion-reduce:active:scale-100",
           isBookmarked
-            ? "opacity-100 bg-foreground text-background border-foreground/80 shadow-sm"
-            : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-black/55 hover:bg-black/75 text-white border-white/20",
+            ? "opacity-100 bg-neutral-800/70 hover:bg-neutral-800/85 text-white ring-white/20 shadow-xs"
+            : "opacity-90 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 focus-visible:opacity-100 bg-neutral-800/45 hover:bg-neutral-800/65 text-white ring-white/15",
           isBookmarkPending && "opacity-60 pointer-events-none",
         )}
       >
-        <Bookmark className={cn("size-4", isBookmarked && "fill-current")} />
+        <AnimatedBookmarkIcon
+          isBookmarked={isBookmarked}
+          popTrigger={bookmarkPopCount}
+          className="size-4"
+        />
       </button>
 
       {/* Bottom-left: Collection owner profile avatar */}
@@ -148,8 +198,9 @@ export const GalleryCard = memo(function GalleryCard({
         onClick={(e) => e.stopPropagation()}
         className={cn(
           "absolute bottom-3 right-3 z-10 size-8 rounded-full flex items-center justify-center",
-          "bg-black/50 hover:bg-black/75 text-white border border-white/20 backdrop-blur-md",
-          "transition-all duration-150 hover:scale-105",
+          "bg-neutral-800/45 hover:bg-neutral-800/65 text-white ring-1 ring-inset ring-white/15 backdrop-blur-md",
+          "transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+          "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95] motion-reduce:transition-none",
         )}
       >
         <ArrowUpRight className="size-4" />

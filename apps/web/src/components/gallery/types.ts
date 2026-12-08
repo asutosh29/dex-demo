@@ -11,6 +11,13 @@ export type GallerySubCollection = GalleryCollectionData["children"][number];
 
 export type GallerySort = "recent" | "oldest" | "title";
 
+export interface GalleryPerson {
+  id: string;
+  name: string;
+  image: string | null;
+  itemCount: number;
+}
+
 export const BOOKMARK_COLLECTION_TITLE = "Bookmark";
 
 export function isBookmarkCollectionTitle(title: string): boolean {

@@ -177,4 +177,11 @@ export const collectionRouter = router({
         ctx.user.id,
       );
     }),
+
+  // Consolidate a collection's tags into clean display groups using Groq
+  refreshTagGroups: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      return await collectionService.refreshTagGroups(input.id, ctx.user.id);
+    }),
 });

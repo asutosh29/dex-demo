@@ -24,6 +24,9 @@ import { getActor, assertCan, Action } from "./rbac";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
 import { collectionNotFound, nestingTooDeep } from "./collection/errors";
+import { TagGrouperAgent } from "./agent/tag";
+import type { TagGroup } from "~/db/schema/collection-schema";
+import { z } from "zod";
 
 type DeleteCollectionOptions = {
   preserveItems?: boolean;
@@ -801,6 +804,92 @@ export class CollectionService {
     });
 
     return { success: true };
+  }
+
+  /**
+   * Clusters all tags across a root collection (and its sub-collections) into
+   * 5-8 clean display groups using Groq, persisting them on `collections.tag_groups`.
+   */
+  async refreshTagGroups(
+    collectionId: string,
+    userId: string,
+  ): Promise<TagGroup[]> {
+    const resolved = await resolveCollection(collectionId);
+    const rootId = resolved.rootId;
+
+    const actor = await getActor(userId, rootId);
+    assertCan(actor, Action.COLLECTION_UPDATE);
+
+    const tagRows = await db.execute<{ tag: string; cnt: number }>(sql`
+      SELECT tag, count(*)::int AS cnt
+      FROM (
+        SELECT lower(trim(unnest(${itemsTable.tags}))) AS tag
+        FROM ${itemsTable}
+        INNER JOIN ${collectionItemsTable}
+          ON ${collectionItemsTable.itemId} = ${itemsTable.id}
+        INNER JOIN ${collectionsTable}
+          ON ${collectionsTable.id} = ${collectionItemsTable.collectionId}
+        WHERE ${collectionsTable.id} = ${rootId}
+           OR ${collectionsTable.parentId} = ${rootId}
+      ) t
+      WHERE tag <> ''
+      GROUP BY tag
+      ORDER BY cnt DESC, tag ASC
+    `);
+
+    if (tagRows.length === 0) {
+      await db
+        .update(collectionsTable)
+        .set({ tagGroups: [] })
+        .where(eq(collectionsTable.id, rootId));
+      return [];
+    }
+
+    const formattedTags = tagRows.map((r) => `${r.tag} (${r.cnt})`).join(", ");
+    const result = await TagGrouperAgent.generate(
+      `Tags in this collection (with item counts):\n${formattedTags}`,
+      {
+        modelSettings: {
+          maxOutputTokens: 4096,
+        },
+        providerOptions: {
+          groq: {
+            reasoningEffort: "low",
+          },
+        },
+        structuredOutput: {
+          jsonPromptInjection: true,
+          schema: z.object({
+            groups: z.array(
+              z.object({
+                label: z.string(),
+                tags: z.array(z.string()),
+              }),
+            ),
+          }),
+        },
+      },
+    );
+
+    const groups: TagGroup[] = (result.object?.groups ?? [])
+      .map((g) => ({
+        label: g.label.trim(),
+        tags: Array.from(
+          new Set(
+            g.tags
+              .map((t) => t.trim().toLowerCase())
+              .filter((t) => t.length > 0),
+          ),
+        ),
+      }))
+      .filter((g) => g.label.length > 0 && g.tags.length > 0);
+
+    await db
+      .update(collectionsTable)
+      .set({ tagGroups: groups })
+      .where(eq(collectionsTable.id, rootId));
+
+    return groups;
   }
 }
 

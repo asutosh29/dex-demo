@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AnimatePresence } from "motion/react";
+import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { useCollectionQuery } from "~/lib/hooks/use-collection-query";
@@ -7,10 +9,12 @@ import { GallerySidebar } from "~/components/gallery/gallery-sidebar";
 import { GalleryHeader } from "~/components/gallery/gallery-header";
 import { GalleryCard } from "~/components/gallery/gallery-card";
 import { GalleryItemDetail } from "~/components/gallery/gallery-item-detail";
+import { SmoothCursor } from "~/components/gallery/smooth-cursor";
 import { useBookmarks } from "~/components/gallery/use-bookmarks";
 import type {
   GalleryCollection,
   GalleryItem,
+  GalleryPerson,
   GallerySort,
 } from "~/components/gallery/types";
 
@@ -21,7 +25,32 @@ export default function Gallery() {
 
   const [sort, setSort] = useState<GallerySort>("recent");
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [activePersonId, setActivePersonId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Toggle sidebar with Cmd/Ctrl + B (desktop rail on md+, drawer below md)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "b"
+      ) {
+        e.preventDefault();
+        if (window.matchMedia("(min-width: 768px)").matches) {
+          setSidebarCollapsed((prev) => !prev);
+        } else {
+          setMobileSidebarOpen((prev) => !prev);
+        }
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () =>
+      document.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, []);
 
   const { data: collections, isLoading: isLoadingCollections } =
     useUserCollections();
@@ -93,6 +122,8 @@ export default function Gallery() {
   const handleSelectCollection = useCallback(
     (nextId: string) => {
       setSearchQuery("");
+      setActiveTag(null);
+      setActivePersonId(null);
       navigate(`/gallery/${nextId}`);
     },
     [navigate],
@@ -100,6 +131,8 @@ export default function Gallery() {
 
   const handleSelectSubCollection = useCallback(
     (subId: string | null) => {
+      setActiveTag(null);
+      setActivePersonId(null);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -139,40 +172,152 @@ export default function Gallery() {
     );
   }, [setSearchParams]);
 
-  // Deduplicate items by id (an item can appear if linked across root + sub)
-  // then filter by subcollection tag & search, then sort.
-  const filteredItems = useMemo(() => {
+  // Base list for the current collection / subcollection (deduplicated)
+  const scopedItems = useMemo(() => {
     const rawItems = collection?.items ?? [];
 
-    let list = rawItems;
-
     if (activeSubCollectionId) {
-      list = list.filter(
+      return rawItems.filter(
         (item: GalleryItem) => item.subCollection?.id === activeSubCollectionId,
       );
-    } else {
-      // Deduplicate when viewing "All"
-      const seen = new Set<string>();
-      list = list.filter((item: GalleryItem) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
+    }
+
+    const seen = new Set<string>();
+    return rawItems.filter((item: GalleryItem) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [collection?.items, activeSubCollectionId]);
+
+  // Map of persisted tag group label -> normalized raw tags (when available)
+  const tagGroupMap = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    const groups = collection?.tagGroups ?? [];
+    for (const group of groups) {
+      const label = group.label.trim();
+      if (!label || group.tags.length === 0) continue;
+      map.set(
+        label,
+        new Set(group.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)),
+      );
+    }
+    return map;
+  }, [collection?.tagGroups]);
+
+  // Filter pills: use persisted tag groups when available (showing only groups
+  // that match at least one item in the current scope), otherwise fall back to
+  // raw unique tags sorted by frequency.
+  const availableTags = useMemo(() => {
+    if (tagGroupMap.size > 0) {
+      const presentTags = new Set<string>();
+      for (const item of scopedItems) {
+        for (const rawTag of item.tags ?? []) {
+          const normalized = rawTag.trim().toLowerCase();
+          if (normalized) presentTags.add(normalized);
+        }
+      }
+
+      const labels: string[] = [];
+      for (const [label, groupTags] of tagGroupMap.entries()) {
+        for (const t of groupTags) {
+          if (presentTags.has(t)) {
+            labels.push(label);
+            break;
+          }
+        }
+      }
+      return labels;
+    }
+
+    const counts = new Map<string, number>();
+    for (const item of scopedItems) {
+      for (const rawTag of item.tags ?? []) {
+        const tag = rawTag.trim();
+        if (!tag) continue;
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag]) => tag);
+  }, [scopedItems, tagGroupMap]);
+
+  // Contributors for the current collection/subcollection (sorted by saves)
+  const people = useMemo<GalleryPerson[]>(() => {
+    if (!members || members.length <= 1) return [];
+
+    const counts = new Map<string, number>();
+    for (const item of scopedItems) {
+      const authorId = item.creatorId ?? collectionOwner?.id;
+      if (!authorId) continue;
+      counts.set(authorId, (counts.get(authorId) ?? 0) + 1);
+    }
+
+    const list: GalleryPerson[] = [];
+    for (const member of members) {
+      if (!member.user) continue;
+      const itemCount = counts.get(member.userId) ?? 0;
+      if (itemCount === 0) continue;
+      list.push({
+        id: member.userId,
+        name: member.user.name || member.user.email || "Member",
+        image: member.user.image ?? null,
+        itemCount,
       });
     }
 
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter((item: GalleryItem) => {
-        const title = item.title?.toLowerCase() ?? "";
-        const tldr = item.tldr?.toLowerCase() ?? "";
-        const url = item.url.toLowerCase();
-        const tags = (item.tags ?? []).join(" ").toLowerCase();
-        return (
-          title.includes(q) ||
-          tldr.includes(q) ||
-          url.includes(q) ||
-          tags.includes(q)
+    return list.sort(
+      (a, b) => b.itemCount - a.itemCount || a.name.localeCompare(b.name),
+    );
+  }, [members, scopedItems, collectionOwner?.id]);
+
+  // Apply person, tag / tag-group, search filter and sort
+  const filteredItems = useMemo(() => {
+    let list = scopedItems;
+
+    if (activePersonId) {
+      list = list.filter(
+        (item: GalleryItem) =>
+          (item.creatorId ?? collectionOwner?.id) === activePersonId,
+      );
+    }
+
+    if (activeTag) {
+      const groupTags = tagGroupMap.get(activeTag);
+      if (groupTags) {
+        list = list.filter((item: GalleryItem) =>
+          (item.tags ?? []).some((t: string) =>
+            groupTags.has(t.trim().toLowerCase()),
+          ),
         );
+      } else {
+        const target = activeTag.toLowerCase();
+        list = list.filter((item: GalleryItem) =>
+          (item.tags ?? []).some(
+            (t: string) => t.trim().toLowerCase() === target,
+          ),
+        );
+      }
+    }
+
+    const tokens = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (tokens.length > 0) {
+      list = list.filter((item: GalleryItem) => {
+        const haystack = [
+          item.title ?? "",
+          item.tldr ?? "",
+          item.url,
+          item.subCollection?.title ?? "",
+          ...(item.tags ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return tokens.every((token) => haystack.includes(token));
       });
     }
 
@@ -184,7 +329,15 @@ export default function Gallery() {
       const timeB = new Date(b.createdAt).getTime();
       return sort === "recent" ? timeB - timeA : timeA - timeB;
     });
-  }, [collection?.items, activeSubCollectionId, searchQuery, sort]);
+  }, [
+    scopedItems,
+    activePersonId,
+    collectionOwner?.id,
+    activeTag,
+    tagGroupMap,
+    searchQuery,
+    sort,
+  ]);
 
   const activeItemIndex = useMemo(() => {
     if (!activeItemId) return -1;
@@ -209,15 +362,28 @@ export default function Gallery() {
   const collectionTitle =
     collection?.title ?? activeCollectionMeta?.title ?? "Gallery";
 
+  const activeSubCollectionTitle = activeSubCollectionId
+    ? collection?.children.find((sub) => sub.id === activeSubCollectionId)
+        ?.title
+    : undefined;
+
   const collectionSubtitle = useMemo(() => {
     if (!collection) return undefined;
     const count = filteredItems.length;
     const countText = `${count} ${count === 1 ? "item" : "items"}`;
+    if (activeSubCollectionTitle) {
+      return `${collection.title} · ${countText}`;
+    }
     if (activeCollectionMeta?.isShared) {
       return `Shared feed · ${countText}`;
     }
     return countText;
-  }, [collection, filteredItems.length, activeCollectionMeta?.isShared]);
+  }, [
+    collection,
+    filteredItems.length,
+    activeSubCollectionTitle,
+    activeCollectionMeta?.isShared,
+  ]);
 
   const isLoadingFeed =
     isLoadingCollections || (!!activeCollectionId && isLoadingCollection);
@@ -227,23 +393,38 @@ export default function Gallery() {
       <GallerySidebar
         collections={collections ?? []}
         activeCollectionId={activeCollectionId}
+        subCollections={collection?.children ?? []}
+        activeSubCollectionId={activeSubCollectionId}
         onSelectCollection={handleSelectCollection}
+        onSelectSubCollection={handleSelectSubCollection}
         isLoading={isLoadingCollections}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      <div className="flex-1 md:pl-56 min-w-0 flex flex-col">
+      <div
+        className={cn(
+          "flex-1 min-w-0 flex flex-col transition-[padding] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+          sidebarCollapsed ? "md:pl-0" : "md:pl-56",
+        )}
+      >
         <GalleryHeader
+          activeCollectionId={activeCollectionId}
           title={collectionTitle}
+          activeSubCollectionTitle={activeSubCollectionTitle}
           subtitle={collectionSubtitle}
-          subCollections={collection?.children ?? []}
-          activeSubCollectionId={activeSubCollectionId}
-          onSelectSubCollection={handleSelectSubCollection}
+          tags={availableTags}
+          activeTag={activeTag}
+          onSelectTag={setActiveTag}
+          people={people}
+          activePersonId={activePersonId}
+          onSelectPerson={setActivePersonId}
           sort={sort}
           onSortChange={setSort}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          sidebarCollapsed={sidebarCollapsed}
+          onExpandSidebar={() => setSidebarCollapsed(false)}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           isLoading={isLoadingFeed}
         />
@@ -254,22 +435,33 @@ export default function Gallery() {
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-28 text-center">
               <p className="text-sm font-medium text-foreground">
-                {searchQuery
-                  ? "No matching items"
-                  : activeSubCollectionId
-                    ? "Nothing in this tag yet"
-                    : "This collection is empty"}
+                {searchQuery.trim()
+                  ? `No matches for "${searchQuery.trim()}"`
+                  : activeTag && activePersonId
+                    ? "No items match these filters"
+                    : activeTag
+                      ? `No items tagged "${activeTag}"`
+                      : activePersonId
+                        ? "No items from this person yet"
+                        : activeSubCollectionId
+                          ? "Nothing in this subcollection yet"
+                          : "This collection is empty"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground max-w-xs">
-                {searchQuery
-                  ? "Try clearing your filter or switching to another tag."
+                {searchQuery.trim() || activeTag || activePersonId
+                  ? "Try clearing your filters or switching collections."
                   : "Items saved into this collection will appear here as a visual feed."}
               </p>
-              {(searchQuery || activeSubCollectionId) && (
+              {(searchQuery.trim() ||
+                activeSubCollectionId ||
+                activeTag ||
+                activePersonId) && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery("");
+                    setActiveTag(null);
+                    setActivePersonId(null);
                     handleSelectSubCollection(null);
                   }}
                   className="mt-4 rounded-full bg-muted hover:bg-muted/80 px-4 py-1.5 text-xs font-medium text-foreground transition-colors cursor-pointer"
@@ -296,22 +488,27 @@ export default function Gallery() {
         </main>
       </div>
 
-      {activeItem && (
-        <GalleryItemDetail
-          key={activeItem.id}
-          item={activeItem}
-          collectionTitle={collectionTitle}
-          owner={getItemAuthor(activeItem)}
-          isBookmarked={isBookmarked(activeItem.id)}
-          isBookmarkPending={pendingIds.has(activeItem.id)}
-          hasPrev={activeItemIndex > 0}
-          hasNext={activeItemIndex < filteredItems.length - 1}
-          onClose={handleCloseDetail}
-          onPrev={handlePrevItem}
-          onNext={handleNextItem}
-          onToggleBookmark={toggleBookmark}
-        />
-      )}
+      <AnimatePresence>
+        {activeItem && (
+          <GalleryItemDetail
+            key="gallery-item-detail"
+            item={activeItem}
+            collectionTitle={collectionTitle}
+            owner={getItemAuthor(activeItem)}
+            sidebarCollapsed={sidebarCollapsed}
+            isBookmarked={isBookmarked(activeItem.id)}
+            isBookmarkPending={pendingIds.has(activeItem.id)}
+            hasPrev={activeItemIndex > 0}
+            hasNext={activeItemIndex < filteredItems.length - 1}
+            onClose={handleCloseDetail}
+            onPrev={handlePrevItem}
+            onNext={handleNextItem}
+            onToggleBookmark={toggleBookmark}
+          />
+        )}
+      </AnimatePresence>
+
+      <SmoothCursor />
     </div>
   );
 }

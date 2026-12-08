@@ -33,3 +33,17 @@ export const WebpageTaggerAgentWithTitle = new Agent({
     Do not include any text before or after the JSON object.`,
   model: groq("openai/gpt-oss-120b"),
 });
+
+export const TagGrouperAgent = new Agent({
+  id: "tag-grouper",
+  name: "Tag Grouper",
+  instructions: `You consolidate a messy list of item tags from a curated collection into a small, clean set of filter pills.
+
+    Your task:
+    1. Group the provided tags into 5-8 broad, distinct, human-friendly category labels.
+    2. Each label should be concise (1-2 words, Title Case, e.g. "Motion", "UI & UX", "3D & WebGL", "Illustration", "Branding", "Typography", "Data Viz").
+    3. Map every relevant raw tag (exact lowercase strings from the input) into the best-fitting group's "tags" array. Avoid overly generic junk buckets like "Other" or "Misc" unless unavoidable.
+    4. Order groups from broadest/most populated to least.
+    Do not include any text before or after the JSON object.`,
+  model: groq("openai/gpt-oss-120b"),
+});

@@ -1,4 +1,11 @@
-import { customType, index, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  customType,
+  index,
+  pgTable,
+  real,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { collectionItemsTable } from "./junctions/collection-items-schema";
@@ -25,10 +32,14 @@ export const itemsTable = pgTable(
     url: text("url").notNull(),
     title: text("title").notNull(),
     tldr: text("tldr").notNull(),
+    pageContent: text("page_content"),
     tags: text("tags").array().default([]).notNull(),
     favicon: text("favicon"),
     image: text("image"),
     searchVector: tsvector("search_vector"), // normal tsvector here, had to directly edit the migration file for adding a trigger to account for tags
+    textEmbedding: real("text_embedding").array(),
+    embeddingModel: text("embedding_model"),
+    embeddingUpdatedAt: timestamp("embedding_updated_at"),
     creatorId: text("creator_id").references(() => user.id, {
       onDelete: "cascade",
     }),

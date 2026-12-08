@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
+import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Bookmark,
   Globe,
   Loader2,
   User,
@@ -14,7 +14,10 @@ import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import OEmbedViewer from "~/components/dashboard/collections/collection-card/oembed-viewer";
+import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
 import type { GalleryItem } from "./types";
+
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 interface GalleryItemDetailProps {
   item: GalleryItem;
@@ -23,6 +26,7 @@ interface GalleryItemDetailProps {
     name?: string | null;
     image?: string | null;
   } | null;
+  sidebarCollapsed?: boolean;
   isBookmarked: boolean;
   isBookmarkPending: boolean;
   hasPrev: boolean;
@@ -37,6 +41,7 @@ export function GalleryItemDetail({
   item,
   collectionTitle,
   owner,
+  sidebarCollapsed = false,
   isBookmarked,
   isBookmarkPending,
   hasPrev,
@@ -46,9 +51,18 @@ export function GalleryItemDetail({
   onNext,
   onToggleBookmark,
 }: GalleryItemDetailProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const [faviconFailed, setFaviconFailed] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [failedImageId, setFailedImageId] = useState<string | null>(null);
+  const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
+  const [failedFaviconId, setFailedFaviconId] = useState<string | null>(null);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [bookmarkPopCount, setBookmarkPopCount] = useState(0);
+
+  const imageFailed = failedImageId === item.id;
+  const videoFailed = failedVideoId === item.id;
+  const faviconFailed = failedFaviconId === item.id;
+  const avatarFailed =
+    Boolean(owner?.image) && failedAvatarUrl === owner?.image;
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
   // Keyboard navigation: Escape, ArrowLeft, ArrowRight
@@ -85,46 +99,114 @@ export function GalleryItemDetail({
         year: "numeric",
       });
 
-  const hasImage = Boolean(item.image) && !imageFailed;
+  const videoUrl = !videoFailed ? oembedData?.video_url : undefined;
+  const posterUrl = oembedData?.thumbnail_url || item.image;
+  const hasImage = Boolean(posterUrl) && !imageFailed;
 
   return (
     <div
-      className="fixed inset-y-0 left-0 md:left-56 right-0 z-40 flex animate-in fade-in duration-150"
+      className={cn(
+        "fixed inset-y-0 left-0 right-0 z-40 flex transition-[left] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+        !sidebarCollapsed && "md:left-56",
+      )}
       role="dialog"
       aria-modal="true"
       aria-label={item.title || domain}
     >
+      {/* Full-overlay blurred backdrop spanning behind both left detail panel and right preview */}
+      <motion.div
+        initial={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
+        }
+        animate={
+          prefersReducedMotion
+            ? { opacity: 1 }
+            : {
+                backdropFilter: "blur(24px)",
+                WebkitBackdropFilter: "blur(24px)",
+              }
+        }
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
+        }
+        transition={{
+          duration: prefersReducedMotion ? 0.12 : 0.18,
+          ease: EASE_OUT,
+        }}
+        onClick={onClose}
+        aria-hidden="true"
+        className="absolute inset-0 z-0 bg-background/60 cursor-pointer"
+      />
+
       {/* Left detail column */}
-      <div className="w-full md:w-[350px] lg:w-[390px] shrink-0 bg-background border-r border-border/70 flex flex-col h-full overflow-y-auto shadow-xl md:shadow-none">
-        {/* Top bar: Close on left; Bookmark, Prev, Next on right */}
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
+      <motion.div
+        initial={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { opacity: 0, transform: "translateX(-16px)" }
+        }
+        animate={{
+          opacity: 1,
+          transform: "translateX(0px)",
+          transition: {
+            duration: prefersReducedMotion ? 0.14 : 0.24,
+            ease: EASE_OUT,
+          },
+        }}
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0, transition: { duration: 0.12 } }
+            : {
+                opacity: 0,
+                transform: "translateX(-16px)",
+                transition: { duration: 0.18, ease: EASE_OUT },
+              }
+        }
+        className="relative z-10 w-full md:w-[390px] lg:w-[420px] shrink-0 bg-background border-r border-border/60 flex flex-col h-full overflow-y-auto shadow-xl md:shadow-none"
+      >
+        {/* Top bar: Cross on left; Bookmark, Previous, Next on right */}
+        <div className="flex items-center justify-between px-6 pt-4 pb-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
           <button
             type="button"
             onClick={onClose}
             aria-label="Close detail view"
-            className="size-8 rounded-full bg-muted/70 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
+            title="Close (Esc)"
+            className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
           >
-            <X className="size-4" />
+            <X className="size-4" strokeWidth={1.75} />
           </button>
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               disabled={isBookmarkPending}
-              onClick={() => onToggleBookmark(item.id)}
+              onClick={() => {
+                if (!isBookmarked) {
+                  setBookmarkPopCount((c) => c + 1);
+                }
+                onToggleBookmark(item.id);
+              }}
               aria-label={
                 isBookmarked ? "Remove from Bookmark" : "Save to Bookmark"
               }
+              title={isBookmarked ? "Remove from Bookmark" : "Save to Bookmark"}
               aria-pressed={isBookmarked}
               className={cn(
-                "size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer",
+                "size-8 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
                 isBookmarked
                   ? "bg-foreground text-background"
-                  : "bg-muted/70 hover:bg-muted text-muted-foreground hover:text-foreground",
+                  : "bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground/75 hover:text-foreground",
               )}
             >
-              <Bookmark
-                className={cn("size-3.5", isBookmarked && "fill-current")}
+              <AnimatedBookmarkIcon
+                isBookmarked={isBookmarked}
+                popTrigger={bookmarkPopCount}
+                className="size-3.5"
+                strokeWidth={1.75}
               />
             </button>
 
@@ -133,9 +215,10 @@ export function GalleryItemDetail({
               onClick={onPrev}
               disabled={!hasPrev}
               aria-label="Previous item"
-              className="size-8 rounded-full bg-muted/70 hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
+              title="Previous item (←)"
+              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft className="size-3.5" strokeWidth={1.75} />
             </button>
 
             <button
@@ -143,21 +226,22 @@ export function GalleryItemDetail({
               onClick={onNext}
               disabled={!hasNext}
               aria-label="Next item"
-              className="size-8 rounded-full bg-muted/70 hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
+              title="Next item (→)"
+              className="size-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted disabled:opacity-35 disabled:pointer-events-none text-foreground/75 hover:text-foreground flex items-center justify-center transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer"
             >
-              <ArrowRight className="size-3.5" />
+              <ArrowRight className="size-3.5" strokeWidth={1.75} />
             </button>
           </div>
         </div>
 
         {/* Centered hero block */}
-        <div className="px-7 pt-4 pb-7 text-center flex flex-col items-center">
-          <div className="size-12 rounded-full border border-border/70 bg-muted/40 flex items-center justify-center overflow-hidden mb-3.5">
+        <div className="px-7 pt-2 pb-4 text-center flex flex-col items-center">
+          <div className="size-12 rounded-full ring-1 ring-black/8 dark:ring-white/10 bg-muted/50 flex items-center justify-center overflow-hidden">
             {owner?.image && !avatarFailed ? (
               <img
                 src={owner.image}
                 alt={owner.name ?? "Collection owner"}
-                onError={() => setAvatarFailed(true)}
+                onError={() => setFailedAvatarUrl(owner.image ?? null)}
                 className="size-full object-cover"
               />
             ) : ownerInitial ? (
@@ -169,44 +253,60 @@ export function GalleryItemDetail({
             )}
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            {item.subCollection?.title ?? collectionTitle}
+          <p className="mt-2.5 text-[13px] text-muted-foreground">
+            {collectionTitle}
           </p>
 
-          <h2 className="mt-1 text-base font-semibold text-foreground leading-snug">
+          <h2 className="mt-0.5 text-[17px] font-semibold tracking-tight text-foreground leading-snug">
             {item.title || domain}
           </h2>
 
           {item.tldr && (
-            <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-foreground/85 max-w-[36ch]">
               {item.tldr}
             </p>
           )}
 
           {relativeTime && (
-            <p className="mt-4 text-xs text-muted-foreground/75">
+            <p className="mt-2.5 text-xs text-muted-foreground">
               {relativeTime}
             </p>
           )}
         </div>
 
         {/* Mobile preview (shown only on small screens where right canvas is hidden) */}
-        {hasImage && (
-          <div className="md:hidden px-6 pb-6">
-            <img
-              src={item.image!}
-              alt={item.title || domain}
-              onError={() => setImageFailed(true)}
-              className="w-full rounded-xl border border-border/60 object-cover"
+        {videoUrl ? (
+          <div className="md:hidden px-7 pb-6">
+            <video
+              src={videoUrl}
+              poster={posterUrl ?? undefined}
+              controls
+              autoPlay
+              loop
+              muted
+              playsInline
+              onError={() => setFailedVideoId(item.id)}
+              className="w-full rounded-xl border border-border/60 bg-black"
             />
           </div>
+        ) : (
+          hasImage && (
+            <div className="md:hidden px-7 pb-6">
+              <img
+                src={posterUrl!}
+                alt={item.title || domain}
+                onError={() => setFailedImageId(item.id)}
+                className="w-full rounded-xl border border-border/60 object-cover"
+              />
+            </div>
+          )
         )}
 
         {/* Metadata key-value rows */}
-        <div className="px-7 border-t border-border/60 divide-y divide-border/60 text-[13px]">
+        <div className="px-7 mt-1 divide-y divide-border/50 text-[13px]">
           {owner?.name && (
-            <MetadataRow label="Curator">
-              <span className="text-foreground font-medium truncate max-w-[200px]">
+            <MetadataRow label="Creator">
+              <span className="text-foreground truncate max-w-[210px]">
                 {owner.name}
               </span>
             </MetadataRow>
@@ -217,22 +317,16 @@ export function GalleryItemDetail({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-foreground hover:underline font-medium max-w-[200px] truncate"
+              className="inline-flex items-center gap-1 text-foreground hover:underline max-w-[210px] truncate"
             >
               <span className="truncate">{domain}</span>
               <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
             </a>
           </MetadataRow>
 
-          <MetadataRow label="Collection">
-            <span className="text-foreground font-medium truncate max-w-[200px]">
-              {collectionTitle}
-            </span>
-          </MetadataRow>
-
           {item.subCollection && (
             <MetadataRow label="Category">
-              <span className="text-foreground font-medium">
+              <span className="text-foreground">
                 {item.subCollection.title}
               </span>
             </MetadataRow>
@@ -240,9 +334,12 @@ export function GalleryItemDetail({
 
           {item.tags && item.tags.length > 0 && (
             <MetadataRow label="Tags">
-              <div className="flex flex-col items-end gap-0.5 text-right">
+              <div className="flex flex-wrap justify-end gap-1 max-w-[240px]">
                 {item.tags.map((tag: string) => (
-                  <span key={tag} className="text-foreground font-medium">
+                  <span
+                    key={tag}
+                    className="rounded-full bg-zinc-200/70 dark:bg-muted/75 px-2 py-0.5 text-[11.5px] text-foreground/90 leading-snug"
+                  >
                     {tag}
                   </span>
                 ))}
@@ -252,42 +349,76 @@ export function GalleryItemDetail({
 
           {formattedDate && (
             <MetadataRow label="Saved">
-              <span className="text-foreground font-medium">
-                {formattedDate}
-              </span>
+              <span className="text-foreground">{formattedDate}</span>
             </MetadataRow>
           )}
         </div>
 
-        {/* Bottom visit link action */}
-        <div className="mt-auto p-6">
+        {/* Subtle bottom external link */}
+        <div className="mt-auto px-7 py-4">
           <a
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-foreground text-background hover:opacity-90 transition-opacity py-2.5 px-4 text-xs font-medium"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-muted/75 dark:hover:bg-muted text-foreground transition-colors py-2 px-4 text-xs font-medium"
           >
-            <span>Visit {domain}</span>
-            <ArrowUpRight className="size-3.5" />
+            <span>Open {domain}</span>
+            <ArrowUpRight className="size-3.5 text-muted-foreground" />
           </a>
         </div>
-      </div>
+      </motion.div>
 
-      {/* Right blurred canvas with elevated preview */}
+      {/* Right canvas with elevated preview */}
       <div
         onClick={onClose}
-        className="hidden md:flex flex-1 items-center justify-center p-10 lg:p-16 bg-background/70 backdrop-blur-xl overflow-auto cursor-pointer"
+        className="hidden md:flex flex-1 relative z-10 items-center justify-center p-10 lg:p-16 overflow-auto cursor-pointer"
       >
-        <div
+        <motion.div
+          initial={
+            prefersReducedMotion
+              ? { opacity: 0 }
+              : { opacity: 0, transform: "scale(0.96)" }
+          }
+          animate={{
+            opacity: 1,
+            transform: "scale(1)",
+            transition: {
+              duration: prefersReducedMotion ? 0.14 : 0.22,
+              ease: EASE_OUT,
+            },
+          }}
+          exit={
+            prefersReducedMotion
+              ? { opacity: 0, transition: { duration: 0.12 } }
+              : {
+                  opacity: 0,
+                  transform: "scale(0.97)",
+                  transition: { duration: 0.16, ease: EASE_OUT },
+                }
+          }
           onClick={(e) => e.stopPropagation()}
-          className="cursor-default max-w-4xl w-full flex items-center justify-center"
+          className="relative z-10 cursor-default max-w-4xl w-full flex items-center justify-center"
         >
-          {isLoadingEmbed && !hasImage ? (
+          {isLoadingEmbed && !hasImage && !videoUrl ? (
             <div className="size-24 rounded-2xl bg-card border border-border/60 shadow-xl flex items-center justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
             </div>
+          ) : videoUrl ? (
+            <div className="rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-black max-h-[84vh] flex items-center justify-center">
+              <video
+                src={videoUrl}
+                poster={posterUrl ?? undefined}
+                controls
+                autoPlay
+                loop
+                muted
+                playsInline
+                onError={() => setFailedVideoId(item.id)}
+                className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
+              />
+            </div>
           ) : oembedData?.html ? (
-            <div className="rounded-2xl bg-card border border-border/60 shadow-2xl p-6 max-h-[84vh] overflow-auto">
+            <div className="rounded-2xl bg-card border border-border/60 shadow-2xl p-6 max-h-[84vh] w-full max-w-[580px] overflow-auto">
               <OEmbedViewer
                 html={oembedData.html as string}
                 className="max-h-full"
@@ -301,9 +432,9 @@ export function GalleryItemDetail({
               className="group relative block rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-card max-h-[84vh]"
             >
               <img
-                src={item.image!}
+                src={posterUrl!}
                 alt={item.title || domain}
-                onError={() => setImageFailed(true)}
+                onError={() => setFailedImageId(item.id)}
                 className="block max-h-[84vh] max-w-full w-auto h-auto object-contain"
               />
             </a>
@@ -314,7 +445,7 @@ export function GalleryItemDetail({
                   <img
                     src={item.favicon}
                     alt=""
-                    onError={() => setFaviconFailed(true)}
+                    onError={() => setFailedFaviconId(item.id)}
                     className="size-4 object-contain"
                   />
                 ) : (
@@ -341,7 +472,7 @@ export function GalleryItemDetail({
               </a>
             </div>
           )}
-        </div>
+        </motion.div>
       </div>
     </div>
   );
@@ -355,7 +486,7 @@ function MetadataRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
+    <div className="flex items-start justify-between gap-4 py-2.5">
       <span className="text-muted-foreground shrink-0">{label}</span>
       <div className="flex justify-end min-w-0">{children}</div>
     </div>
