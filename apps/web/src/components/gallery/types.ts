@@ -1,4 +1,3 @@
-import { backendUrl } from "~/lib/backend-url";
 import type { RouterOutputs } from "~/lib/trpc";
 
 export type GalleryCollection =
@@ -27,14 +26,5 @@ export function isBookmarkCollectionTitle(title: string): boolean {
 }
 
 export function resolvePlayableVideoUrl(url?: string): string | undefined {
-  if (!url) return undefined;
-  try {
-    const parsed = new URL(url);
-    if (parsed.hostname === "video.twimg.com") {
-      return `${backendUrl("api/media/proxy")}?url=${encodeURIComponent(url)}`;
-    }
-  } catch {
-    // Fall through to raw URL
-  }
-  return url;
+  return url || undefined;
 }
