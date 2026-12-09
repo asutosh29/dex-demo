@@ -173,9 +173,8 @@ export default function Gallery() {
         handleSelectSubCollection(subId);
         return;
       }
-      setSearchQuery("");
-      setActiveTag(null);
-      setActivePersonId(null);
+      setActiveTags([]);
+      setActivePersonIds([]);
       navigate(`/gallery/${collectionId}?sub=${encodeURIComponent(subId)}`);
     },
     [activeCollectionId, handleSelectSubCollection, navigate],
