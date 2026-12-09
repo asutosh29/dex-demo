@@ -14,7 +14,11 @@ import { AgentResponse } from "~/lib/types";
 import z from "zod";
 import { getActor, assertCan, Action } from "./rbac";
 import { resolveCollection } from "./collection/resolve";
-import { itemIsAccessible } from "./dex/access";
+import {
+  canAccessCollection,
+  collectionIsAccessible,
+  itemIsAccessible,
+} from "./dex/access";
 import { userActor } from "./dex/actor";
 import { logger } from "~/lib/logger";
 import { embeddingService } from "./search/embedding.service";
@@ -228,6 +232,28 @@ export class ItemService {
     const trimmed = query.trim();
     if (!trimmed) return [];
 
+    const actor = userActor(userId);
+    if (
+      options?.collectionId &&
+      !(await canAccessCollection(actor, options.collectionId))
+    ) {
+      return [];
+    }
+
+    const searchItemColumns = {
+      id: itemsTable.id,
+      type: itemsTable.type,
+      url: itemsTable.url,
+      title: itemsTable.title,
+      tldr: itemsTable.tldr,
+      tags: itemsTable.tags,
+      favicon: itemsTable.favicon,
+      image: itemsTable.image,
+      creatorId: itemsTable.creatorId,
+      createdAt: itemsTable.createdAt,
+      updatedAt: itemsTable.updatedAt,
+    };
+
     const limit = options?.limit ?? 30;
     const escapedLike = trimmed.replace(/[%_\\]/g, "\\$&");
     const likePattern = `%${escapedLike}%`;
@@ -246,7 +272,11 @@ export class ItemService {
 
     const visibleToUser = or(
       eq(itemsTable.creatorId, userId),
-      itemIsAccessible(userActor(userId)),
+      itemIsAccessible(actor),
+    );
+    const accessibleCollectionJoin = and(
+      eq(collectionItemsTable.collectionId, collectionsTable.id),
+      collectionIsAccessible(actor),
     );
 
     const parentCollection = alias(collectionsTable, "parent_collection");
@@ -298,7 +328,7 @@ export class ItemService {
 
     const rows = await db
       .select({
-        ...getTableColumns(itemsTable),
+        ...searchItemColumns,
         rootCollectionId: sql<
           string | null
         >`COALESCE(${parentCollection.id}, ${collectionsTable.id})`,
@@ -318,10 +348,7 @@ export class ItemService {
         collectionItemsTable,
         eq(itemsTable.id, collectionItemsTable.itemId),
       )
-      .leftJoin(
-        collectionsTable,
-        eq(collectionItemsTable.collectionId, collectionsTable.id),
-      )
+      .leftJoin(collectionsTable, accessibleCollectionJoin)
       .leftJoin(
         parentCollection,
         eq(collectionsTable.parentId, parentCollection.id),
@@ -366,7 +393,10 @@ export class ItemService {
           const existingIsBookmark =
             existing.collectionTitle?.trim().toLowerCase() === "bookmark" ||
             existing.collectionTitle?.trim().toLowerCase() === "bookmarks";
-          if (existingIsBookmark && !isBookmark && rootCollectionId) {
+          if (
+            rootCollectionId &&
+            (!existing.collectionId || (existingIsBookmark && !isBookmark))
+          ) {
             map.set(row.id, entry);
           }
         }
@@ -408,10 +438,7 @@ export class ItemService {
             collectionItemsTable,
             eq(itemsTable.id, collectionItemsTable.itemId),
           )
-          .leftJoin(
-            collectionsTable,
-            eq(collectionItemsTable.collectionId, collectionsTable.id),
-          )
+          .leftJoin(collectionsTable, accessibleCollectionJoin)
           .where(and(...scopeConditions)),
       ]);
 
@@ -455,7 +482,7 @@ export class ItemService {
 
         const hydratedRows = await db
           .select({
-            ...getTableColumns(itemsTable),
+            ...searchItemColumns,
             rootCollectionId: sql<
               string | null
             >`COALESCE(${parentCollection.id}, ${collectionsTable.id})`,
@@ -474,10 +501,7 @@ export class ItemService {
             collectionItemsTable,
             eq(itemsTable.id, collectionItemsTable.itemId),
           )
-          .leftJoin(
-            collectionsTable,
-            eq(collectionItemsTable.collectionId, collectionsTable.id),
-          )
+          .leftJoin(collectionsTable, accessibleCollectionJoin)
           .leftJoin(
             parentCollection,
             eq(collectionsTable.parentId, parentCollection.id),
