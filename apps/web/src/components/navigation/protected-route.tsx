@@ -2,7 +2,7 @@ import { Loader2 } from "@repo/ui/icons";
 import { AnimatedCheck } from "@repo/ui/components/ui/animated-check";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
-import { sanitizeReturnTo, saveReturnTo } from "~/lib/auth-redirect";
+import { sanitizeReturnTo } from "~/lib/auth-redirect";
 
 function WaitlistScreen({ email }: { email: string }) {
   return (
@@ -45,7 +45,6 @@ export default function ProtectedRoute() {
       `${location.pathname}${location.search}${location.hash}`,
     );
     if (returnTo && returnTo !== "/dashboard") {
-      saveReturnTo(returnTo);
       return (
         <Navigate to={`/?returnTo=${encodeURIComponent(returnTo)}`} replace />
       );

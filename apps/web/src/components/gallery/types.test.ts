@@ -20,4 +20,13 @@ describe("isSafeHttpUrl", () => {
     expect(isSafeHttpUrl(null)).toBe(false);
     expect(isSafeHttpUrl(undefined)).toBe(false);
   });
+
+  it("rejects URLs matching disallowOrigin to prevent same-origin sandbox escape", () => {
+    expect(isSafeHttpUrl("https://dex.app/dashboard", "https://dex.app")).toBe(
+      false,
+    );
+    expect(isSafeHttpUrl("https://example.com/page", "https://dex.app")).toBe(
+      true,
+    );
+  });
 });

@@ -147,7 +147,9 @@ export default function Gallery() {
   );
 
   const adjustColumnsRef = useRef(adjustColumns);
-  adjustColumnsRef.current = adjustColumns;
+  useEffect(() => {
+    adjustColumnsRef.current = adjustColumns;
+  }, [adjustColumns]);
 
   const prefersReducedMotion = useReducedMotion() ?? false;
   const feedMainRef = useRef<HTMLElement | null>(null);

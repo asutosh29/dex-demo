@@ -22,8 +22,11 @@ export function sanitizeReturnTo(
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
     return null;
   }
-  if (/[\x00-\x1f]/.test(raw)) {
-    return null;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return null;
+    }
   }
   try {
     const parsed = new URL(raw, DUMMY_ORIGIN);

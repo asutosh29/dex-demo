@@ -133,8 +133,12 @@ export function GalleryItemDetail({
   const posterUrl = oembedData?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
   const hasFallbackMedia = Boolean(videoUrl) || hasImage;
+  const currentOrigin =
+    typeof window !== "undefined" ? window.location.origin : undefined;
   const canShowIframe =
-    Boolean(canIframe) && isSafeHttpUrl(item.url) && !oembedData?.html;
+    Boolean(canIframe) &&
+    isSafeHttpUrl(item.url, currentOrigin) &&
+    !oembedData?.html;
   const showIframe = canShowIframe && !preferMedia;
 
   return (

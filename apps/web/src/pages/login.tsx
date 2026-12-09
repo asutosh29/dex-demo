@@ -10,17 +10,26 @@ import { useTheme } from "~/components/providers/theme-provider";
 import {
   clearReturnTo,
   resolvePostLoginDestination,
+  sanitizeReturnTo,
+  saveReturnTo,
 } from "~/lib/auth-redirect";
 import { CARD_SURFACE } from "~/lib/ui-tokens";
 
 export default function Login() {
   const [searchParams] = useSearchParams();
   const isWaitlisted = searchParams.get("status") === "waitlist";
-  const returnTo = resolvePostLoginDestination(searchParams.get("returnTo"));
+  const queryReturnTo = sanitizeReturnTo(searchParams.get("returnTo"));
+  const returnTo = resolvePostLoginDestination(queryReturnTo);
   const { data: session, isPending } = authClient.useSession();
   const { isDark } = useTheme();
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (queryReturnTo && queryReturnTo !== "/dashboard") {
+      saveReturnTo(queryReturnTo);
+    }
+  }, [queryReturnTo]);
 
   // TODO: shift to a flag from the backend rather than checking for prod
   const shouldRedirect = Boolean(
@@ -69,11 +78,13 @@ function HeroScreen({
   returnTo: string;
 }) {
   const handleGoogleSignIn = async () => {
-    clearReturnTo();
-    await authClient.signIn.social({
+    const result = await authClient.signIn.social({
       provider: "google",
       callbackURL: `${window.location.origin}${returnTo}`,
     });
+    if (!result?.error) {
+      clearReturnTo();
+    }
   };
   return (
     <AnimatedGroup

@@ -29,11 +29,20 @@ export function resolvePlayableVideoUrl(url?: string): string | undefined {
   return url || undefined;
 }
 
-export function isSafeHttpUrl(url: string | null | undefined): boolean {
+export function isSafeHttpUrl(
+  url: string | null | undefined,
+  disallowOrigin?: string,
+): boolean {
   if (!url) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    if (disallowOrigin && parsed.origin === disallowOrigin) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
