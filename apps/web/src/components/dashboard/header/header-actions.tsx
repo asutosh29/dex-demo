@@ -4,16 +4,9 @@ import { LayoutGrid } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { GallerySearch } from "~/components/gallery/gallery-search";
+import { hasOpenModal, isEditableTarget } from "~/lib/keyboard";
 import { CONTROL_SURFACE, KEYCAP_CLASS } from "~/lib/ui-tokens";
 import { InboxButton } from "./actions/inbox";
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return !!target.closest('[contenteditable="true"], [role="textbox"]');
-}
 
 export const HeaderActions = () => {
   const { collectionId } = useParams();
@@ -27,8 +20,8 @@ export const HeaderActions = () => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key.toLowerCase() !== "g") return;
       if (isEditableTarget(e.target)) return;
-      // Don't hijack G while a dialog/modal is open (e.g. Cmd+K or create key)
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      // Don't hijack G while a dialog/modal (including GalleryItemDetail) is open
+      if (hasOpenModal()) return;
       e.preventDefault();
       navigate(galleryHref);
     };

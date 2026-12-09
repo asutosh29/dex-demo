@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Dialog,
   DialogContent,
@@ -7,6 +8,11 @@ import {
   DialogTitle,
 } from "@repo/ui/components/ui/dialog";
 import { cn } from "@repo/ui/lib/utils";
+import {
+  hasOpenModal,
+  isEditableTarget,
+  isPasteToSaveActive,
+} from "~/lib/keyboard";
 import { DIALOG_SURFACE, KEYCAP_CLASS } from "~/lib/ui-tokens";
 
 const isMac =
@@ -18,6 +24,7 @@ const MOD = isMac ? "⌘" : "Ctrl";
 interface ShortcutItem {
   label: string;
   keys: string[];
+  pasteOnly?: boolean;
 }
 
 const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
@@ -33,23 +40,30 @@ const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
   {
     title: "Gallery & Items",
     items: [
-      { label: "Paste URL anywhere to save", keys: [MOD, "V"] },
+      {
+        label: "Paste URL anywhere to save",
+        keys: [MOD, "V"],
+        pasteOnly: true,
+      },
       { label: "Previous / next item", keys: ["←", "→"] },
       { label: "Close overlay or modal", keys: ["Esc"] },
     ],
   },
 ];
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return !!target.closest('[contenteditable="true"], [role="textbox"]');
-}
-
 export function ShortcutsDialog() {
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const pasteActive = isPasteToSaveActive(pathname);
+
+  const visibleGroups = useMemo(
+    () =>
+      SHORTCUT_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.pasteOnly || pasteActive),
+      })),
+    [pasteActive],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -57,11 +71,8 @@ export function ShortcutsDialog() {
       if (e.key !== "?") return;
       if (isEditableTarget(e.target)) return;
 
-      // If another dialog is open (not ours), don't stack on top of it
-      const openDialog = document.querySelector(
-        '[role="dialog"][data-state="open"]',
-      );
-      if (openDialog && !open) return;
+      // If another dialog (including GalleryItemDetail) is open, don't stack on top of it
+      if (hasOpenModal() && !open) return;
 
       e.preventDefault();
       setOpen((prev) => !prev);
@@ -86,7 +97,7 @@ export function ShortcutsDialog() {
         </DialogHeader>
 
         <div className="p-5 space-y-5">
-          {SHORTCUT_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.title} className="space-y-2">
               <p className="text-[11px] font-medium text-muted-foreground/80">
                 {group.title}
