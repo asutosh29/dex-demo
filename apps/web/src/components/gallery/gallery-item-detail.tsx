@@ -12,13 +12,20 @@ import {
 } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { hasStackedModalAbove, isEditableTarget } from "~/lib/keyboard";
+import { useMediaQuery } from "~/lib/hooks/use-media-query";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import OEmbedViewer from "~/components/dashboard/collections/collection-card/oembed-viewer";
 import { AnimatedBookmarkIcon } from "./animated-bookmark-icon";
-import { resolvePlayableVideoUrl, type GalleryItem } from "./types";
+import {
+  isSafeHttpUrl,
+  resolvePlayableVideoUrl,
+  type GalleryItem,
+} from "./types";
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
+const IFRAME_SANDBOX_FLAGS =
+  "allow-scripts allow-same-origin allow-forms allow-popups";
 
 interface GalleryItemDetailProps {
   item: GalleryItem;
@@ -119,13 +126,15 @@ export function GalleryItemDetail({
         year: "numeric",
       });
 
+  const isDesktop = useMediaQuery("(min-width: 768px)");
   const videoUrl = !videoFailed
     ? resolvePlayableVideoUrl(oembedData?.video_url)
     : undefined;
   const posterUrl = oembedData?.thumbnail_url || item.image;
   const hasImage = Boolean(posterUrl) && !imageFailed;
   const hasFallbackMedia = Boolean(videoUrl) || hasImage;
-  const canShowIframe = Boolean(canIframe) && !oembedData?.html;
+  const canShowIframe =
+    Boolean(canIframe) && isSafeHttpUrl(item.url) && !oembedData?.html;
   const showIframe = canShowIframe && !preferMedia;
 
   return (
@@ -217,7 +226,7 @@ export function GalleryItemDetail({
                 className="max-h-full"
               />
             </div>
-          ) : showIframe ? (
+          ) : showIframe && isDesktop ? (
             <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-background">
               {!iframeLoaded && (
                 <div className="absolute inset-0 flex items-center justify-center bg-card/90 pointer-events-none z-10">
@@ -237,6 +246,8 @@ export function GalleryItemDetail({
                 key={item.id}
                 src={item.url}
                 title={item.title || domain}
+                sandbox={IFRAME_SANDBOX_FLAGS}
+                referrerPolicy="no-referrer"
                 onLoad={() => setLoadedIframeId(item.id)}
                 className={cn(
                   "w-full h-full border-0 bg-white transition-opacity duration-200",
@@ -264,7 +275,7 @@ export function GalleryItemDetail({
                 )}
               </div>
             </div>
-          ) : videoUrl ? (
+          ) : videoUrl && isDesktop ? (
             <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border/60 bg-black max-h-[88vh] flex items-center justify-center">
               <video
                 src={videoUrl}
@@ -483,53 +494,89 @@ export function GalleryItemDetail({
           )}
         </div>
 
-        {/* Mobile preview (shown only on small screens where left canvas is hidden) */}
-        {showIframe ? (
-          <div className="md:hidden px-5 pb-6">
-            <div className="relative w-full h-[52dvh] rounded-xl overflow-hidden border border-border/60 bg-background">
-              {!iframeLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center bg-muted/40 pointer-events-none">
-                  <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                </div>
-              )}
-              <iframe
-                key={item.id}
-                src={item.url}
-                title={item.title || domain}
-                onLoad={() => setLoadedIframeId(item.id)}
-                className={cn(
-                  "w-full h-full border-0 bg-white transition-opacity duration-200",
-                  iframeLoaded ? "opacity-100" : "opacity-0",
+        {/* Mobile preview (mounted only on small screens where left canvas is hidden) */}
+        {!isDesktop &&
+          (showIframe ? (
+            <div className="md:hidden px-5 pb-6">
+              <div className="relative w-full h-[52dvh] rounded-xl overflow-hidden border border-border/60 bg-background">
+                {!iframeLoaded && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-muted/40 pointer-events-none">
+                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                  </div>
                 )}
-              />
+                <iframe
+                  key={item.id}
+                  src={item.url}
+                  title={item.title || domain}
+                  sandbox={IFRAME_SANDBOX_FLAGS}
+                  referrerPolicy="no-referrer"
+                  onLoad={() => setLoadedIframeId(item.id)}
+                  className={cn(
+                    "w-full h-full border-0 bg-white transition-opacity duration-200",
+                    iframeLoaded ? "opacity-100" : "opacity-0",
+                  )}
+                />
+                {hasFallbackMedia && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferMediaId(item.id)}
+                    className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/80 hover:bg-background/95 backdrop-blur-xl shadow-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    Show preview
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ) : videoUrl ? (
-          <div className="md:hidden px-7 pb-6">
-            <video
-              src={videoUrl}
-              poster={posterUrl ?? undefined}
-              controls
-              autoPlay
-              loop
-              muted
-              playsInline
-              onError={() => setFailedVideoId(item.id)}
-              className="w-full rounded-xl border border-border/60 bg-black"
-            />
-          </div>
-        ) : (
-          hasImage && (
+          ) : videoUrl ? (
             <div className="md:hidden px-7 pb-6">
-              <img
-                src={posterUrl!}
-                alt={item.title || domain}
-                onError={() => setFailedImageId(item.id)}
-                className="w-full rounded-xl border border-border/60 object-cover"
-              />
+              <div className="relative">
+                <video
+                  src={videoUrl}
+                  poster={posterUrl ?? undefined}
+                  controls
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  onError={() => setFailedVideoId(item.id)}
+                  className="w-full rounded-xl border border-border/60 bg-black"
+                />
+                {canShowIframe && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferMediaId(null)}
+                    className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/65 hover:bg-black/80 backdrop-blur-xl shadow-md px-2.5 py-1 text-xs font-medium text-white transition-colors cursor-pointer"
+                  >
+                    <Globe className="size-3.5" />
+                    <span>Live site</span>
+                  </button>
+                )}
+              </div>
             </div>
-          )
-        )}
+          ) : (
+            hasImage && (
+              <div className="md:hidden px-7 pb-6">
+                <div className="relative">
+                  <img
+                    src={posterUrl!}
+                    alt={item.title || domain}
+                    onError={() => setFailedImageId(item.id)}
+                    className="w-full rounded-xl border border-border/60 object-cover"
+                  />
+                  {canShowIframe && (
+                    <button
+                      type="button"
+                      onClick={() => setPreferMediaId(null)}
+                      className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/80 hover:bg-background/95 backdrop-blur-xl shadow-md px-2.5 py-1 text-xs font-medium text-foreground transition-colors cursor-pointer"
+                    >
+                      <Globe className="size-3.5 text-muted-foreground" />
+                      <span>Live site</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          ))}
 
         {/* Metadata key-value rows */}
         <div className="px-7 mt-1 divide-y divide-border/50 text-[13px]">
