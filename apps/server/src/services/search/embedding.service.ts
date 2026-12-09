@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { env } from "~/lib/env";
 import { logger } from "~/lib/logger";
+import { readResponseBytes, safeFetch } from "~/services/utils/safe-fetch";
 
 export interface EmbeddableItem {
   title?: string | null;
@@ -226,27 +227,30 @@ export class EmbeddingService {
     }
 
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 7000);
-      const response = await fetch(trimmed, {
-        signal: controller.signal,
+      const response = await safeFetch(trimmed, {
+        timeoutMs: 7000,
+        maxRedirects: 3,
         headers: {
           Accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
         },
       });
-      clearTimeout(timeout);
 
-      if (!response.ok) return null;
+      if (!response.ok) {
+        void response.body?.cancel();
+        return null;
+      }
       const contentType = response.headers.get("content-type") ?? "";
       // Skip SVGs / non-raster responses that sharp/RawImage cannot decode as photos
       if (!contentType.startsWith("image/") || contentType.includes("svg")) {
+        void response.body?.cancel();
         return null;
       }
 
-      const blob = await response.blob();
-      if (blob.size === 0 || blob.size > 15 * 1024 * 1024) {
+      const bytes = await readResponseBytes(response, 10 * 1024 * 1024);
+      if (bytes.byteLength === 0) {
         return null;
       }
+      const blob = new Blob([bytes], { type: contentType });
 
       const { model, processor, RawImage } = await this.getLocalRuntime();
       const rawImage = await RawImage.fromBlob(blob);
