@@ -835,6 +835,7 @@ export class CollectionService {
   }
 
   /**
+   * @deprecated Unused in UI; tag organization will move to content-aware ingest steering.
    * Clusters all tags across a root collection (and its sub-collections) into
    * 5-8 clean display groups using Groq, persisting them on `collections.tag_groups`.
    */

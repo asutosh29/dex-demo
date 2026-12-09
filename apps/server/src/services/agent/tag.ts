@@ -9,7 +9,7 @@ export const WebpageTaggerAgent = new Agent({
     Your task:
     1. Read the provided webpage content carefully
     2. Generate a TLDR (Too Long; Didn't Read) - a brief 2-3 sentence summary of what the page is about
-    3. Generate 2-4 concise, broad tags that categorize the content (topics, technologies, concepts, etc.)
+    3. Generate concise, broad tags that categorize the content (topics, technologies, concepts, etc.) — use fewer tags (2-4) for narrowly scoped pages and more (up to 8) for rich, varied content
 
     Keep the TLDR clear and informative. Tags should be single words or short phrases, lowercase.
     If an existing list of collection tags is provided, strongly prefer reusing tags from that list whenever they fit; only invent a new tag if none apply.
@@ -26,7 +26,7 @@ export const WebpageTaggerAgentWithTitle = new Agent({
     1. Read the provided webpage content carefully.
     2. Generate a concise title for the webpage based on its content.
     3. Generate a TLDR (Too Long; Didn't Read) - a brief 2-3 sentence summary of what the page is about
-    4. Generate 2-4 concise, broad tags that categorize the content (topics, technologies, concepts, etc.)
+    4. Generate concise, broad tags that categorize the content (topics, technologies, concepts, etc.) — use fewer tags (2-4) for narrowly scoped pages and more (up to 8) for rich, varied content
 
     Keep the TLDR clear and informative. Tags should be single words or short phrases, lowercase.
     If an existing list of collection tags is provided, strongly prefer reusing tags from that list whenever they fit; only invent a new tag if none apply.
@@ -34,6 +34,9 @@ export const WebpageTaggerAgentWithTitle = new Agent({
   model: groq("openai/gpt-oss-120b"),
 });
 
+/**
+ * @deprecated Unused in UI; tag organization will move to content-aware ingest steering.
+ */
 export const TagGrouperAgent = new Agent({
   id: "tag-grouper",
   name: "Tag Grouper",

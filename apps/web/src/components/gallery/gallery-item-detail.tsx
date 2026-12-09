@@ -68,6 +68,20 @@ export function GalleryItemDetail({
   // Keyboard navigation: Escape, ArrowLeft, ArrowRight
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      // Don't close or navigate the lightbox while a modal (e.g. Cmd+K or Add Link) is open on top.
+      if (document.querySelector('[role="dialog"][data-state="open"]')) {
+        return;
+      }
       if (e.key === "Escape") {
         onClose();
       } else if (e.key === "ArrowLeft" && hasPrev) {
