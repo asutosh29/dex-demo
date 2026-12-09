@@ -21,7 +21,7 @@ type SubCollectionUpdater =
 
 function CollectionContent() {
   const {
-    state: { isLoading, notFound, collection, items },
+    state: { isLoading, notFound, collection, items, filteredItems },
   } = useCollection();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: collections } = useUserCollections();
@@ -29,12 +29,19 @@ function CollectionContent() {
     useBookmarks(collections);
 
   const activeItemId = searchParams.get("item");
-  const activeItemIndex = useMemo(
+  const filteredIndex = useMemo(
     () =>
-      activeItemId ? items.findIndex((item) => item.id === activeItemId) : -1,
-    [activeItemId, items],
+      activeItemId
+        ? filteredItems.findIndex((item) => item.id === activeItemId)
+        : -1,
+    [activeItemId, filteredItems],
   );
-  const activeItem = activeItemIndex >= 0 ? items[activeItemIndex] : null;
+  const activeItem = useMemo(() => {
+    if (!activeItemId) return null;
+    if (filteredIndex >= 0) return filteredItems[filteredIndex] ?? null;
+    return items.find((item) => item.id === activeItemId) ?? null;
+  }, [activeItemId, filteredIndex, filteredItems, items]);
+  const navigableItems = filteredIndex >= 0 ? filteredItems : [];
 
   const setActiveItemId = useCallback(
     (nextItemId: string | null) => {
@@ -95,15 +102,17 @@ function CollectionContent() {
             sidebarCollapsed
             isBookmarked={isBookmarked(activeItem.id)}
             isBookmarkPending={pendingIds.has(activeItem.id)}
-            hasPrev={activeItemIndex > 0}
-            hasNext={activeItemIndex < items.length - 1}
+            hasPrev={filteredIndex > 0}
+            hasNext={
+              filteredIndex >= 0 && filteredIndex < navigableItems.length - 1
+            }
             onClose={() => setActiveItemId(null)}
             onPrev={() => {
-              const prev = items[activeItemIndex - 1];
+              const prev = navigableItems[filteredIndex - 1];
               if (prev) setActiveItemId(prev.id);
             }}
             onNext={() => {
-              const next = items[activeItemIndex + 1];
+              const next = navigableItems[filteredIndex + 1];
               if (next) setActiveItemId(next.id);
             }}
             onToggleBookmark={toggleBookmark}

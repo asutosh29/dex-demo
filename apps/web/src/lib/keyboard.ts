@@ -33,6 +33,6 @@ export function hasStackedModalAbove(
 /** Routes where global Ctrl/Cmd+V paste-to-save listeners are mounted. */
 export function isPasteToSaveActive(pathname: string): boolean {
   return (
-    pathname.startsWith("/gallery") || /^\/dashboard\/[^/]+/.test(pathname)
+    /^\/gallery(\/|$)/.test(pathname) || /^\/dashboard\/[^/]+/.test(pathname)
   );
 }

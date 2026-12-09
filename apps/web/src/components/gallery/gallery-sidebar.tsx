@@ -52,7 +52,7 @@ export const GallerySidebar = memo(function GallerySidebar({
   mobileOpen,
   onCloseMobile,
 }: GallerySidebarProps) {
-  const { theme, setTheme } = useTheme();
+  const { isDark, setTheme } = useTheme();
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [expandedForCollectionId, setExpandedForCollectionId] = useState<
     string | null
@@ -148,7 +148,7 @@ export const GallerySidebar = memo(function GallerySidebar({
   };
 
   const toggleTheme = () => {
-    setTheme(theme === "dark" ? "light" : "dark");
+    setTheme(isDark ? "light" : "dark");
   };
 
   const renderSidebarContent = (layoutScope: "desktop" | "mobile") => (
@@ -165,7 +165,7 @@ export const GallerySidebar = memo(function GallerySidebar({
               <img
                 src="/logo.svg"
                 alt="Dex"
-                className="size-4 invert-0 dark:invert"
+                className={cn("size-4", isDark && "invert")}
               />
             </div>
           </Link>
@@ -178,7 +178,7 @@ export const GallerySidebar = memo(function GallerySidebar({
               title="Toggle theme"
               className="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors duration-150 cursor-pointer"
             >
-              {theme === "dark" ? (
+              {isDark ? (
                 <Sun className="size-4" strokeWidth={1.75} />
               ) : (
                 <Moon className="size-4" strokeWidth={1.75} />
