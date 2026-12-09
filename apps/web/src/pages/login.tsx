@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Button } from "@repo/ui/components/ui/button";
 import { AnimatedGroup } from "@repo/ui/components/ui/animated-group";
 import { authClient } from "~/lib/auth-client";
@@ -6,23 +7,33 @@ import { AnimatedCheck } from "@repo/ui/components/ui/animated-check";
 import { ChevronLeft } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
 import { useTheme } from "~/components/providers/theme-provider";
+import {
+  clearReturnTo,
+  resolvePostLoginDestination,
+} from "~/lib/auth-redirect";
 import { CARD_SURFACE } from "~/lib/ui-tokens";
 
 export default function Login() {
   const [searchParams] = useSearchParams();
   const isWaitlisted = searchParams.get("status") === "waitlist";
+  const returnTo = resolvePostLoginDestination(searchParams.get("returnTo"));
   const { data: session, isPending } = authClient.useSession();
   const { isDark } = useTheme();
 
   const navigate = useNavigate();
 
   // TODO: shift to a flag from the backend rather than checking for prod
-  if (
+  const shouldRedirect = Boolean(
     session &&
     !isPending &&
-    (import.meta.env.DEV || session.user.status === "active")
-  )
-    navigate("/dashboard");
+    (import.meta.env.DEV || session.user.status === "active"),
+  );
+
+  useEffect(() => {
+    if (!shouldRedirect) return;
+    clearReturnTo();
+    navigate(returnTo, { replace: true });
+  }, [navigate, returnTo, shouldRedirect]);
 
   return (
     <main className="flex flex-col h-screen w-full items-center justify-center">
@@ -41,7 +52,7 @@ export default function Login() {
           email={searchParams.get("email") || "user@example.com"}
         />
       ) : (
-        <HeroScreen isPending={isPending} />
+        <HeroScreen isPending={isPending} returnTo={returnTo} />
       )}
       <footer className="fixed bottom-2 p-2 text-muted-foreground brightness-50 text-center">
         © 2026 Dex. Building the future of personal knowledge.
@@ -50,11 +61,18 @@ export default function Login() {
   );
 }
 
-function HeroScreen({ isPending }: { isPending: boolean }) {
+function HeroScreen({
+  isPending,
+  returnTo,
+}: {
+  isPending: boolean;
+  returnTo: string;
+}) {
   const handleGoogleSignIn = async () => {
+    clearReturnTo();
     await authClient.signIn.social({
       provider: "google",
-      callbackURL: `${window.location.origin}/dashboard`,
+      callbackURL: `${window.location.origin}${returnTo}`,
     });
   };
   return (

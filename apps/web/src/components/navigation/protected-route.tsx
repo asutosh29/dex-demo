@@ -1,7 +1,8 @@
 import { Loader2 } from "@repo/ui/icons";
 import { AnimatedCheck } from "@repo/ui/components/ui/animated-check";
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { authClient } from "~/lib/auth-client";
+import { sanitizeReturnTo, saveReturnTo } from "~/lib/auth-redirect";
 
 function WaitlistScreen({ email }: { email: string }) {
   return (
@@ -27,6 +28,7 @@ function WaitlistScreen({ email }: { email: string }) {
 
 export default function ProtectedRoute() {
   const { data: session, isPending } = authClient.useSession();
+  const location = useLocation();
 
   if (isPending) {
     return (
@@ -39,6 +41,15 @@ export default function ProtectedRoute() {
   }
 
   if (!session) {
+    const returnTo = sanitizeReturnTo(
+      `${location.pathname}${location.search}${location.hash}`,
+    );
+    if (returnTo && returnTo !== "/dashboard") {
+      saveReturnTo(returnTo);
+      return (
+        <Navigate to={`/?returnTo=${encodeURIComponent(returnTo)}`} replace />
+      );
+    }
     return <Navigate to="/" replace />;
   }
 
