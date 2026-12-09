@@ -90,7 +90,7 @@ export function GallerySearch({
   className,
 }: GallerySearchProps) {
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
+  const { isDark, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<"all" | "current">("all");
@@ -282,7 +282,6 @@ export function GallerySearch({
   };
 
   const quickActions = useMemo(() => {
-    const isDark = theme === "dark";
     const allActions = [
       {
         id: "new-chat",
@@ -324,7 +323,7 @@ export function GallerySearch({
       (action) =>
         scoreMatch(`${action.label} ${action.keywords}`, trimmedQuery) > 0,
     );
-  }, [theme, setTheme, navigate, basePath, trimmedQuery]);
+  }, [isDark, setTheme, navigate, basePath, trimmedQuery]);
 
   const itemResults = trimmedQuery.length > 0 ? (results ?? []) : [];
   const hasCollections = matchingCollections.length > 0;

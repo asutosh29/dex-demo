@@ -10,11 +10,24 @@ type ThemeProviderProps = {
 
 type ThemeProviderState = {
   theme: Theme;
+  isDark: boolean;
   setTheme: (theme: Theme) => void;
 };
 
+/** Returns true when the effective theme renders a dark surface (dark, darkmatter, or system-dark). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function resolveIsDarkTheme(
+  theme: Theme,
+  systemPrefersDark: boolean,
+): boolean {
+  if (theme === "dark" || theme === "darkmatter") return true;
+  if (theme === "light") return false;
+  return systemPrefersDark;
+}
+
 const initialState: ThemeProviderState = {
   theme: "system",
+  isDark: false,
   setTheme: () => null,
 };
 
@@ -32,6 +45,25 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(
     () => (localStorage.getItem(storageKey) as Theme) || defaultTheme,
   );
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) =>
+      setSystemPrefersDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -40,23 +72,21 @@ export function ThemeProvider({
     root.classList.remove(...availableThemes);
 
     if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light";
-
-      root.classList.add(systemTheme);
+      root.classList.add(systemPrefersDark ? "dark" : "light");
       return;
     }
 
     root.classList.add(theme);
-  }, [theme]);
+  }, [theme, systemPrefersDark]);
+
+  const isDark = resolveIsDarkTheme(theme, systemPrefersDark);
 
   const value = {
     theme,
-    setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme);
-      setTheme(theme);
+    isDark,
+    setTheme: (nextTheme: Theme) => {
+      localStorage.setItem(storageKey, nextTheme);
+      setTheme(nextTheme);
     },
   };
 

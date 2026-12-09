@@ -5,12 +5,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatedCheck } from "@repo/ui/components/ui/animated-check";
 import { ChevronLeft } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { useTheme } from "~/components/providers/theme-provider";
 import { CARD_SURFACE } from "~/lib/ui-tokens";
 
 export default function Login() {
   const [searchParams] = useSearchParams();
   const isWaitlisted = searchParams.get("status") === "waitlist";
   const { data: session, isPending } = authClient.useSession();
+  const { isDark } = useTheme();
 
   const navigate = useNavigate();
 
@@ -29,7 +31,7 @@ export default function Login() {
         <img
           src="/logo.svg"
           alt="Dex"
-          className="size-6 invert dark:invert-0"
+          className={cn("size-6", !isDark && "invert")}
         />
         <span className="text-lg font-semibold tracking-tight">Dex</span>
       </div>

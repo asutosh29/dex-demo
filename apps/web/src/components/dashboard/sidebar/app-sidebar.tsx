@@ -567,8 +567,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: collections, isLoading } = useUserCollections();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
-  const isDark = theme === "dark";
+  const { isDark, setTheme } = useTheme();
 
   const isSettings = pathname.startsWith("/settings");
   const activeTab = pathname.startsWith("/chat") ? "chats" : "collections";
@@ -617,7 +616,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <img
               src="/logo.svg"
               alt="Dex"
-              className="size-5 invert dark:invert-0"
+              className={cn("size-5", !isDark && "invert")}
             />
             <span className="font-semibold text-[15px] tracking-tight">
               Dex
