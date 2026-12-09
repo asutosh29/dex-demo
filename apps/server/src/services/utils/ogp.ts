@@ -2,6 +2,10 @@ import { OEmbedData, OpenGraphData, Provider } from "~/lib/types";
 import * as cheerio from "cheerio";
 import providers from "~/assets/oembed-providers.json";
 import { logger } from "~/lib/logger";
+import {
+  InMemoryLruCache,
+  type KeyValueCache,
+} from "~/services/cache/key-value-cache";
 
 function normalizeUrl(
   relativeUrl: string | undefined,
@@ -110,11 +114,13 @@ const X_STATUS_REGEX =
 const RECENT_DESIGN_REGEX =
   /^https?:\/\/(?:www\.)?recent\.design\/i\/([a-z0-9]+)(?:-[^/?#]*)?/i;
 
-const richMediaCache = new Map<
-  string,
-  { data: OEmbedData | null; expiresAt: number }
->();
 const RICH_MEDIA_CACHE_TTL_MS = 15 * 60 * 1000;
+const RICH_MEDIA_CACHE_MAX_ENTRIES = 500;
+const richMediaCache: KeyValueCache<OEmbedData | null> =
+  new InMemoryLruCache<OEmbedData | null>({
+    maxEntries: RICH_MEDIA_CACHE_MAX_ENTRIES,
+    defaultTtlMs: RICH_MEDIA_CACHE_TTL_MS,
+  });
 
 interface VxTwitterMedia {
   type?: string;
@@ -129,20 +135,11 @@ interface VxTwitterResponse {
 }
 
 function getCachedRichMedia(url: string): OEmbedData | null | undefined {
-  const entry = richMediaCache.get(url);
-  if (!entry) return undefined;
-  if (Date.now() > entry.expiresAt) {
-    richMediaCache.delete(url);
-    return undefined;
-  }
-  return entry.data;
+  return richMediaCache.get(url);
 }
 
 function setCachedRichMedia(url: string, data: OEmbedData | null) {
-  richMediaCache.set(url, {
-    data,
-    expiresAt: Date.now() + RICH_MEDIA_CACHE_TTL_MS,
-  });
+  richMediaCache.set(url, data);
 }
 
 async function getXMediaOembed(url: string): Promise<OEmbedData | null> {

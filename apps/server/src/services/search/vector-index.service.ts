@@ -32,64 +32,47 @@ function dotProduct(a: Float32Array, b: Float32Array): number {
   return sum;
 }
 
-export class VectorIndexService {
+export interface VectorSearchOptions {
+  allowedIds: Set<string>;
+  limit?: number;
+  minTextScore?: number;
+  minImageScore?: number;
+}
+
+/**
+ * Multimodal vector store contract designed to be swappable for Redis / pgvector later.
+ */
+export interface VectorStore {
+  readonly size: number;
+  readonly textSize: number;
+  readonly imageSize: number;
+  upsertText(itemId: string, vector: number[]): void;
+  upsertImage(itemId: string, vector: number[] | null): void;
+  replaceAll(
+    textVectors: Map<string, Float32Array>,
+    imageVectors: Map<string, Float32Array>,
+  ): void;
+  delete(itemId: string): void;
+  search(
+    queryVector: number[],
+    options: VectorSearchOptions,
+  ): MultimodalVectorSearchResult;
+}
+
+export class InMemoryVectorStore implements VectorStore {
   private textVectors = new Map<string, Float32Array>();
   private imageVectors = new Map<string, Float32Array>();
-  private loadPromise: Promise<void> | null = null;
-  private lastLoadedAt = 0;
-  private readonly reloadIntervalMs = 30_000;
 
   get size(): number {
     return Math.max(this.textVectors.size, this.imageVectors.size);
   }
 
-  async ensureLoaded(): Promise<void> {
-    if (
-      this.lastLoadedAt > 0 &&
-      Date.now() - this.lastLoadedAt < this.reloadIntervalMs
-    ) {
-      return;
-    }
-    if (!this.loadPromise) {
-      this.loadPromise = (async () => {
-        const rows = await db
-          .select({
-            id: itemsTable.id,
-            textEmbedding: itemsTable.textEmbedding,
-            imageEmbedding: itemsTable.imageEmbedding,
-          })
-          .from(itemsTable)
-          .where(
-            or(
-              isNotNull(itemsTable.textEmbedding),
-              isNotNull(itemsTable.imageEmbedding),
-            ),
-          );
+  get textSize(): number {
+    return this.textVectors.size;
+  }
 
-        for (const row of rows) {
-          if (row.textEmbedding && row.textEmbedding.length > 0) {
-            this.textVectors.set(row.id, Float32Array.from(row.textEmbedding));
-          }
-          if (row.imageEmbedding && row.imageEmbedding.length > 0) {
-            this.imageVectors.set(
-              row.id,
-              Float32Array.from(row.imageEmbedding),
-            );
-          }
-        }
-        this.lastLoadedAt = Date.now();
-        logger.info(
-          {
-            textIndexed: this.textVectors.size,
-            imageIndexed: this.imageVectors.size,
-          },
-          "hydrated in-memory multimodal vector index from Postgres",
-        );
-      })().finally(() => {
-        this.loadPromise = null;
-      });
-    }
-    return this.loadPromise;
+  get imageSize(): number {
+    return this.imageVectors.size;
   }
 
   upsertText(itemId: string, vector: number[]): void {
@@ -105,25 +88,23 @@ export class VectorIndexService {
     this.imageVectors.set(itemId, Float32Array.from(vector));
   }
 
+  replaceAll(
+    textVectors: Map<string, Float32Array>,
+    imageVectors: Map<string, Float32Array>,
+  ): void {
+    this.textVectors = textVectors;
+    this.imageVectors = imageVectors;
+  }
+
   delete(itemId: string): void {
     this.textVectors.delete(itemId);
     this.imageVectors.delete(itemId);
   }
 
-  /**
-   * Cosine similarity search across both text and image vectors (shared 768-dim space),
-   * strictly restricted to `allowedIds` so RBAC & collection scopes are always respected.
-   */
-  async search(
+  search(
     queryVector: number[],
-    options: {
-      allowedIds: Set<string>;
-      limit?: number;
-      minTextScore?: number;
-      minImageScore?: number;
-    },
-  ): Promise<MultimodalVectorSearchResult> {
-    await this.ensureLoaded();
+    options: VectorSearchOptions,
+  ): MultimodalVectorSearchResult {
     if (this.size === 0 || options.allowedIds.size === 0) {
       return { textHits: [], imageHits: [] };
     }
@@ -161,6 +142,94 @@ export class VectorIndexService {
       textHits: textHits.slice(0, limit),
       imageHits: imageHits.slice(0, limit),
     };
+  }
+}
+
+export class VectorIndexService {
+  private readonly store: VectorStore;
+  private loadPromise: Promise<void> | null = null;
+  private lastLoadedAt = 0;
+  private readonly reloadIntervalMs = 30_000;
+
+  constructor(store: VectorStore = new InMemoryVectorStore()) {
+    this.store = store;
+  }
+
+  get size(): number {
+    return this.store.size;
+  }
+
+  async ensureLoaded(): Promise<void> {
+    if (
+      this.lastLoadedAt > 0 &&
+      Date.now() - this.lastLoadedAt < this.reloadIntervalMs
+    ) {
+      return;
+    }
+    if (!this.loadPromise) {
+      this.loadPromise = (async () => {
+        const rows = await db
+          .select({
+            id: itemsTable.id,
+            textEmbedding: itemsTable.textEmbedding,
+            imageEmbedding: itemsTable.imageEmbedding,
+          })
+          .from(itemsTable)
+          .where(
+            or(
+              isNotNull(itemsTable.textEmbedding),
+              isNotNull(itemsTable.imageEmbedding),
+            ),
+          );
+
+        const nextText = new Map<string, Float32Array>();
+        const nextImage = new Map<string, Float32Array>();
+        for (const row of rows) {
+          if (row.textEmbedding && row.textEmbedding.length > 0) {
+            nextText.set(row.id, Float32Array.from(row.textEmbedding));
+          }
+          if (row.imageEmbedding && row.imageEmbedding.length > 0) {
+            nextImage.set(row.id, Float32Array.from(row.imageEmbedding));
+          }
+        }
+        this.store.replaceAll(nextText, nextImage);
+        this.lastLoadedAt = Date.now();
+        logger.info(
+          {
+            textIndexed: this.store.textSize,
+            imageIndexed: this.store.imageSize,
+          },
+          "hydrated in-memory multimodal vector index from Postgres",
+        );
+      })().finally(() => {
+        this.loadPromise = null;
+      });
+    }
+    return this.loadPromise;
+  }
+
+  upsertText(itemId: string, vector: number[]): void {
+    this.store.upsertText(itemId, vector);
+  }
+
+  upsertImage(itemId: string, vector: number[] | null): void {
+    this.store.upsertImage(itemId, vector);
+  }
+
+  delete(itemId: string): void {
+    this.store.delete(itemId);
+  }
+
+  /**
+   * Cosine similarity search across both text and image vectors (shared 768-dim space),
+   * strictly restricted to `allowedIds` so RBAC & collection scopes are always respected.
+   */
+  async search(
+    queryVector: number[],
+    options: VectorSearchOptions,
+  ): Promise<MultimodalVectorSearchResult> {
+    await this.ensureLoaded();
+    return this.store.search(queryVector, options);
   }
 
   /**
