@@ -78,8 +78,12 @@ export function GalleryItemDetail({
       ) {
         return;
       }
-      // Don't close or navigate the lightbox while a modal (e.g. Cmd+K or Add Link) is open on top.
-      if (document.querySelector('[role="dialog"][data-state="open"]')) {
+      // Don't close or navigate the lightbox while a modal (e.g. Cmd+K, Add Link, or confirmation dialog) is open on top.
+      if (
+        document.querySelector(
+          '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+        )
+      ) {
         return;
       }
       if (e.key === "Escape") {

@@ -26,6 +26,9 @@ describe("isPrivateIp", () => {
     "::ffff:127.0.0.1",
     "::ffff:169.254.169.254",
     "::ffff:10.0.0.5",
+    "::ffff:a9fe:a9fe",
+    "::ffff:7f00:1",
+    new URL("http://[::ffff:169.254.169.254]/").hostname,
   ])("blocks private/internal IP %s", (ip) => {
     expect(isPrivateIp(ip)).toBe(true);
   });

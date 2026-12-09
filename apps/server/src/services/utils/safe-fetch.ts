@@ -54,9 +54,17 @@ export function isPrivateIp(rawIp: string): boolean {
   }
   if (version === 6) {
     if (ip === "::1" || ip === "::") return true;
-    const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped?.[1]) {
-      return isPrivateIpv4(mapped[1]);
+    const mappedDotted = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mappedDotted?.[1]) {
+      return isPrivateIpv4(mappedDotted[1]);
+    }
+    // Node's URL parser normalizes [::ffff:169.254.169.254] to ::ffff:a9fe:a9fe.
+    const mappedHex = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex?.[1] && mappedHex?.[2]) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateIpv4(ipv4);
     }
     // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast)
     if (ip.startsWith("fc") || ip.startsWith("fd")) return true;
@@ -170,10 +178,11 @@ export async function safeFetch(
   throw new SafeFetchError(`Exceeded maxRedirects (${maxRedirects})`);
 }
 
-/** Reads a Response body into a Uint8Array while enforcing a strict byte cap. */
+/** Reads a Response body into a Uint8Array while enforcing a strict byte cap and timeout. */
 export async function readResponseBytes(
   response: Response,
   maxBytes: number,
+  timeoutMs = 7000,
 ): Promise<Uint8Array> {
   const contentLengthHeader = response.headers.get("content-length");
   if (contentLengthHeader) {
@@ -193,10 +202,20 @@ export async function readResponseBytes(
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void reader.cancel();
+  }, timeoutMs);
 
   try {
     while (true) {
       const { done, value } = await reader.read();
+      if (timedOut) {
+        throw new SafeFetchError(
+          `Response body read timed out after ${timeoutMs}ms`,
+        );
+      }
       if (done) break;
       if (!value) continue;
       total += value.byteLength;
@@ -209,6 +228,7 @@ export async function readResponseBytes(
       chunks.push(value);
     }
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
 

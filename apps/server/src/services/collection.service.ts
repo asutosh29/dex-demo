@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getActor, assertCan, Action } from "./rbac";
+import { vectorIndexService } from "./search/vector-index.service";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
 import { collectionNotFound, nestingTooDeep } from "./collection/errors";
@@ -455,7 +456,7 @@ export class CollectionService {
 
     const resolved = await resolveCollection(collectionId);
 
-    await db.transaction(async (tx) => {
+    const deletedOrphan = await db.transaction(async (tx) => {
       const removedMembership = await tx
         .delete(collectionItemsTable)
         .where(
@@ -476,7 +477,8 @@ export class CollectionService {
       const remaining = item.collections.filter(
         (ci) => ci.collectionId !== collectionId,
       );
-      if (remaining.length === 0) {
+      const deletedOrphan = remaining.length === 0;
+      if (deletedOrphan) {
         await tx.delete(itemsTable).where(eq(itemsTable.id, itemId));
       }
 
@@ -484,7 +486,13 @@ export class CollectionService {
         .update(collectionsTable)
         .set({ updatedAt: new Date() })
         .where(eq(collectionsTable.id, resolved.rootId));
+
+      return deletedOrphan;
     });
+
+    if (deletedOrphan) {
+      vectorIndexService.delete(itemId);
+    }
 
     return { success: true };
   }
@@ -550,7 +558,7 @@ export class CollectionService {
       }
     }
 
-    await db.transaction(async (tx) => {
+    const deletedOrphanIds = await db.transaction(async (tx) => {
       if (resolved.isRoot) {
         const children = await tx
           .select({ id: collectionsTable.id })
@@ -590,7 +598,7 @@ export class CollectionService {
           await tx.delete(itemsTable).where(inArray(itemsTable.id, orphanIds));
         }
 
-        return;
+        return orphanIds;
       }
 
       let orphanIds: string[] = [];
@@ -647,7 +655,13 @@ export class CollectionService {
           .set({ updatedAt: new Date() })
           .where(eq(collectionsTable.id, resolved.rootId));
       }
+
+      return orphanIds;
     });
+
+    for (const id of deletedOrphanIds) {
+      vectorIndexService.delete(id);
+    }
 
     return { success: true };
   }
