@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AnimatePresence } from "motion/react";
+import { GalleryItemDetail } from "~/components/gallery/gallery-item-detail";
+import { useBookmarks } from "~/components/gallery/use-bookmarks";
+import { useUserCollections } from "~/lib/hooks/use-user-collections";
 import { CollectionProvider } from "./collection-context";
 import { CollectionHeader } from "./collection-header";
 import { CollectionAddItemForm } from "./collection-add-item-form";
@@ -19,6 +23,36 @@ function CollectionContent() {
   const {
     state: { isLoading, notFound, collection, items },
   } = useCollection();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { data: collections } = useUserCollections();
+  const { isBookmarked, toggleBookmark, pendingIds } =
+    useBookmarks(collections);
+
+  const activeItemId = searchParams.get("item");
+  const activeItemIndex = useMemo(
+    () =>
+      activeItemId ? items.findIndex((item) => item.id === activeItemId) : -1,
+    [activeItemId, items],
+  );
+  const activeItem = activeItemIndex >= 0 ? items[activeItemIndex] : null;
+
+  const setActiveItemId = useCallback(
+    (nextItemId: string | null) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (nextItemId) {
+            next.set("item", nextItemId);
+          } else {
+            next.delete("item");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   if (notFound) {
     return <CollectionNotFound />;
@@ -33,23 +67,50 @@ function CollectionContent() {
   }
 
   return (
-    <div className="space-y-6 w-225 mx-auto">
-      {/* Collection Header */}
-      <div className="space-y-4">
-        <CollectionHeader />
-        <CollectionAddItemForm />
-        <PasteUrlDialog />
+    <>
+      <div className="space-y-6 w-225 mx-auto">
+        {/* Collection Header */}
+        <div className="space-y-4">
+          <CollectionHeader />
+          <CollectionAddItemForm />
+          <PasteUrlDialog />
+        </div>
+
+        {items.length === 0 ? (
+          <CollectionEmptyState />
+        ) : (
+          <>
+            <CollectionFilters />
+            <CollectionItems />
+          </>
+        )}
       </div>
 
-      {items.length === 0 ? (
-        <CollectionEmptyState />
-      ) : (
-        <>
-          <CollectionFilters />
-          <CollectionItems />
-        </>
-      )}
-    </div>
+      <AnimatePresence>
+        {activeItem && (
+          <GalleryItemDetail
+            key="collection-item-detail"
+            item={activeItem}
+            collectionTitle={collection.title}
+            sidebarCollapsed
+            isBookmarked={isBookmarked(activeItem.id)}
+            isBookmarkPending={pendingIds.has(activeItem.id)}
+            hasPrev={activeItemIndex > 0}
+            hasNext={activeItemIndex < items.length - 1}
+            onClose={() => setActiveItemId(null)}
+            onPrev={() => {
+              const prev = items[activeItemIndex - 1];
+              if (prev) setActiveItemId(prev.id);
+            }}
+            onNext={() => {
+              const next = items[activeItemIndex + 1];
+              if (next) setActiveItemId(next.id);
+            }}
+            onToggleBookmark={toggleBookmark}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 
@@ -75,6 +136,7 @@ export function Collection({ collectionId }: { collectionId: string }) {
           } else {
             next.delete("sub");
           }
+          next.delete("item");
 
           return next;
         },
