@@ -89,8 +89,7 @@ export default defineBackground(() => {
       trpc.items.create
         .mutate({
           url,
-          collectionId,
-          ...(subCollectionId ? { subCollectionId } : {}),
+          collectionId: subCollectionId || collectionId,
         })
         .then((item) => {
           console.log("[BG] ADD_ITEM_TO_COLLECTION success", item);

@@ -58,11 +58,11 @@ describe("hasOpenModal & hasStackedModalAbove", () => {
 });
 
 describe("isPasteToSaveActive", () => {
-  it("is true on gallery and dashboard collection routes, false on chat/settings/home", () => {
+  it("is true on gallery and dashboard routes, false on chat/settings", () => {
     expect(isPasteToSaveActive("/gallery")).toBe(true);
     expect(isPasteToSaveActive("/gallery/col-123")).toBe(true);
+    expect(isPasteToSaveActive("/dashboard")).toBe(true);
     expect(isPasteToSaveActive("/dashboard/col-123")).toBe(true);
-    expect(isPasteToSaveActive("/dashboard")).toBe(false);
     expect(isPasteToSaveActive("/chat")).toBe(false);
     expect(isPasteToSaveActive("/chat/thread-1")).toBe(false);
     expect(isPasteToSaveActive("/settings/mcp")).toBe(false);
