@@ -75,6 +75,7 @@ export function SmoothCursor({
   const [isEnabled, setIsEnabled] = useState(false);
 
   const hasPositioned = useRef(false);
+  const isVisibleRef = useRef(false);
   const cursorX = useMotionValue(0);
   const cursorY = useMotionValue(0);
 
@@ -96,35 +97,53 @@ export function SmoothCursor({
     styleEl.textContent = "*, *::before, *::after { cursor: none !important; }";
     document.head.appendChild(styleEl);
 
+    const setVisible = (next: boolean) => {
+      if (isVisibleRef.current === next) return;
+      isVisibleRef.current = next;
+      setIsVisible(next);
+    };
+
+    const isIframeTarget = (target: EventTarget | null): boolean =>
+      target instanceof HTMLIFrameElement;
+
     const handleMouseMove = (e: MouseEvent) => {
+      if (isIframeTarget(e.target)) {
+        setVisible(false);
+        return;
+      }
       cursorX.set(e.clientX);
       cursorY.set(e.clientY);
-      if (!hasPositioned.current) {
-        hasPositioned.current = true;
-        setIsVisible(true);
+      hasPositioned.current = true;
+      setVisible(true);
+    };
+
+    const handleMouseOver = (e: MouseEvent) => {
+      if (isIframeTarget(e.target)) {
+        setVisible(false);
       }
     };
 
-    const handleMouseLeave = () => {
-      setIsVisible(false);
+    const handleHide = () => {
+      setVisible(false);
     };
 
     const handleMouseEnter = () => {
       if (hasPositioned.current) {
-        setIsVisible(true);
+        setVisible(true);
       }
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
-    document.documentElement.addEventListener("mouseleave", handleMouseLeave);
+    window.addEventListener("blur", handleHide);
+    document.addEventListener("mouseover", handleMouseOver, { passive: true });
+    document.documentElement.addEventListener("mouseleave", handleHide);
     document.documentElement.addEventListener("mouseenter", handleMouseEnter);
 
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
-      document.documentElement.removeEventListener(
-        "mouseleave",
-        handleMouseLeave,
-      );
+      window.removeEventListener("blur", handleHide);
+      document.removeEventListener("mouseover", handleMouseOver);
+      document.documentElement.removeEventListener("mouseleave", handleHide);
       document.documentElement.removeEventListener(
         "mouseenter",
         handleMouseEnter,
