@@ -30,9 +30,16 @@ export const htmlParserModule = {
 };
 
 const tagger = {
-  generate: async (content: string) => ({
-    object: { title: content, tldr: `Summary of ${content}`, tags: ["test"] },
-  }),
+  generate: async (content: string) => {
+    const pageContent = content.split("Webpage content:\n").pop() ?? content;
+    return {
+      object: {
+        title: pageContent,
+        tldr: `Summary of ${pageContent}`,
+        tags: ["test"],
+      },
+    };
+  },
 };
 
 export const tagModule = {

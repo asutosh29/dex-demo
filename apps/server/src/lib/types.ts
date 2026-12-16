@@ -13,6 +13,9 @@ export interface OEmbedData {
   author_name?: string;
   html?: string;
   description?: string;
+  video_url?: string;
+  thumbnail_url?: string;
+  media_type?: "video" | "gif" | "image";
   [key: string]: unknown;
 }
 

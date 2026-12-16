@@ -12,8 +12,10 @@ import {
   inArray,
   notInArray,
   isNull,
+  isNotNull,
   countDistinct,
   getTableColumns,
+  asc,
   desc,
   gte,
   lt,
@@ -21,9 +23,13 @@ import {
 } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getActor, assertCan, Action } from "./rbac";
+import { vectorIndexService } from "./search/vector-index.service";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveCollection } from "./collection/resolve";
 import { collectionNotFound, nestingTooDeep } from "./collection/errors";
+import { TagGrouperAgent } from "./agent/tag";
+import type { TagGroup } from "~/db/schema/collection-schema";
+import { z } from "zod";
 
 type DeleteCollectionOptions = {
   preserveItems?: boolean;
@@ -156,6 +162,32 @@ export class CollectionService {
       );
 
     return userCollections;
+  }
+
+  async getAllSubCollections(userId: string) {
+    const rows = await db
+      .select({
+        id: collectionsTable.id,
+        title: collectionsTable.title,
+        parentId: collectionsTable.parentId,
+      })
+      .from(collectionsTable)
+      .innerJoin(
+        userCollectionsTable,
+        eq(userCollectionsTable.collectionId, collectionsTable.parentId),
+      )
+      .where(
+        and(
+          eq(userCollectionsTable.userId, userId),
+          isNotNull(collectionsTable.parentId),
+        ),
+      )
+      .orderBy(asc(collectionsTable.title));
+
+    return rows.filter(
+      (row): row is { id: string; title: string; parentId: string } =>
+        row.parentId !== null,
+    );
   }
 
   /**
@@ -424,7 +456,7 @@ export class CollectionService {
 
     const resolved = await resolveCollection(collectionId);
 
-    await db.transaction(async (tx) => {
+    const deletedOrphan = await db.transaction(async (tx) => {
       const removedMembership = await tx
         .delete(collectionItemsTable)
         .where(
@@ -445,7 +477,8 @@ export class CollectionService {
       const remaining = item.collections.filter(
         (ci) => ci.collectionId !== collectionId,
       );
-      if (remaining.length === 0) {
+      const deletedOrphan = remaining.length === 0;
+      if (deletedOrphan) {
         await tx.delete(itemsTable).where(eq(itemsTable.id, itemId));
       }
 
@@ -453,7 +486,13 @@ export class CollectionService {
         .update(collectionsTable)
         .set({ updatedAt: new Date() })
         .where(eq(collectionsTable.id, resolved.rootId));
+
+      return deletedOrphan;
     });
+
+    if (deletedOrphan) {
+      vectorIndexService.delete(itemId);
+    }
 
     return { success: true };
   }
@@ -519,7 +558,7 @@ export class CollectionService {
       }
     }
 
-    await db.transaction(async (tx) => {
+    const deletedOrphanIds = await db.transaction(async (tx) => {
       if (resolved.isRoot) {
         const children = await tx
           .select({ id: collectionsTable.id })
@@ -559,7 +598,7 @@ export class CollectionService {
           await tx.delete(itemsTable).where(inArray(itemsTable.id, orphanIds));
         }
 
-        return;
+        return orphanIds;
       }
 
       let orphanIds: string[] = [];
@@ -616,7 +655,13 @@ export class CollectionService {
           .set({ updatedAt: new Date() })
           .where(eq(collectionsTable.id, resolved.rootId));
       }
+
+      return orphanIds;
     });
+
+    for (const id of deletedOrphanIds) {
+      vectorIndexService.delete(id);
+    }
 
     return { success: true };
   }
@@ -801,6 +846,93 @@ export class CollectionService {
     });
 
     return { success: true };
+  }
+
+  /**
+   * @deprecated Unused in UI; tag organization will move to content-aware ingest steering.
+   * Clusters all tags across a root collection (and its sub-collections) into
+   * 5-8 clean display groups using Groq, persisting them on `collections.tag_groups`.
+   */
+  async refreshTagGroups(
+    collectionId: string,
+    userId: string,
+  ): Promise<TagGroup[]> {
+    const resolved = await resolveCollection(collectionId);
+    const rootId = resolved.rootId;
+
+    const actor = await getActor(userId, rootId);
+    assertCan(actor, Action.COLLECTION_UPDATE);
+
+    const tagRows = await db.execute<{ tag: string; cnt: number }>(sql`
+      SELECT tag, count(*)::int AS cnt
+      FROM (
+        SELECT lower(trim(unnest(${itemsTable.tags}))) AS tag
+        FROM ${itemsTable}
+        INNER JOIN ${collectionItemsTable}
+          ON ${collectionItemsTable.itemId} = ${itemsTable.id}
+        INNER JOIN ${collectionsTable}
+          ON ${collectionsTable.id} = ${collectionItemsTable.collectionId}
+        WHERE ${collectionsTable.id} = ${rootId}
+           OR ${collectionsTable.parentId} = ${rootId}
+      ) t
+      WHERE tag <> ''
+      GROUP BY tag
+      ORDER BY cnt DESC, tag ASC
+    `);
+
+    if (tagRows.length === 0) {
+      await db
+        .update(collectionsTable)
+        .set({ tagGroups: [] })
+        .where(eq(collectionsTable.id, rootId));
+      return [];
+    }
+
+    const formattedTags = tagRows.map((r) => `${r.tag} (${r.cnt})`).join(", ");
+    const result = await TagGrouperAgent.generate(
+      `Tags in this collection (with item counts):\n${formattedTags}`,
+      {
+        modelSettings: {
+          maxOutputTokens: 4096,
+        },
+        providerOptions: {
+          groq: {
+            reasoningEffort: "low",
+          },
+        },
+        structuredOutput: {
+          jsonPromptInjection: true,
+          schema: z.object({
+            groups: z.array(
+              z.object({
+                label: z.string(),
+                tags: z.array(z.string()),
+              }),
+            ),
+          }),
+        },
+      },
+    );
+
+    const groups: TagGroup[] = (result.object?.groups ?? [])
+      .map((g) => ({
+        label: g.label.trim(),
+        tags: Array.from(
+          new Set(
+            g.tags
+              .map((t) => t.trim().toLowerCase())
+              .filter((t) => t.length > 0),
+          ),
+        ),
+      }))
+      .filter((g) => g.label.length > 0 && g.tags.length > 0);
+
+    await db
+      .update(collectionsTable)
+      .set({ tagGroups: groups })
+      .where(eq(collectionsTable.id, rootId));
+
+    return groups;
   }
 }
 

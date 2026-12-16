@@ -14,6 +14,7 @@ import DashboardLayout from "./components/layouts/dashboard-layout";
 const Login = lazy(() => import("./pages/login"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Collection = lazy(() => import("./pages/collection"));
+const Gallery = lazy(() => import("./pages/gallery"));
 const McpSettings = lazy(() => import("./pages/settings/mcp"));
 const ModelKeysSettings = lazy(() => import("./pages/settings/model-keys"));
 const Thread = lazy(() => import("./pages/chat/thread"));
@@ -61,6 +62,8 @@ function App() {
           <Route path="/" element={<Login />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route element={<ProtectedRoute />}>
+            <Route path="/gallery" element={<Gallery />} />
+            <Route path="/gallery/:collectionId" element={<Gallery />} />
             <Route element={<DashboardLayout />}>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/dashboard/:collectionId" element={<Collection />} />

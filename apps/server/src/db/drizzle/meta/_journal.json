@@ -127,6 +127,34 @@
       "when": 1796342174058,
       "tag": "0017_checklist_ticked",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796687700000,
+      "tag": "0018_collection_tag_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796689260000,
+      "tag": "0019_search_page_content_and_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796689800000,
+      "tag": "0020_item_text_embeddings",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796693040000,
+      "tag": "0021_item_image_embeddings",
+      "breakpoints": true
     }
   ]
 }

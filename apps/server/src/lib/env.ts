@@ -96,6 +96,16 @@ export const env = createEnv({
     // Port, which defaults to 8787
     PORT: z.coerce.number().default(8787),
 
+    // Local vector search / EmbeddingGemma configuration
+    EMBEDDING_PROVIDER: blankAsUnset(
+      z.enum(["local", "ollama", "disabled"]).default("local"),
+    ),
+    EMBEDDING_MODEL: blankAsUnset(
+      z.string().default("onnx-community/embeddinggemma-2-ONNX"),
+    ),
+    EMBEDDING_DTYPE: blankAsUnset(z.enum(["fp32", "q8", "q4"]).default("q4")),
+    OLLAMA_BASE_URL: blankAsUnset(z.url().optional()),
+
     // logging; LOG_LEVEL defaults to debug in development, info otherwise
     NODE_ENV: z
       .enum(["development", "test", "production"])

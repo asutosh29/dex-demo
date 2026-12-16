@@ -7,6 +7,7 @@ import { collectionService } from "~/services/collection.service";
 import { itemService, type ItemPlacement } from "~/services/item.service";
 import { Action, can, getActor } from "~/services/rbac";
 import { forbidden } from "~/services/rbac/errors";
+import { vectorIndexService } from "~/services/search/vector-index.service";
 import { assertCanAccessCollection, itemIsAccessible } from "./access";
 import type { OperationActor } from "./actor";
 import { checkCollectionId, checkUrl } from "./input";
@@ -116,9 +117,11 @@ async function createOnce(
   url: string,
   placement: ItemPlacement,
 ): Promise<{ item: Item; alreadyExisted: boolean }> {
-  const content = await itemService.enrichUrl(url);
+  const content = await itemService.enrichUrl(url, {
+    rootCollectionId: placement.rootId,
+  });
   const lockKey = `item-url:${url}`;
-  return await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
     );
@@ -133,6 +136,13 @@ async function createOnce(
     );
     return { item, alreadyExisted: false };
   });
+
+  if (!result.alreadyExisted) {
+    // Non-blocking vector indexing so agent/MCP item creation matches createItem().
+    void vectorIndexService.indexItem(result.item.id);
+  }
+
+  return result;
 }
 
 /**

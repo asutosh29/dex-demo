@@ -45,6 +45,16 @@ export const OEmbedViewer: React.FC<OEmbedViewerProps> = ({
       oldScript.parentNode?.replaceChild(newScript, oldScript);
     });
 
+    // If Twitter widgets.js is already loaded globally, explicitly hydrate embeds
+    const twttr = (
+      window as unknown as {
+        twttr?: { widgets?: { load?: (el?: HTMLElement) => void } };
+      }
+    ).twttr;
+    if (twttr?.widgets?.load) {
+      twttr.widgets.load(container);
+    }
+
     // Cleanup function to remove any global variables or event listeners
     return () => {
       container.innerHTML = "";

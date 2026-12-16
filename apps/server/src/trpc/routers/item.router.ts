@@ -31,9 +31,18 @@ export const itemRouter = router({
 
   // Search items
   search: protectedProcedure
-    .input(z.object({ query: z.string() }))
+    .input(
+      z.object({
+        query: z.string(),
+        collectionId: z.string().optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
-      return await itemService.searchItems(ctx.user.id, input.query);
+      return await itemService.searchItems(ctx.user.id, input.query, {
+        collectionId: input.collectionId,
+        limit: input.limit,
+      });
     }),
 
   getRecents: protectedProcedure
