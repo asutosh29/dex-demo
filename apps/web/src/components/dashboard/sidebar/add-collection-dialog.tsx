@@ -25,6 +25,7 @@ export function AddCollectionDialogTrigger({
   const createCollection = trpc.collections.create.useMutation({
     onSuccess: () => {
       utils.collections.getUserCollections.invalidate();
+      void utils.collections.getCollectionsAndItemsCount.invalidate();
       setNewCollectionTitle("");
       setIsCreateDialogOpen(false);
     },

@@ -54,8 +54,12 @@ export function CollectionAddItemForm() {
       { url: url.trim(), collectionId },
       {
         onSuccess: async () => {
-          await refetch();
-          await utils.collections.getUserCollections.invalidate();
+          await Promise.all([
+            refetch(),
+            utils.collections.getUserCollections.invalidate(),
+            utils.collections.getCollectionsAndItemsCount.invalidate(),
+            utils.items.getRecents.invalidate(),
+          ]);
           toast.dismiss(loadingToast);
           toast.success("Item added successfully!");
           setUrl("");

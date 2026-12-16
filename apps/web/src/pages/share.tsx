@@ -132,7 +132,12 @@ export default function ShareTarget() {
           async () => {
             await Promise.all([
               utils.collections.get.invalidate({ id: activeCollectionId }),
+              selectedSubId
+                ? utils.collections.get.invalidate({ id: selectedSubId })
+                : Promise.resolve(),
               utils.collections.getUserCollections.invalidate(),
+              utils.collections.getCollectionsAndItemsCount.invalidate(),
+              utils.items.getRecents.invalidate(),
             ]);
           },
         ),

@@ -59,7 +59,11 @@ export function CollectionActionsDropdown({
       { collectionId },
       {
         onSuccess: async () => {
-          await utils.collections.getUserCollections.invalidate();
+          await Promise.all([
+            utils.collections.getUserCollections.invalidate(),
+            utils.collections.getCollectionsAndItemsCount.invalidate(),
+            utils.items.getRecents.invalidate(),
+          ]);
           toast.success("You have left the collection");
           setLeaveDialogOpen(false);
           navigate("/dashboard");
@@ -82,7 +86,11 @@ export function CollectionActionsDropdown({
       { id: collectionId },
       {
         onSuccess: async () => {
-          await utils.collections.getUserCollections.invalidate();
+          await Promise.all([
+            utils.collections.getUserCollections.invalidate(),
+            utils.collections.getCollectionsAndItemsCount.invalidate(),
+            utils.items.getRecents.invalidate(),
+          ]);
           toast.success("Collection deleted successfully");
           setPurgeDialogOpen(false);
           setConfirmationText("");

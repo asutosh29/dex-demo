@@ -161,6 +161,8 @@ function ActionsContextMenu({
       [collectionId, sourceCollectionId]
         .filter((id): id is string => Boolean(id))
         .forEach((id) => utils.collections.get.invalidate({ id }));
+      void utils.items.getRecents.invalidate();
+      void utils.collections.getCollectionsAndItemsCount.invalidate();
       toast.success("Item deleted successfully");
     },
   });

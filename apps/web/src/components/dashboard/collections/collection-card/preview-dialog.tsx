@@ -93,6 +93,7 @@ export default function PreviewDialog({
       if (collectionId) {
         utils.collections.get.invalidate({ id: collectionId });
       }
+      void utils.items.getRecents.invalidate();
     },
   });
 
