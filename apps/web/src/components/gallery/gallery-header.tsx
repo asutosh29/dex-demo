@@ -21,6 +21,7 @@ import {
 } from "@repo/ui/components/ui/dropdown-menu";
 import { cn } from "@repo/ui/lib/utils";
 import { authClient } from "~/lib/auth-client";
+import { CONTROL_SURFACE, POPOVER_SURFACE } from "~/lib/ui-tokens";
 import { GalleryAddLink } from "./gallery-add-link";
 import { GallerySearch } from "./gallery-search";
 import type {
@@ -61,12 +62,6 @@ const SORT_LABELS: Record<GallerySort, string> = {
   oldest: "Oldest",
   title: "A–Z",
 };
-
-const CONTROL_SURFACE =
-  "bg-zinc-200/65 hover:bg-zinc-200/95 dark:bg-muted/70 dark:hover:bg-muted transition-colors";
-
-const POPOVER_SURFACE =
-  "rounded-2xl border-0 ring-1 ring-black/6 dark:ring-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] bg-popover p-1.5";
 
 export const GalleryHeader = memo(function GalleryHeader({
   collections = [],
@@ -175,18 +170,8 @@ export const GalleryHeader = memo(function GalleryHeader({
           )}
         </div>
 
-        {/* Right controls: Cmd+K search + sort + profile menu + add link */}
+        {/* Right controls: sort + shortcut pills (Cmd+K, Ctrl+V) + profile */}
         <div className="flex items-center gap-2 shrink-0">
-          <GallerySearch
-            collections={collections}
-            subCollections={subCollections}
-            activeCollectionId={activeCollectionId}
-            activeCollectionTitle={title}
-            activeSubCollectionId={activeSubCollectionId}
-            onSelectCollection={onSelectCollection}
-            onSelectSubCollection={onJumpToSubCollection}
-          />
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -236,6 +221,30 @@ export const GalleryHeader = memo(function GalleryHeader({
               })}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <div className="flex items-center gap-1.5">
+            <GallerySearch
+              collections={collections}
+              subCollections={subCollections}
+              activeCollectionId={activeCollectionId}
+              activeCollectionTitle={title}
+              activeSubCollectionId={activeSubCollectionId}
+              onSelectCollection={onSelectCollection}
+              onSelectSubCollection={onJumpToSubCollection}
+            />
+
+            <GalleryAddLink
+              collectionId={activeCollectionId}
+              collectionTitle={title}
+              subCollections={subCollections}
+              activeSubCollectionId={activeSubCollectionId}
+            />
+          </div>
+
+          <span
+            className="hidden sm:block h-4 w-px bg-border/60 shrink-0 mx-0.5"
+            aria-hidden="true"
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -297,13 +306,6 @@ export const GalleryHeader = memo(function GalleryHeader({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <GalleryAddLink
-            collectionId={activeCollectionId}
-            collectionTitle={title}
-            subCollections={subCollections}
-            activeSubCollectionId={activeSubCollectionId}
-          />
         </div>
       </div>
 
@@ -394,8 +396,18 @@ function UnifiedFilterBar({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              aria-label={
+                selectedPeople.length > 0
+                  ? `Filtered by ${selectedPeople.length} ${selectedPeople.length === 1 ? "person" : "people"}`
+                  : "Filter by people"
+              }
+              title={
+                selectedPeople.length > 0
+                  ? selectedPeople.map((p) => p.name).join(", ")
+                  : "Filter by people"
+              }
               className={cn(
-                "shrink-0 inline-flex items-center gap-1.5 rounded-full h-7 px-2.5 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+                "shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
                 "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
                 selectedPeople.length > 0
                   ? "bg-foreground text-background"
@@ -404,22 +416,17 @@ function UnifiedFilterBar({
             >
               {selectedPeople.length > 0 ? (
                 <>
-                  <span className="flex items-center -space-x-1">
-                    {selectedPeople.slice(0, 3).map((person) => (
+                  <span className="flex items-center -space-x-1.5">
+                    {selectedPeople.slice(0, 2).map((person) => (
                       <PersonAvatar key={person.id} person={person} size="xs" />
                     ))}
                   </span>
-                  <span>
-                    {selectedPeople.length === 1
-                      ? selectedPeople[0]!.name.split(" ")[0]
-                      : `${selectedPeople.length} people`}
+                  <span className="tabular-nums pl-0.5">
+                    {selectedPeople.length}
                   </span>
                 </>
               ) : (
-                <>
-                  <Users className="size-3.5 shrink-0 opacity-75" />
-                  <span>People</span>
-                </>
+                <Users className="size-3.5 shrink-0 opacity-80" />
               )}
               <ChevronDown
                 className={cn(
@@ -495,7 +502,7 @@ function UnifiedFilterBar({
 
       {/* Multi-select scrollable tag pills */}
       {tags.length > 0 && (
-        <div className="overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
+        <div className="overflow-x-auto no-scrollbar py-0.5 min-w-0">
           <div className="inline-flex items-center gap-1.5">
             {tags.map((tag) => {
               const isSelected = activeTagSet.has(tag);
@@ -524,13 +531,14 @@ function UnifiedFilterBar({
         </div>
       )}
 
-      {/* One-click Clear pill when multiple filters are active */}
+      {/* One-click Clear pill sitting snug right after the pills */}
       {activeFilterCount > 1 && (
         <button
           type="button"
           onClick={onClearFilters}
           aria-label="Clear all filters"
-          className="shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer"
+          title="Clear all filters"
+          className="shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2.5 text-[11.5px] font-medium bg-zinc-200/45 hover:bg-zinc-200/85 dark:bg-muted/45 dark:hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
           <X className="size-3" />
           <span>Clear</span>

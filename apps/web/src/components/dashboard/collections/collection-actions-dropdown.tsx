@@ -19,8 +19,14 @@ import { Input } from "@repo/ui/components/ui/input";
 import { Label } from "@repo/ui/components/ui/label";
 import { toast } from "@repo/ui/components/ui/sonner";
 import { LogOut, MoreHorizontal, Trash2 } from "@repo/ui/icons";
+import { cn } from "@repo/ui/lib/utils";
 import { trpc } from "~/lib/trpc";
 import { canPurgeCollection, type Role } from "@repo/server/rbac/helpers";
+import {
+  CONTROL_SURFACE,
+  DIALOG_SURFACE,
+  POPOVER_SURFACE,
+} from "~/lib/ui-tokens";
 
 interface CollectionActionsDropdownProps {
   collectionId: string;
@@ -93,21 +99,36 @@ export function CollectionActionsDropdown({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="size-8">
+          <button
+            type="button"
+            aria-label="Collection actions"
+            className={cn(
+              "size-8 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer",
+              CONTROL_SURFACE,
+            )}
+          >
             <MoreHorizontal className="size-4" />
-          </Button>
+          </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem onClick={() => setLeaveDialogOpen(true)}>
-            <LogOut className="size-4" />
+        <DropdownMenuContent
+          align="end"
+          sideOffset={6}
+          className={cn("min-w-[180px]", POPOVER_SURFACE)}
+        >
+          <DropdownMenuItem
+            onClick={() => setLeaveDialogOpen(true)}
+            className="cursor-pointer rounded-xl px-2.5 py-2 text-[13px] gap-2"
+          >
+            <LogOut className="size-3.5 text-muted-foreground" />
             Leave Collection
           </DropdownMenuItem>
           {role && canPurgeCollection(role) && !isShared && (
             <DropdownMenuItem
               onClick={() => setPurgeDialogOpen(true)}
               variant="destructive"
+              className="cursor-pointer rounded-xl px-2.5 py-2 text-[13px] gap-2"
             >
-              <Trash2 className="size-4 text-destructive" />
+              <Trash2 className="size-3.5 text-destructive" />
               Purge Collection
             </DropdownMenuItem>
           )}
@@ -116,7 +137,7 @@ export function CollectionActionsDropdown({
 
       {/* Leave Confirmation Dialog */}
       <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className={cn("sm:max-w-[425px]", DIALOG_SURFACE)}>
           <DialogHeader>
             <DialogTitle>Leave Collection</DialogTitle>
             <DialogDescription>
@@ -153,7 +174,7 @@ export function CollectionActionsDropdown({
           if (!open) setConfirmationText("");
         }}
       >
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className={cn("sm:max-w-[425px]", DIALOG_SURFACE)}>
           <DialogHeader>
             <DialogTitle>Purge Collection</DialogTitle>
             <DialogDescription>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -11,6 +11,7 @@ import {
   X,
 } from "@repo/ui/icons";
 import { cn } from "@repo/ui/lib/utils";
+import { hasStackedModalAbove, isEditableTarget } from "~/lib/keyboard";
 import { trpc } from "~/lib/trpc";
 import { getDomainFromUrl } from "~/lib/utils";
 import OEmbedViewer from "~/components/dashboard/collections/collection-card/oembed-viewer";
@@ -65,25 +66,16 @@ export function GalleryItemDetail({
     Boolean(owner?.image) && failedAvatarUrl === owner?.image;
   const ownerInitial = owner?.name?.trim()?.[0]?.toUpperCase();
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   // Keyboard navigation: Escape, ArrowLeft, ArrowRight
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
+      if (isEditableTarget(e.target)) {
         return;
       }
       // Don't close or navigate the lightbox while a modal (e.g. Cmd+K, Add Link, or confirmation dialog) is open on top.
-      if (
-        document.querySelector(
-          '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
-        )
-      ) {
+      if (hasStackedModalAbove(dialogRef.current)) {
         return;
       }
       if (e.key === "Escape") {
@@ -123,11 +115,13 @@ export function GalleryItemDetail({
 
   return (
     <div
+      ref={dialogRef}
       className={cn(
         "fixed inset-y-0 left-0 right-0 z-40 flex transition-[left] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
         !sidebarCollapsed && "md:left-56",
       )}
       role="dialog"
+      data-state="open"
       aria-modal="true"
       aria-label={item.title || domain}
     >
