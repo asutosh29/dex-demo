@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { env } from "~/lib/env";
@@ -113,13 +114,59 @@ export class EmbeddingService {
     return env.EMBEDDING_PROVIDER === "ollama" || this.isLoaded;
   }
 
+  private getCacheDir(): string {
+    return path.join(os.homedir(), ".cache", "dex-huggingface");
+  }
+
+  /**
+   * Preloads the local embedding model in the background at server startup.
+   * Never throws — logs a clear warning if embeddings are disabled or fail to initialize
+   * so operators see the issue immediately instead of discovering it via a crash.
+   */
+  async warmup(): Promise<boolean> {
+    if (!this.isEnabled) {
+      logger.warn(
+        { provider: env.EMBEDDING_PROVIDER },
+        "embeddings are disabled (EMBEDDING_PROVIDER=disabled); semantic search will fall back to lexical search",
+      );
+      return false;
+    }
+
+    if (env.EMBEDDING_PROVIDER === "ollama") {
+      logger.info(
+        { provider: "ollama", model: env.EMBEDDING_MODEL },
+        "using Ollama embedding provider",
+      );
+      return true;
+    }
+
+    try {
+      await this.getLocalRuntime();
+      return true;
+    } catch (err) {
+      logger.warn(
+        {
+          err,
+          model: env.EMBEDDING_MODEL,
+          dtype: env.EMBEDDING_DTYPE,
+          cacheDir: this.getCacheDir(),
+        },
+        "local embedding model failed to initialize — semantic search is degraded until the model is available (set EMBEDDING_PROVIDER=disabled to silence)",
+      );
+      return false;
+    }
+  }
+
   private async getLocalRuntime(): Promise<LoadedMultimodalRuntime> {
     if (!this.runtimePromise) {
       this.runtimePromise = (async () => {
+        const cacheDir = this.getCacheDir();
         logger.info(
-          { model: env.EMBEDDING_MODEL, dtype: env.EMBEDDING_DTYPE },
+          { model: env.EMBEDDING_MODEL, dtype: env.EMBEDDING_DTYPE, cacheDir },
           "loading local EmbeddingGemma 2 ONNX model (text + vision)",
         );
+        await mkdir(cacheDir, { recursive: true });
+
         const {
           AutoConfig,
           AutoModel,
@@ -128,7 +175,7 @@ export class EmbeddingService {
           env: hfEnv,
         } = await import("@huggingface/transformers");
 
-        hfEnv.cacheDir = path.join(os.homedir(), ".cache", "dex-huggingface");
+        hfEnv.cacheDir = cacheDir;
 
         const config = (await AutoConfig.from_pretrained(
           env.EMBEDDING_MODEL,
@@ -138,13 +185,13 @@ export class EmbeddingService {
           config.audio_config = null;
         }
 
-        const [processor, model] = await Promise.all([
-          AutoProcessor.from_pretrained(env.EMBEDDING_MODEL),
-          AutoModel.from_pretrained(env.EMBEDDING_MODEL, {
-            config: config as never,
-            dtype: env.EMBEDDING_DTYPE,
-          }),
-        ]);
+        const processor = await AutoProcessor.from_pretrained(
+          env.EMBEDDING_MODEL,
+        );
+        const model = await AutoModel.from_pretrained(env.EMBEDDING_MODEL, {
+          config: config as never,
+          dtype: env.EMBEDDING_DTYPE,
+        });
 
         this.isLoaded = true;
         logger.info(

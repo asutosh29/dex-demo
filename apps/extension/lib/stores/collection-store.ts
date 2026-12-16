@@ -8,11 +8,19 @@ export interface Collection {
   memberCount: number;
 }
 
+export interface SubCollection {
+  id: string;
+  title: string;
+  parentId: string;
+}
+
 interface CollectionStore {
   collections: Collection[];
+  subCollections: SubCollection[];
   isLoading: boolean;
   error: string | null;
   setCollections: (collections: Collection[]) => void;
+  setSubCollections: (subCollections: SubCollection[]) => void;
   addCollection: (collection: Collection) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -25,12 +33,17 @@ export const useCollectionStore = create<
   persist(
     (set) => ({
       collections: [],
+      subCollections: [],
       isLoading: false,
       error: null,
       setCollections: (collections) =>
         set(() => ({
           collections,
           error: null,
+        })),
+      setSubCollections: (subCollections) =>
+        set(() => ({
+          subCollections,
         })),
       addCollection: (collection) =>
         set((state) => ({

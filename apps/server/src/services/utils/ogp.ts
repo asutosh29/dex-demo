@@ -6,6 +6,7 @@ import {
   InMemoryLruCache,
   type KeyValueCache,
 } from "~/services/cache/key-value-cache";
+import { safeFetch } from "./safe-fetch";
 
 function normalizeUrl(
   relativeUrl: string | undefined,
@@ -309,4 +310,76 @@ export async function getOembedData(url: string): Promise<OEmbedData | null> {
   if (!response.ok) return null;
   const data = await response.json();
   return data as OEmbedData;
+}
+
+export interface CanIframeOptions {
+  fetchFn?: typeof safeFetch;
+  timeoutMs?: number;
+}
+
+const IFRAME_CHECK_USER_AGENT =
+  "Mozilla/5.0 (compatible; DexBot/1.0; +https://dex.app)";
+
+/**
+ * Checks whether `url` allows being embedded inside an `<iframe>` by probing
+ * its headers via `safeFetch` (SSRF-guarded, manual redirect validation).
+ */
+export async function canIframeUrl(
+  url: string,
+  options: CanIframeOptions = {},
+): Promise<boolean> {
+  const fetchFn = options.fetchFn ?? safeFetch;
+  const timeoutMs = options.timeoutMs ?? 5000;
+
+  const fetchHeaders = async (method: "HEAD" | "GET"): Promise<Response> => {
+    const response = await fetchFn(url, {
+      method,
+      timeoutMs,
+      headers: {
+        "User-Agent": IFRAME_CHECK_USER_AGENT,
+      },
+    });
+    // Don't download body on GET fallback — headers are enough
+    if (method === "GET") {
+      void response.body?.cancel();
+    }
+    return response;
+  };
+
+  try {
+    let response = await fetchHeaders("HEAD");
+    if (!response.ok) {
+      response = await fetchHeaders("GET");
+    }
+    if (!response.ok) {
+      return false;
+    }
+
+    const xFrameOptions = response.headers
+      .get("x-frame-options")
+      ?.toLowerCase();
+    if (
+      xFrameOptions &&
+      (xFrameOptions.includes("deny") ||
+        xFrameOptions.includes("sameorigin") ||
+        xFrameOptions.includes("allow-from"))
+    ) {
+      return false;
+    }
+
+    const csp = response.headers.get("content-security-policy");
+    if (csp) {
+      for (const match of csp.matchAll(/frame-ancestors\b([^;,]*)/gi)) {
+        const directive = (match[1] ?? "").trim();
+        if (directive !== "*") {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  } catch (error) {
+    logger.warn({ err: error }, "embed permission check failed");
+    return false;
+  }
 }

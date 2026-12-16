@@ -39,13 +39,13 @@ export function CollectionHeader() {
   if (!collection) return null;
 
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex items-center justify-between gap-2 min-w-0">
       <EditableField
         type="text"
         value={collection.title}
-        className="w-1/2"
+        className="min-w-0 flex-1"
         disabled={!canUpdateCollection(collection.role as Role)}
-        inputClassName="font-display text-3xl"
+        inputClassName="font-display text-2xl sm:text-3xl"
         actions="none"
         onSave={(value) => {
           updateCollectionTitle({
@@ -55,25 +55,25 @@ export function CollectionHeader() {
         }}
       >
         {(value) => (
-          <h1 className="font-display text-3xl inline-flex items-baseline gap-2">
+          <h1 className="font-display text-2xl sm:text-3xl inline-flex items-baseline gap-1.5 sm:gap-2 max-w-full min-w-0">
             {parentCollection && (
               <>
                 <Link
                   to={`/dashboard/${parentCollection.id}`}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-muted-foreground hover:text-foreground transition-colors truncate max-w-[10ch] sm:max-w-none"
                 >
                   {parentCollection.title}
                 </Link>
-                <span className="text-muted-foreground">/</span>
+                <span className="text-muted-foreground shrink-0">/</span>
               </>
             )}
-            <Hash className="size-5" />
-            <span className="max-w-[16ch] truncate">{value}</span>
+            <Hash className="size-4 sm:size-5 shrink-0" />
+            <span className="truncate">{value}</span>
           </h1>
         )}
       </EditableField>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <ManageMembers role={collection.role} />
         <CollectionActionsDropdown
           collectionId={collectionId}

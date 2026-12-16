@@ -1,15 +1,15 @@
-import { memo, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Check,
   ChevronDown,
+  Download,
   LogOut,
   Menu,
   PanelLeft,
   Settings,
   User,
   Users,
-  X,
 } from "@repo/ui/icons";
 import {
   DropdownMenu,
@@ -21,7 +21,12 @@ import {
 } from "@repo/ui/components/ui/dropdown-menu";
 import { cn } from "@repo/ui/lib/utils";
 import { authClient } from "~/lib/auth-client";
-import { CONTROL_SURFACE, POPOVER_SURFACE } from "~/lib/ui-tokens";
+import { useInstallPrompt } from "~/lib/hooks/use-install-prompt";
+import {
+  CONTROL_SURFACE,
+  KEYCAP_CLASS,
+  POPOVER_SURFACE,
+} from "~/lib/ui-tokens";
 import { GalleryAddLink } from "./gallery-add-link";
 import { GallerySearch } from "./gallery-search";
 import type {
@@ -89,6 +94,7 @@ export const GalleryHeader = memo(function GalleryHeader({
   isLoading,
 }: GalleryHeaderProps) {
   const navigate = useNavigate();
+  const { canInstall, promptInstall } = useInstallPrompt();
   const { data: session } = authClient.useSession();
   const userImage = session?.user?.image;
   const userName = session?.user?.name;
@@ -117,15 +123,15 @@ export const GalleryHeader = memo(function GalleryHeader({
   ) : null;
 
   return (
-    <header className="sticky top-0 z-20 bg-background/85 backdrop-blur-md py-3.5 px-5 md:px-8 space-y-2.5 lg:space-y-0">
+    <header className="sticky top-0 z-20 bg-background/85 backdrop-blur-md pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 px-4 md:px-8 space-y-2.5 lg:space-y-0">
       {/* Single-row compact bar on desktop */}
-      <div className="flex items-center justify-between gap-3 min-h-9">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center justify-between gap-2 sm:gap-3 min-h-9">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenMobileSidebar}
             aria-label="Open collections menu"
-            className="md:hidden -ml-1 size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer shrink-0"
+            className="md:hidden -ml-1 size-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 active:scale-[0.95] transition-[transform,background-color,color] duration-150 cursor-pointer shrink-0"
           >
             <Menu className="size-4" />
           </button>
@@ -146,7 +152,10 @@ export const GalleryHeader = memo(function GalleryHeader({
             <div className="h-5 w-32 rounded bg-muted animate-pulse shrink-0" />
           ) : (
             <div className="flex items-baseline gap-2 shrink-0 max-w-[200px]">
-              <h1 className="text-[15px] font-semibold text-foreground tracking-tight truncate leading-none">
+              <h1
+                title={activeSubCollectionTitle ?? title}
+                className="text-[15px] font-semibold text-foreground tracking-tight truncate leading-none"
+              >
                 {activeSubCollectionTitle ?? title}
               </h1>
               {subtitle && !hasFilters && (
@@ -171,13 +180,13 @@ export const GalleryHeader = memo(function GalleryHeader({
         </div>
 
         {/* Right controls: sort + shortcut pills (Cmd+K, Ctrl+V) + profile */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 className={cn(
-                  "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full h-8 px-3.5 text-[13px] leading-none text-foreground cursor-pointer data-[state=open]:bg-zinc-200 dark:data-[state=open]:bg-muted",
+                  "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full h-9 md:h-8 px-3 sm:px-3.5 text-[13px] leading-none text-foreground cursor-pointer active:scale-[0.97] data-[state=open]:bg-zinc-200 dark:data-[state=open]:bg-muted",
                   CONTROL_SURFACE,
                 )}
               >
@@ -234,6 +243,7 @@ export const GalleryHeader = memo(function GalleryHeader({
             />
 
             <GalleryAddLink
+              collections={collections}
               collectionId={activeCollectionId}
               collectionTitle={title}
               subCollections={subCollections}
@@ -253,7 +263,7 @@ export const GalleryHeader = memo(function GalleryHeader({
                 aria-label="Profile menu"
                 title={userName ? `${userName}` : "Profile"}
                 className={cn(
-                  "size-8 rounded-full text-foreground flex items-center justify-center overflow-hidden cursor-pointer shrink-0",
+                  "size-9 md:size-8 rounded-full text-foreground flex items-center justify-center overflow-hidden cursor-pointer active:scale-[0.96] shrink-0",
                   CONTROL_SURFACE,
                 )}
               >
@@ -289,6 +299,15 @@ export const GalleryHeader = memo(function GalleryHeader({
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator className="bg-border/60" />
                 </>
+              )}
+              {canInstall && (
+                <DropdownMenuItem
+                  onClick={() => void promptInstall()}
+                  className="cursor-pointer rounded-lg text-xs gap-2"
+                >
+                  <Download className="size-3.5 text-muted-foreground" />
+                  <span>Install app</span>
+                </DropdownMenuItem>
               )}
               <DropdownMenuItem
                 onClick={() => navigate("/settings/mcp")}
@@ -372,6 +391,36 @@ function UnifiedFilterBar({
   const selectedPeople = people.filter((p) => activePersonSet.has(p.id));
   const isAllActive = activeFilterCount === 0;
 
+  const tagScrollElRef = useRef<HTMLDivElement | null>(null);
+  const [tagOverflow, setTagOverflow] = useState({ left: false, right: false });
+
+  const updateTagOverflow = useCallback((element: HTMLElement) => {
+    const { scrollLeft, scrollWidth, clientWidth } = element;
+    const left = scrollLeft > 1;
+    const right = scrollLeft + clientWidth < scrollWidth - 1;
+    setTagOverflow((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
+
+  const tagScrollRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      tagScrollElRef.current = element;
+      if (!element) return;
+      updateTagOverflow(element);
+      const observer = new ResizeObserver(() => updateTagOverflow(element));
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+    [updateTagOverflow],
+  );
+
+  useEffect(() => {
+    if (tagScrollElRef.current) {
+      updateTagOverflow(tagScrollElRef.current);
+    }
+  }, [tags, activeTags, updateTagOverflow]);
+
   return (
     <div className="flex items-center gap-1.5 min-w-0 flex-1">
       {/* Unified "All" reset pill */}
@@ -379,8 +428,9 @@ function UnifiedFilterBar({
         type="button"
         onClick={onClearFilters}
         aria-pressed={isAllActive}
+        title={isAllActive ? undefined : "Clear all filters (X)"}
         className={cn(
-          "shrink-0 rounded-full h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+          "shrink-0 rounded-full h-8 md:h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
           "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
           isAllActive
             ? "bg-foreground text-background"
@@ -407,7 +457,7 @@ function UnifiedFilterBar({
                   : "Filter by people"
               }
               className={cn(
-                "shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+                "shrink-0 inline-flex items-center gap-1 rounded-full h-8 md:h-7 px-2.5 md:px-2 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
                 "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
                 selectedPeople.length > 0
                   ? "bg-foreground text-background"
@@ -502,7 +552,22 @@ function UnifiedFilterBar({
 
       {/* Multi-select scrollable tag pills */}
       {tags.length > 0 && (
-        <div className="overflow-x-auto no-scrollbar py-0.5 min-w-0">
+        <div
+          ref={tagScrollRef}
+          onScroll={(e) => updateTagOverflow(e.currentTarget)}
+          className={cn(
+            "overflow-x-auto no-scrollbar py-0.5 min-w-0",
+            tagOverflow.left &&
+              tagOverflow.right &&
+              "mask-[linear-gradient(to_right,transparent,black_48px,black_calc(100%-48px),transparent)]",
+            tagOverflow.left &&
+              !tagOverflow.right &&
+              "mask-[linear-gradient(to_right,transparent,black_48px)]",
+            !tagOverflow.left &&
+              tagOverflow.right &&
+              "mask-[linear-gradient(to_right,black_calc(100%-48px),transparent)]",
+          )}
+        >
           <div className="inline-flex items-center gap-1.5">
             {tags.map((tag) => {
               const isSelected = activeTagSet.has(tag);
@@ -513,7 +578,7 @@ function UnifiedFilterBar({
                   aria-pressed={isSelected}
                   onClick={() => onToggleTag(tag)}
                   className={cn(
-                    "shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
+                    "shrink-0 inline-flex items-center gap-1 rounded-full h-8 md:h-7 px-3 text-xs font-medium whitespace-nowrap select-none cursor-pointer",
                     "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
                     isSelected
                       ? "bg-foreground text-background"
@@ -531,17 +596,27 @@ function UnifiedFilterBar({
         </div>
       )}
 
-      {/* One-click Clear pill sitting snug right after the pills */}
+      {/* One-click Clear shortcut pill matching Ctrl+K style */}
       {activeFilterCount > 1 && (
         <button
           type="button"
           onClick={onClearFilters}
-          aria-label="Clear all filters"
-          title="Clear all filters"
-          className="shrink-0 inline-flex items-center gap-1 rounded-full h-7 px-2.5 text-[11.5px] font-medium bg-zinc-200/45 hover:bg-zinc-200/85 dark:bg-muted/45 dark:hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          aria-label="Clear all filters (X)"
+          title="Clear all filters (X)"
+          className={cn(
+            "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full h-8 md:h-7 pl-2.5 pr-1.5 text-xs font-medium leading-none text-muted-foreground hover:text-foreground cursor-pointer active:scale-[0.97] transition-[transform,background-color,color] duration-150",
+            "bg-background/90 border border-border/80 hover:bg-zinc-100/80 dark:bg-muted/50 dark:border-white/10 dark:hover:bg-muted/80",
+          )}
         >
-          <X className="size-3" />
-          <span>Clear</span>
+          <span className="leading-none">Clear</span>
+          <kbd
+            className={cn(
+              KEYCAP_CLASS,
+              "h-[18px] min-w-[18px] px-1 text-[10px]",
+            )}
+          >
+            X
+          </kbd>
         </button>
       )}
     </div>

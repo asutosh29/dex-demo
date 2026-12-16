@@ -79,6 +79,17 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   // One chat per thread, so a run's state stays with the thread it ran in.
   // A run left behind keeps streaming here (the server saves its reply).
   const [chats] = useState(() => new Map<string, Chat<UIMessage>>());
+  const titleRefreshTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(
+    new Set(),
+  );
+
+  useEffect(() => {
+    const timers = titleRefreshTimersRef.current;
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   const getChat = useCallback(
     (id: string) => {
@@ -117,6 +128,28 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
           });
           // A free prompt was taken (or given back): refresh what's left.
           void utils.freeAllowance.status.invalidate();
+          // Ensure a newly created thread appears in the sidebar immediately.
+          void utils.threads.list.invalidate();
+          // Mastra generates the thread title asynchronously after the first turn;
+          // schedule one short follow-up invalidation to pick up the generated title.
+          if (messages.length <= 2 && !isError) {
+            const timer = setTimeout(() => {
+              titleRefreshTimersRef.current.delete(timer);
+              void utils.threads.list.invalidate();
+            }, 3000);
+            titleRefreshTimersRef.current.add(timer);
+          }
+          // If the assistant invoked tools (e.g. saving links or creating collections),
+          // refresh collection and recent-item caches.
+          const usedTools = message.parts?.some((p) =>
+            p.type.startsWith("tool-"),
+          );
+          if (usedTools) {
+            void utils.collections.get.invalidate();
+            void utils.collections.getUserCollections.invalidate();
+            void utils.collections.getCollectionsAndItemsCount.invalidate();
+            void utils.items.getRecents.invalidate();
+          }
         },
         onError: (error) => {
           update({ providerWait: null });

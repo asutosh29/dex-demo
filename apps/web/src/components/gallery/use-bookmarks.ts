@@ -105,16 +105,20 @@ export function useBookmarks(collections: GalleryCollection[] | undefined) {
         if (nextState) {
           const collectionId = await ensureBookmarkCollection();
           await addItemMutation.mutateAsync({ collectionId, itemId });
-          await utils.collections.get.invalidate({ id: collectionId });
+          await Promise.all([
+            utils.collections.get.invalidate({ id: collectionId }),
+            utils.collections.getCollectionsAndItemsCount.invalidate(),
+          ]);
           toast.success("Saved to Bookmark");
         } else if (bookmarkCollectionId) {
           await removeItemMutation.mutateAsync({
             collectionId: bookmarkCollectionId,
             itemId,
           });
-          await utils.collections.get.invalidate({
-            id: bookmarkCollectionId,
-          });
+          await Promise.all([
+            utils.collections.get.invalidate({ id: bookmarkCollectionId }),
+            utils.collections.getCollectionsAndItemsCount.invalidate(),
+          ]);
           toast.success("Removed from Bookmark");
         }
       } catch {

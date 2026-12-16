@@ -29,6 +29,9 @@ export function AddLinkBar({
         utils.collections.getCollectionsAndItemsCount.invalidate(),
         utils.collections.getUserCollections.invalidate(),
         utils.onboarding.get.invalidate(),
+        collectionId
+          ? utils.collections.get.invalidate({ id: collectionId })
+          : utils.collections.get.invalidate(),
       ]);
       onDone();
     },
