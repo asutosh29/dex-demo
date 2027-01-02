@@ -166,6 +166,9 @@ export default function ConnectMcp() {
       ) as Array<[string, string[]]>,
     [selection],
   );
+  const canCreateRoots = selectedRows.some(([, scopes]) =>
+    scopes.includes("collections:write"),
+  );
   const allSelected =
     grantable.length > 0 &&
     grantable.every((collection) => {
@@ -231,7 +234,7 @@ export default function ConnectMcp() {
     try {
       const res = await submitConnection({
         collections: selectedRows.map(([id, scopes]) => ({ id, scopes })),
-        allowRootCreate,
+        allowRootCreate: allowRootCreate && canCreateRoots,
       });
       if (res.status === 401) {
         await signInWithGoogle();
@@ -264,7 +267,8 @@ export default function ConnectMcp() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold">Connect to DEX</h1>
         <p className="text-sm text-muted-foreground">
-          Choose what this client can do in each collection.
+          Choose what this client can do in each collection. You can disconnect
+          it later under Settings → MCP.
         </p>
       </header>
 
@@ -423,15 +427,18 @@ export default function ConnectMcp() {
                 Create new top-level collections
               </Label>
               <p className="text-xs text-muted-foreground">
-                Separate from creating sub-collections under a collection you
-                can already update.
+                Requires “Create collections” on at least one selected
+                collection. Separate from creating sub-collections under a
+                collection you can already update.
               </p>
             </div>
             <Switch
               id="allow-root-create"
-              checked={allowRootCreate}
-              disabled={phase === "submitting"}
-              onCheckedChange={setAllowRootCreate}
+              checked={allowRootCreate && canCreateRoots}
+              disabled={phase === "submitting" || !canCreateRoots}
+              onCheckedChange={(checked) =>
+                setAllowRootCreate(canCreateRoots && checked)
+              }
             />
           </div>
 

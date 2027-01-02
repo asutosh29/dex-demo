@@ -4,7 +4,7 @@ import { user } from "~/db/schema";
 import { env } from "./env";
 import { logger } from "./logger";
 
-type WorkosMcpPilot = {
+type WorkosMcpConfig = {
   apiKey: string;
   issuer: string;
   resource: string;
@@ -38,7 +38,7 @@ function normalizeResource(raw: string): string | null {
   }
 }
 
-export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
+export function getWorkosMcpConfig(): WorkosMcpConfig | undefined {
   const {
     WORKOS_API_KEY: apiKey,
     WORKOS_ISSUER: rawIssuer,
@@ -48,11 +48,26 @@ export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
   const configured = [apiKey, rawIssuer, rawResource].filter(Boolean).length;
   if (configured > 0 && configured < 3) {
     logger.warn(
-      "WorkOS MCP pilot requires WORKOS_API_KEY, WORKOS_ISSUER, and MCP_RESOURCE_URL together; OAuth MCP is disabled",
+      "WorkOS MCP OAuth requires WORKOS_API_KEY, WORKOS_ISSUER, and MCP_RESOURCE_URL together; OAuth MCP is disabled",
     );
   }
 
-  if (!apiKey?.startsWith("sk_") || !rawIssuer || !rawResource) {
+  if (!apiKey || !rawIssuer || !rawResource) {
+    return undefined;
+  }
+
+  const keyPattern =
+    env.NODE_ENV === "production" ? /^sk_live_/ : /^sk_(?:test|live)_/;
+  if (!keyPattern.test(apiKey)) {
+    if (env.NODE_ENV === "production" && apiKey.startsWith("sk_test_")) {
+      logger.error(
+        "WorkOS MCP OAuth requires a live WorkOS API key (sk_live_) in production; OAuth MCP is disabled",
+      );
+    } else {
+      logger.warn(
+        "WorkOS MCP OAuth requires a WorkOS API key (sk_live_ in production, sk_test_ for local staging); OAuth MCP is disabled",
+      );
+    }
     return undefined;
   }
 
@@ -60,7 +75,7 @@ export function getWorkosMcpPilot(): WorkosMcpPilot | undefined {
   const resource = normalizeResource(rawResource);
   if (!issuer || !resource) {
     logger.warn(
-      "WorkOS MCP pilot env failed validation (HTTPS issuer, HTTPS resource path ending in /mcp); OAuth MCP is disabled",
+      "WorkOS MCP OAuth env failed validation (HTTPS issuer, HTTPS resource path ending in /mcp); OAuth MCP is disabled",
     );
     return undefined;
   }

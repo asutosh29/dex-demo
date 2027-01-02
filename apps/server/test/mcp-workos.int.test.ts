@@ -17,7 +17,11 @@ import {
   workosGrantClaim,
   type WorkosGrant,
 } from "~/mcp/workos-consent";
-import { createStoredGrant } from "~/mcp/workos-grant-store";
+import {
+  createStoredGrant,
+  listUserMcpConnections,
+  revokeUserMcpConnection,
+} from "~/mcp/workos-grant-store";
 import { McpScope } from "~/mcp/scopes";
 import { createMcpApiKey } from "./helpers/auth";
 import { rpcMessage } from "./helpers/mcp";
@@ -148,12 +152,15 @@ async function signAccessToken(
     grant?: WorkosGrant | null;
     allowRootCreate?: boolean;
     legacyV2?: boolean;
+    storedGrantId?: string;
   } = {},
 ) {
   const selected = options.grant === undefined ? defaultGrant : options.grant;
   const subject = typeof claims.sub === "string" ? claims.sub : demoUser;
   let grantValue: string | undefined;
-  if (selected) {
+  if (options.storedGrantId) {
+    grantValue = encodeWorkosGrantId(options.storedGrantId);
+  } else if (selected) {
     if (options.legacyV2) {
       grantValue = encodeWorkosGrant(selected);
     } else {
@@ -428,6 +435,45 @@ it("refuses a malformed grant claim", async () => {
     "tools/list",
   );
   expect(res.status).toBe(401);
+});
+
+it("lists a user's connections and rejects tokens after revocation", async () => {
+  const app = await createApp();
+  const grantId = await createStoredGrant({
+    userId: demoUser,
+    issuer: config.WORKOS_ISSUER,
+    grant: defaultGrant,
+    allowRootCreate: false,
+  });
+  const token = await signAccessToken({}, { storedGrantId: grantId });
+
+  expect((await rpc(app, token, "tools/list")).status).toBe(200);
+
+  const connections = await listUserMcpConnections(demoUser);
+  expect(connections).toContainEqual(
+    expect.objectContaining({
+      id: grantId,
+      allowRootCreate: false,
+      collections: [
+        expect.objectContaining({
+          id: rootId,
+          title: "Demo root",
+          scopes: allScopes,
+        }),
+      ],
+    }),
+  );
+
+  expect(await revokeUserMcpConnection(otherUser, grantId)).toBe(false);
+  expect((await rpc(app, token, "tools/list")).status).toBe(200);
+
+  expect(await revokeUserMcpConnection(demoUser, grantId)).toBe(true);
+  expect((await rpc(app, token, "tools/list")).status).toBe(401);
+  expect(
+    (await listUserMcpConnections(demoUser)).some(
+      (connection) => connection.id === grantId,
+    ),
+  ).toBe(false);
 });
 
 it("rejects an invalid bearer signature even when a working API key is present", async () => {

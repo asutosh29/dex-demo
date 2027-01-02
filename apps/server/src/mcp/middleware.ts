@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { validateMcpApiKey } from "~/lib/mcp-auth";
-import { getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
+import { getWorkosMcpConfig } from "~/lib/workos-mcp";
 import { setLogUserId } from "~/lib/log-context";
 import type { McpRequestContext } from "./context";
 import { validateWorkosBearer } from "./workos-auth";
@@ -11,9 +11,9 @@ export const protectedResourcePath =
 export type McpContext = { Variables: McpRequestContext };
 
 function reject(c: Context, message: string, invalidToken = false) {
-  const pilot = getWorkosMcpPilot();
-  if (pilot) {
-    const metadata = new URL(protectedResourcePath, pilot.resource);
+  const workosMcp = getWorkosMcpConfig();
+  if (workosMcp) {
+    const metadata = new URL(protectedResourcePath, workosMcp.resource);
     const error = invalidToken ? ', error="invalid_token"' : "";
     c.header(
       "WWW-Authenticate",
@@ -33,14 +33,15 @@ export const mcpAuthMiddleware: MiddlewareHandler<McpContext> = async (
 ) => {
   const authorization = c.req.header("Authorization");
   const apiKeyHeader = c.req.header("X-API-Key");
-  const pilot = getWorkosMcpPilot();
+  const workosMcp = getWorkosMcpConfig();
   if (
     authorization &&
     /^Bearer(?:\s|$)/i.test(authorization) &&
-    (pilot || !apiKeyHeader)
+    (workosMcp || !apiKeyHeader)
   ) {
     const token = /^Bearer +([^\s,]+)$/i.exec(authorization)?.[1];
-    const actor = token && pilot && (await validateWorkosBearer(token, pilot));
+    const actor =
+      token && workosMcp && (await validateWorkosBearer(token, workosMcp));
     if (!actor) return reject(c, "Invalid or expired bearer token", true);
     c.set("actor", actor);
     setLogUserId(actor.userId);

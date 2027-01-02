@@ -64,7 +64,7 @@ export const env = createEnv({
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
 
-    // WorkOS Standalone Connect staging pilot
+    // WorkOS Standalone Connect OAuth for MCP (all three required together)
     WORKOS_API_KEY: blankAsUnset(z.string().optional()),
     WORKOS_ISSUER: blankAsUnset(z.url().optional()),
     MCP_RESOURCE_URL: blankAsUnset(z.url().optional()),

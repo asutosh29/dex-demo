@@ -4,7 +4,7 @@
  * one granted collection includes the matching scope.
  *
  * This lives outside `services/rbac` on purpose: roles and API-key permissions
- * are the app's RBAC, while these are the WorkOS MCP pilot's scopes. A scope
+ * are the app's RBAC, while these are the WorkOS MCP OAuth scopes. A scope
  * says what the client may do; the user's role still decides whether they may
  * do it at all.
  */
@@ -43,7 +43,7 @@ export const McpScopes = [
     id: McpScope.COLLECTIONS_WRITE,
     label: "Create collections",
     description:
-      "Create a sub-collection under this root, or create a new root collection.",
+      "Create sub-collections under this collection. Also required to create new top-level collections from the connection.",
   },
 ] as const satisfies ReadonlyArray<{
   id: McpScope;

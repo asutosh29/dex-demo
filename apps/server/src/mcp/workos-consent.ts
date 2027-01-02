@@ -257,11 +257,16 @@ export function buildWorkosGrantOption(input: {
   grant: WorkosGrant;
   allowRootCreate: boolean;
 }): WorkosConsentOption {
-  const { grant, grantId, allowRootCreate } = input;
+  const { grant, grantId } = input;
   const count = grant.collections.length;
   const hasWrite = grant.collections.some((row) =>
     row.scopes.some(isMcpWriteScope),
   );
+  const hasRootCreate =
+    input.allowRootCreate &&
+    grant.collections.some((row) =>
+      row.scopes.includes(McpScope.COLLECTIONS_WRITE),
+    );
   const plural = count === 1 ? "" : "s";
   return {
     claim: workosGrantClaim,
@@ -270,7 +275,7 @@ export function buildWorkosGrantOption(input: {
     choices: [
       {
         value: encodeWorkosGrantId(grantId),
-        label: allowRootCreate
+        label: hasRootCreate
           ? `Allow configured access to ${count} collection${plural} and creation of new top-level collections`
           : hasWrite
             ? `Allow configured access, including saving links, to ${count} collection${plural}`

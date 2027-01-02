@@ -5,8 +5,8 @@ import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { env } from "~/lib/env";
 import { logger } from "~/lib/logger";
-import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
-import { isMcpWriteScope, McpScopes } from "./scopes";
+import { findActiveUser, getWorkosMcpConfig } from "~/lib/workos-mcp";
+import { isMcpWriteScope, McpScope, McpScopes } from "./scopes";
 import {
   buildWorkosGrantOption,
   listWorkosUserCollections,
@@ -79,8 +79,8 @@ function isAuthKitCallback(destination: URL, issuerOrigin: string): boolean {
 
 export const workosConnect = new Hono()
   .get(connectPath, async (c) => {
-    const pilot = getWorkosMcpPilot();
-    if (!pilot) return c.notFound();
+    const workosMcp = getWorkosMcpConfig();
+    if (!workosMcp) return c.notFound();
     c.header("Cache-Control", "no-store");
 
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -115,8 +115,8 @@ export const workosConnect = new Hono()
     });
   })
   .post(connectPath, async (c) => {
-    const pilot = getWorkosMcpPilot();
-    if (!pilot) return c.notFound();
+    const workosMcp = getWorkosMcpConfig();
+    if (!workosMcp) return c.notFound();
     c.header("Cache-Control", "no-store");
 
     if (c.req.header("Origin") !== new URL(env.FRONTEND_URL).origin) {
@@ -177,13 +177,21 @@ export const workosConnect = new Hono()
       return c.json({ error: expired }, 400);
     }
 
+    // Root creation also needs at least one granted `collections:write`
+    // scope, otherwise the create_collection tool is never registered.
+    const allowRootCreate =
+      (body.data.allowRootCreate ?? false) &&
+      grant.collections.some((row) =>
+        row.scopes.includes(McpScope.COLLECTIONS_WRITE),
+      );
+
     let grantId: string;
     try {
       grantId = await createStoredGrant({
         userId: activeUser.id,
-        issuer: pilot.issuer,
+        issuer: workosMcp.issuer,
         grant,
-        allowRootCreate: body.data.allowRootCreate ?? false,
+        allowRootCreate,
       });
     } catch (error) {
       await releaseConnectHandoff(current.browserId);
@@ -197,7 +205,7 @@ export const workosConnect = new Hono()
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${pilot.apiKey}`,
+            Authorization: `Bearer ${workosMcp.apiKey}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
@@ -207,7 +215,7 @@ export const workosConnect = new Hono()
               buildWorkosGrantOption({
                 grantId,
                 grant,
-                allowRootCreate: body.data.allowRootCreate ?? false,
+                allowRootCreate,
               }),
             ],
           }),
@@ -221,7 +229,7 @@ export const workosConnect = new Hono()
         if (
           !destination.username &&
           !destination.password &&
-          isAuthKitCallback(destination, new URL(pilot.issuer).origin)
+          isAuthKitCallback(destination, new URL(workosMcp.issuer).origin)
         ) {
           await finishConnectHandoff(current.browserId);
           deleteCookie(c, cookieName, cookieOptions());

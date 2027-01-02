@@ -1,6 +1,7 @@
-import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "~/db/client";
 import {
+  collectionsTable,
   mcpConnectHandoffs,
   mcpOauthGrantCollections,
   mcpOauthGrants,
@@ -24,6 +25,91 @@ export type StoredGrant = {
   consentId: string | null;
   allowRootCreate: boolean;
 };
+
+export type UserMcpConnection = {
+  id: string;
+  issuer: string;
+  createdAt: Date;
+  allowRootCreate: boolean;
+  collections: Array<{
+    id: string;
+    title: string;
+    scopes: McpScopeValue[];
+  }>;
+};
+
+export async function listUserMcpConnections(
+  userId: string,
+): Promise<UserMcpConnection[]> {
+  const grants = await db
+    .select({
+      id: mcpOauthGrants.id,
+      issuer: mcpOauthGrants.issuer,
+      createdAt: mcpOauthGrants.createdAt,
+      allowRootCreate: mcpOauthGrants.allowRootCreate,
+    })
+    .from(mcpOauthGrants)
+    .where(
+      and(eq(mcpOauthGrants.userId, userId), isNull(mcpOauthGrants.revokedAt)),
+    )
+    .orderBy(desc(mcpOauthGrants.createdAt));
+
+  if (grants.length === 0) return [];
+
+  const rows = await db
+    .select({
+      grantId: mcpOauthGrantCollections.grantId,
+      collectionId: mcpOauthGrantCollections.collectionId,
+      title: collectionsTable.title,
+      scopes: mcpOauthGrantCollections.scopes,
+    })
+    .from(mcpOauthGrantCollections)
+    .innerJoin(
+      collectionsTable,
+      eq(collectionsTable.id, mcpOauthGrantCollections.collectionId),
+    )
+    .where(
+      inArray(
+        mcpOauthGrantCollections.grantId,
+        grants.map((grant) => grant.id),
+      ),
+    )
+    .orderBy(asc(collectionsTable.title));
+
+  const byGrant = new Map<string, UserMcpConnection["collections"]>();
+  for (const row of rows) {
+    const collections = byGrant.get(row.grantId) ?? [];
+    collections.push({
+      id: row.collectionId,
+      title: row.title,
+      scopes: row.scopes.filter(isMcpScope),
+    });
+    byGrant.set(row.grantId, collections);
+  }
+
+  return grants.map((grant) => ({
+    ...grant,
+    collections: byGrant.get(grant.id) ?? [],
+  }));
+}
+
+export async function revokeUserMcpConnection(
+  userId: string,
+  grantId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .update(mcpOauthGrants)
+    .set({ revokedAt: new Date(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(mcpOauthGrants.id, grantId),
+        eq(mcpOauthGrants.userId, userId),
+        isNull(mcpOauthGrants.revokedAt),
+      ),
+    )
+    .returning({ id: mcpOauthGrants.id });
+  return row !== undefined;
+}
 
 export async function createStoredGrant(input: {
   userId: string;
@@ -69,6 +155,7 @@ export async function bindGrantConsent(
         eq(mcpOauthGrants.id, grantId),
         eq(mcpOauthGrants.userId, userId),
         eq(mcpOauthGrants.issuer, issuer),
+        isNull(mcpOauthGrants.consentId),
         isNull(mcpOauthGrants.revokedAt),
       ),
     );

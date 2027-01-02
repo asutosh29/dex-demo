@@ -256,7 +256,7 @@ export default function McpConnectOptions() {
               </Label>
             </div>
           </div>
-          <motionlessMatrix
+          <MotionlessMatrix
             filtered={filtered}
             selection={selection}
             setRow={setRow}
@@ -267,7 +267,7 @@ export default function McpConnectOptions() {
   );
 }
 
-function motionlessMatrix({
+function MotionlessMatrix({
   filtered,
   selection,
   setRow,
@@ -277,7 +277,7 @@ function motionlessMatrix({
   setRow: (id: string, scopes: string[]) => void;
 }) {
   return (
-    <motionless className="overflow-auto rounded-lg border">
+    <Motionless className="overflow-auto rounded-lg border">
       <table className="w-full min-w-[32rem] text-sm">
         <thead className="bg-muted text-xs">
           <tr>
@@ -319,12 +319,12 @@ function motionlessMatrix({
           })}
         </tbody>
       </table>
-    </motionless>
+    </Motionless>
   );
 }
 
 /** Avoid importing motion only for the review page wrapper. */
-function motionless({
+function Motionless({
   children,
   className,
 }: {

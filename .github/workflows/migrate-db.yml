@@ -1,22 +1,19 @@
 name: Migrate Database
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'apps/server/src/db/drizzle/**'
-      - '.github/workflows/migrate-db.yml'
   workflow_dispatch:
 
 env:
-  NODE_VERSION: '22'
-  PNPM_VERSION: '10.28.1'
+  NODE_VERSION: "22"
+  PNPM_VERSION: "10.28.1"
 
 jobs:
   migrate:
     name: Run Database Migrations
     runs-on: ubuntu-latest
+    concurrency:
+      group: db-migrations
+      cancel-in-progress: false
 
     steps:
       - name: Checkout code
@@ -31,7 +28,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - name: Cache Turbo
         uses: actions/cache@v4

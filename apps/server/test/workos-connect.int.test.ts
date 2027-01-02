@@ -6,12 +6,13 @@ import { db } from "~/db/client";
 import {
   account,
   collectionsTable,
+  mcpOauthGrants,
   user,
   userCollectionsTable,
 } from "~/db/schema";
 import { SignJWT } from "jose";
 import { eq } from "drizzle-orm";
-import { workosGrantClaim, type WorkosGrant } from "~/mcp/workos-consent";
+import { decodeWorkosGrantClaim, workosGrantClaim } from "~/mcp/workos-consent";
 import { McpScope } from "~/mcp/scopes";
 
 const staging = vi.hoisted(() => {
@@ -73,7 +74,7 @@ async function signedIn(userId: string) {
   return test.login({ userId });
 }
 
-function completionBody(grant: WorkosGrant) {
+function completionBody() {
   return {
     external_auth_id: requestId,
     user: { id: connectedUser, email: "workos-connect@example.test" },
@@ -193,7 +194,7 @@ it("lists grantable collections for the signed-in active user", async () => {
         id: McpScope.COLLECTIONS_WRITE,
         label: "Create collections",
         description:
-          "Create a sub-collection under this root, or create a new root collection.",
+          "Create sub-collections under this collection. Also required to create new top-level collections from the connection.",
         write: true,
       },
     ],
@@ -208,11 +209,7 @@ it.each([completionUri, externalCallbackUri])(
 
     const completion = vi.fn(async (url: string, init: RequestInit) => {
       expect(url).toBe("https://api.workos.com/authkit/oauth2/complete");
-      expect(JSON.parse(String(init.body))).toMatchObject(
-        completionBody({
-          collections: [{ collectionId: rootId, scopes: allScopes }],
-        }),
-      );
+      expect(JSON.parse(String(init.body))).toMatchObject(completionBody());
       return Response.json({ redirect_uri: redirectUri });
     });
     vi.stubGlobal("fetch", completion);
@@ -276,6 +273,43 @@ it("drops a selection the user cannot grant", async () => {
     ).status,
   ).toBe(400);
   expect(completion).not.toHaveBeenCalled();
+});
+
+it("only persists root creation when collections:write is granted", async () => {
+  const app = await createApp();
+  const { headers } = await signedIn(connectedUser);
+  let capturedBody: Record<string, unknown> = {};
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    capturedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+    return Response.json({ redirect_uri: completionUri });
+  });
+
+  const started = await connect(app, { externalAuthId: requestId });
+  headers.append("Cookie", cookieHeader(started));
+  const response = await connect(
+    app,
+    {
+      collections: [{ id: rootId, scopes: allScopes }],
+      allowRootCreate: true,
+    },
+    headers,
+  );
+  expect(response.status).toBe(200);
+
+  const options = capturedBody.user_consent_options as Array<{
+    choices: Array<{ value: string; label: string }>;
+  }>;
+  const claim = decodeWorkosGrantClaim(options[0].choices[0].value);
+  expect(claim?.kind).toBe("v3");
+  if (claim?.kind !== "v3") throw new Error("expected a v3 grant");
+  const [stored] = await db
+    .select({ allowRootCreate: mcpOauthGrants.allowRootCreate })
+    .from(mcpOauthGrants)
+    .where(eq(mcpOauthGrants.id, claim.grantId));
+  expect(stored?.allowRootCreate).toBe(false);
+  expect(options[0].choices[0].label).toBe(
+    "Allow read-only access to 1 collection",
+  );
 });
 
 it("lets any active user with their own collection connect", async () => {

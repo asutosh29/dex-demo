@@ -4,10 +4,7 @@ import { db } from "~/db/client";
 import * as schema from "~/db/schema";
 import { trustedOrigins } from "~/lib/constants";
 import { createAuthMiddleware, getOAuthState } from "better-auth/api";
-import {
-  getWorkosMcpPilot,
-  workosConnectCallbackMatches,
-} from "./workos-mcp-pilot";
+import { getWorkosMcpConfig, workosConnectCallbackMatches } from "./workos-mcp";
 import { addUserToGristWaitlist } from "~/services/utils/waitlist/grist";
 import { sendWaitlistConfirmationEmail } from "~/services/utils/waitlist/mailer";
 import { env } from "./env";
@@ -99,7 +96,7 @@ export const auth = betterAuth({
           switch (status) {
             case "active":
               if (
-                getWorkosMcpPilot() &&
+                getWorkosMcpConfig() &&
                 workosConnectCallbackMatches(
                   (await getOAuthState())?.callbackURL ?? "",
                 )

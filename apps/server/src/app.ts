@@ -6,7 +6,7 @@ import { appRouter, createContext } from "~/trpc";
 import { mcpServer } from "~/mcp/server";
 import { workosConnect } from "~/mcp/workos-connect";
 import { protectedResourcePath } from "~/mcp/middleware";
-import { getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
+import { getWorkosMcpConfig } from "~/lib/workos-mcp";
 import { env } from "./lib/env";
 import {
   parseApprovalEvents,
@@ -82,12 +82,12 @@ export async function createApp({
   app.route("/mcp", mcpServer);
   app.route("/", workosConnect);
   app.get(protectedResourcePath, (c) => {
-    const pilot = getWorkosMcpPilot();
-    if (!pilot) return c.notFound();
+    const workosMcp = getWorkosMcpConfig();
+    if (!workosMcp) return c.notFound();
     c.header("Access-Control-Allow-Origin", "*");
     return c.json({
-      resource: pilot.resource,
-      authorization_servers: [pilot.issuer],
+      resource: workosMcp.resource,
+      authorization_servers: [workosMcp.issuer],
       bearer_methods_supported: ["header"],
     });
   });

@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { findActiveUser, getWorkosMcpPilot } from "~/lib/workos-mcp-pilot";
+import { findActiveUser, getWorkosMcpConfig } from "~/lib/workos-mcp";
 import { logger } from "~/lib/logger";
 import type { ScopedActor } from "~/services/dex/actor";
 import { McpScopes } from "./scopes";
@@ -16,23 +16,23 @@ import {
   rootsByScopeFromCollections,
 } from "./workos-grant-store";
 
-type Pilot = NonNullable<ReturnType<typeof getWorkosMcpPilot>>;
+type WorkosMcpConfig = NonNullable<ReturnType<typeof getWorkosMcpConfig>>;
 let signingKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
 let signingKeyIssuer: string | undefined;
 
 export async function validateWorkosBearer(
   token: string,
-  pilot: Pilot,
+  config: WorkosMcpConfig,
 ): Promise<ScopedActor | null> {
-  if (!signingKeys || signingKeyIssuer !== pilot.issuer) {
-    signingKeys = createRemoteJWKSet(new URL("/oauth2/jwks", pilot.issuer));
-    signingKeyIssuer = pilot.issuer;
+  if (!signingKeys || signingKeyIssuer !== config.issuer) {
+    signingKeys = createRemoteJWKSet(new URL("/oauth2/jwks", config.issuer));
+    signingKeyIssuer = config.issuer;
   }
 
   try {
     const { payload } = await jwtVerify(token, signingKeys, {
-      issuer: pilot.issuer,
-      audience: pilot.resource,
+      issuer: config.issuer,
+      audience: config.resource,
       requiredClaims: ["exp", "sub", "sid"],
     });
     if (
@@ -59,7 +59,7 @@ export async function validateWorkosBearer(
       const stored = await loadStoredGrant(
         claim.grantId,
         activeUser.id,
-        pilot.issuer,
+        config.issuer,
       );
       if (!stored) return null;
       grantId = stored.id;
@@ -68,7 +68,7 @@ export async function validateWorkosBearer(
         await bindGrantConsent(
           stored.id,
           activeUser.id,
-          pilot.issuer,
+          config.issuer,
           payload.sid,
         );
       }
@@ -92,7 +92,7 @@ export async function validateWorkosBearer(
       type: "oauth",
       userId: activeUser.id,
       connection: {
-        issuer: pilot.issuer,
+        issuer: config.issuer,
         consentId: payload.sid,
         grantId,
       },

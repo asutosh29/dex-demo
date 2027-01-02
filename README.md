@@ -172,6 +172,12 @@ BETTER_AUTH_SECRET=
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 
+# WorkOS MCP OAuth (optional; set all three together, see docs/WORKOS_MCP.md)
+# Production requires a live key; local development can use a test key.
+WORKOS_API_KEY=
+WORKOS_ISSUER=
+MCP_RESOURCE_URL=
+
 # Waitlist feature (optional)
 WAITLIST_ENABLED=false
 ```
@@ -402,6 +408,10 @@ Replace `YOUR_API_KEY_HERE` with the API key you generated in step 1.
 
 Restart Claude Desktop to load the new MCP server configuration.
 
+### OAuth with Claude.ai and ChatGPT
+
+DEX also supports OAuth-based MCP connections using WorkOS AuthKit (Standalone Connect), so users can sign in with their existing DEX Google account and choose scopes per collection without pasting an API key. Connect from the MCP client using `https://apidex.sdslabs.co/mcp` (or your instance's `/mcp` URL). See [docs/WORKOS_MCP.md](docs/WORKOS_MCP.md) for WorkOS dashboard setup, environment variables, and the production checklist.
+
 ### Available Commands
 
 Once configured, you can use these natural language commands in Claude:
@@ -481,6 +491,10 @@ TAVILY_API_KEY=your_tavily_api_key
 AI_KEY_ENCRYPTION_SECRET=
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
+# Optional WorkOS MCP OAuth (set all three together; see docs/WORKOS_MCP.md)
+WORKOS_API_KEY=
+WORKOS_ISSUER=
+MCP_RESOURCE_URL=
 WAITLIST_ENABLED=false
 ```
 
