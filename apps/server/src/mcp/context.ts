@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "async_hooks";
 import type { ApiKeyActor } from "~/services/rbac";
 
+import type { ScopedActor } from "~/services/dex/actor";
+
 export interface McpRequestContext {
-  actor: ApiKeyActor;
+  actor: ApiKeyActor | ScopedActor;
 }
 
 // AsyncLocalStorage maintains request-scoped context across async calls

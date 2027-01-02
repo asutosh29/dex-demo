@@ -4,6 +4,9 @@ import { auth } from "~/lib/auth";
 import { appCors } from "./lib/cors";
 import { appRouter, createContext } from "~/trpc";
 import { mcpServer } from "~/mcp/server";
+import { workosConnect } from "~/mcp/workos-connect";
+import { protectedResourcePath } from "~/mcp/middleware";
+import { getWorkosMcpConfig } from "~/lib/workos-mcp";
 import { env } from "./lib/env";
 import {
   parseApprovalEvents,
@@ -77,6 +80,17 @@ export async function createApp({
 
   // MCP endpoint
   app.route("/mcp", mcpServer);
+  app.route("/", workosConnect);
+  app.get(protectedResourcePath, (c) => {
+    const workosMcp = getWorkosMcpConfig();
+    if (!workosMcp) return c.notFound();
+    c.header("Access-Control-Allow-Origin", "*");
+    return c.json({
+      resource: workosMcp.resource,
+      authorization_servers: [workosMcp.issuer],
+      bearer_methods_supported: ["header"],
+    });
+  });
 
   // waitlist approval endpoint (Grist webhook); failures go through onError
   app.post("/waitlist/approve", async (c) => {

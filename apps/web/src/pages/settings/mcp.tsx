@@ -14,6 +14,7 @@ import { useState, lazy, Suspense } from "react";
 import { ApiKeysDataTable } from "~/components/dashboard/api-keys/api-keys-data-table";
 import { ApiKeyModesPopover } from "~/components/dashboard/api-keys/api-key-modes-popover";
 import { SettingsPageHeader } from "~/components/settings/settings-page-header";
+import { McpConnectionsSection } from "~/components/settings/mcp-connections-section";
 
 const CreateApiKeyDialog = lazy(() =>
   import("~/components/dashboard/api-keys/create-api-key-dialog").then((m) => ({
@@ -30,7 +31,7 @@ export default function McpSettings() {
       <AnimatedGroup preset="slide-down" className="space-y-6">
         <SettingsPageHeader
           title="MCP"
-          description="Keys used to access your collections via MCP and other integrations."
+          description="Connect MCP clients with OAuth or API keys and manage their access to your collections."
           info={<ApiKeyModesPopover />}
           action={
             <Button onClick={() => setCreateDialogOpen(true)}>
@@ -39,6 +40,8 @@ export default function McpSettings() {
             </Button>
           }
         />
+
+        <McpConnectionsSection />
 
         {isLoading ? (
           <div className="space-y-4">

@@ -88,6 +88,12 @@ BETTER_AUTH_SECRET=
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 
+# WorkOS Standalone Connect OAuth for MCP (optional)
+# Set all three together; see docs/WORKOS_MCP.md for the WorkOS dashboard setup.
+WORKOS_API_KEY=
+WORKOS_ISSUER=
+MCP_RESOURCE_URL=
+
 # Waitlist feature (optional)
 WAITLIST_ENABLED=false
 ```

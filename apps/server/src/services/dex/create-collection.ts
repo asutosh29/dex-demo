@@ -4,9 +4,14 @@ import { db } from "~/db/client";
 import { collectionsTable } from "~/db/schema";
 import { resolveCollection } from "~/services/collection/resolve";
 import { collectionService } from "~/services/collection.service";
+import {
+  attachCreatedRootToGrant,
+  effectiveGrantCollections,
+  scopesForCreatedRoot,
+} from "~/mcp/workos-grant-store";
 import { Action, can, getActor } from "~/services/rbac";
 import { assertCanAccessCollection, collectionIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { forbidden } from "~/services/rbac/errors";
 import { nestingTooDeepUnder, noAccessibleCollection } from "./errors";
 import { checkCollectionId, checkTitle, MAX_TITLE_LENGTH } from "./input";
@@ -52,8 +57,9 @@ export type CreateCollectionInput = z.infer<
  * (full_access only).
  */
 export async function createCollection(
-  actor: OperationActor,
+  actor: AccessActor,
   input: CreateCollectionInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     success: true;
@@ -74,8 +80,22 @@ export async function createCollection(
     );
   }
 
+  if (actor.type === "oauth" && !parentId) {
+    if (!actor.allowRootCreate) {
+      throw forbidden(
+        Action.COLLECTION_CREATE,
+        "This connection cannot create new top-level collections.",
+      );
+    }
+  } else if (actor.type === "oauth" && !rootFilter?.length) {
+    throw forbidden(
+      Action.COLLECTION_CREATE,
+      "This connection cannot create collections in that location.",
+    );
+  }
+
   if (parentId) {
-    await assertCanAccessCollection(actor, parentId);
+    await assertCanAccessCollection(actor, parentId, rootFilter);
     const parent = await resolveCollection(parentId);
     if (!parent.isRoot) {
       throw nestingTooDeepUnder(parentId, await collectionTitle(parent.rootId));
@@ -89,12 +109,30 @@ export async function createCollection(
     }
   }
 
-  const namesake = await visibleNamesake(actor, title, parentId ?? null);
+  const namesake = await visibleNamesake(
+    actor,
+    title,
+    parentId ?? null,
+    rootFilter,
+  );
   const collection = await collectionService.createCollection(
     actor.userId,
     title,
     parentId,
   );
+
+  if (actor.type === "oauth" && !parentId) {
+    const grantCollections = await effectiveGrantCollections(
+      actor.connection.grantId,
+      actor.userId,
+    );
+    const scopes = scopesForCreatedRoot(grantCollections);
+    await attachCreatedRootToGrant(
+      actor.connection.grantId,
+      collection.id,
+      scopes,
+    );
+  }
 
   return ok({
     success: true as const,
@@ -124,9 +162,10 @@ async function collectionTitle(id: string) {
  * their roots) whose title matches, ignoring case and outer spaces.
  */
 async function visibleNamesake(
-  actor: OperationActor,
+  actor: AccessActor,
   title: string,
   parentId: string | null,
+  rootFilter?: string[],
 ) {
   const [row] = await db
     .select({ id: collectionsTable.id, title: collectionsTable.title })
@@ -137,7 +176,7 @@ async function visibleNamesake(
           ? isNull(collectionsTable.parentId)
           : eq(collectionsTable.parentId, parentId),
         sql`lower(trim(${collectionsTable.title})) = lower(${title})`,
-        collectionIsAccessible(actor),
+        collectionIsAccessible(actor, rootFilter),
       ),
     )
     .orderBy(asc(collectionsTable.id))

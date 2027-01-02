@@ -3,7 +3,7 @@ import { and, inArray } from "drizzle-orm";
 import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { checkItemIds, MAX_IDS_PER_CALL } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
 import { ok, type OperationResult } from "./result";
@@ -25,13 +25,14 @@ export type GetItemsByIdInput = z.infer<typeof getItemsByIdTool.inputSchema>;
 
 /**
  * The requested items the actor can see (those in a root they're a member
- * of or one of its sub-collections, limited to an API key's scope), in the
- * order asked for, each with its `placements`. IDs it can't return, missing
- * or not visible alike, are listed in `notFound`.
+ * of or one of its sub-collections, limited to the actor's collection scope),
+ * in the order asked for, each with its `placements`. Missing or inaccessible
+ * IDs are listed in `notFound`.
  */
 export async function getItemsById(
-  actor: OperationActor,
+  actor: AccessActor,
   input: GetItemsByIdInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     success: true;
@@ -44,13 +45,15 @@ export async function getItemsById(
   const items = await db
     .select()
     .from(itemsTable)
-    .where(and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor)));
+    .where(
+      and(inArray(itemsTable.id, itemIds), itemIsAccessible(actor, rootFilter)),
+    );
   const found = new Map(items.map((item) => [item.id, item]));
   const ordered = itemIds.flatMap((id) => found.get(id) ?? []);
   return ok({
     success: true as const,
     resultCount: ordered.length,
-    items: await placedItemViews(actor, ordered),
+    items: await placedItemViews(actor, ordered, rootFilter),
     notFound: itemIds.filter((id) => !found.has(id)),
   });
 }

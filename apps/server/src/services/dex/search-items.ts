@@ -3,7 +3,7 @@ import { and, desc, sql } from "drizzle-orm";
 import { db } from "~/db/client";
 import { itemsTable } from "~/db/schema";
 import { itemIsAccessible } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { decodeSearchCursor, encodeSearchCursor } from "./cursor";
 import { checkBounds, checkQuery, MAX_QUERY_LENGTH } from "./input";
 import { placedItemViews, type PlacedItemView } from "./item-view";
@@ -45,8 +45,9 @@ export type SearchItemsInput = z.infer<typeof searchItemsTool.inputSchema>;
  * limited to an API key's scope. Best matches first, item id as tiebreak.
  */
 export async function searchItems(
-  actor: OperationActor,
+  actor: AccessActor,
   input: SearchItemsInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     query: string;
@@ -79,7 +80,7 @@ export async function searchItems(
     .where(
       and(
         sql`${itemsTable.searchVector} @@ ${tsQuery}`,
-        itemIsAccessible(actor),
+        itemIsAccessible(actor, rootFilter),
         after
           ? sql`(${rank}, ${itemsTable.id}) < (${after.sortKey}::real, ${after.itemId})`
           : undefined,
@@ -100,7 +101,7 @@ export async function searchItems(
     query,
     resultCount: page.length,
     ...pageNote(page.length, hasMore),
-    items: await placedItemViews(actor, page),
+    items: await placedItemViews(actor, page, rootFilter),
     pagination: { hasMore, nextCursor },
   });
 }

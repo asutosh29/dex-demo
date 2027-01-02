@@ -8,7 +8,7 @@ import {
   userCollectionsTable,
 } from "~/db/schema";
 import { assertCanAccessCollection } from "./access";
-import type { OperationActor } from "./actor";
+import type { AccessActor } from "./actor";
 import { decodeCollectionCursor, encodeCollectionCursor } from "./cursor";
 import { checkBounds, checkCollectionId } from "./input";
 import type { Role } from "~/services/rbac";
@@ -58,8 +58,9 @@ export type GetCollectionItemsInput = z.infer<
  * `collections.get` view is separate and unchanged.
  */
 export async function getCollectionItems(
-  actor: OperationActor,
+  actor: AccessActor,
   input: GetCollectionItemsInput,
+  rootFilter?: string[],
 ): Promise<
   OperationResult<{
     success: true;
@@ -80,7 +81,7 @@ export async function getCollectionItems(
   const after = input.cursor
     ? decodeCollectionCursor(input.cursor, collectionId)
     : undefined;
-  await assertCanAccessCollection(actor, collectionId);
+  await assertCanAccessCollection(actor, collectionId, rootFilter);
 
   const [collection] = await db
     .select({
@@ -162,7 +163,7 @@ export async function getCollectionItems(
       title: collection.title,
       role: membership?.role ?? null,
       resultCount: page.length,
-      items: await placedItemViews(actor, page),
+      items: await placedItemViews(actor, page, rootFilter),
     },
   });
 }

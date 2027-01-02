@@ -41,7 +41,7 @@ DEX uses Better Auth for session-based authentication:
 
 ### API Key Authentication
 
-MCP clients send a Dex API key to `/mcp` in the `X-API-Key` header.
+MCP clients can send a Dex API key to `/mcp` in the `X-API-Key` header. The [WorkOS MCP OAuth](#workos-mcp-oauth) flow also accepts WorkOS bearer tokens when enabled.
 
 **Header Format:**
 
@@ -272,7 +272,10 @@ Get a root collection or sub-collection with its items. Root collections also in
     updatedAt: Date;
     itemCount: number;
   }>;
-  pagination: { hasMore: false; nextCursor: null };
+  pagination: {
+    hasMore: false;
+    nextCursor: null;
+  }
 }
 ```
 
@@ -468,7 +471,12 @@ Get all members of a root collection.
 Array<{
   userId: string;
   role: "owner" | "admin" | "member";
-  user: { id: string; name: string; email: string; image: string | null } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  } | null;
   joinedAt: Date;
 }>;
 ```
@@ -840,9 +848,22 @@ DEX includes a Model Context Protocol (MCP) server for AI assistant integration.
 
 **Endpoint:** `POST /mcp`
 
-**Authentication:** API Key (X-API-Key header)
+**Authentication:** Dex API key (`X-API-Key` header) or WorkOS bearer token when WorkOS OAuth is enabled
 
 **Protocol:** JSON-RPC 2.0
+
+### WorkOS MCP OAuth
+
+Enable OAuth for MCP by setting all three variables together: `WORKOS_API_KEY` (a WorkOS API key; production requires `sk_live_`), `WORKOS_ISSUER` (the HTTPS AuthKit issuer), and `MCP_RESOURCE_URL` (the public HTTPS URL ending in `/mcp`, which must match the JWT audience). Any active DEX user can connect a WorkOS-enabled MCP client; there is no demo-user allowlist. See [WorkOS MCP OAuth](./WORKOS_MCP.md) for the WorkOS dashboard and production rollout checklist.
+
+- `GET /.well-known/oauth-protected-resource/mcp` publicly advertises the protected resource and its WorkOS authorization server when OAuth is enabled.
+- WorkOS must have Client ID Metadata Document (and Dynamic Client Registration for older clients) enabled, `MCP_RESOURCE_URL` registered as a Resource Indicator (set as default so clients that omit `resource` still get the right audience), and the Login URI set to `<FRONTEND_URL>/connect/mcp`.
+- `/connect/mcp` is the browser handoff. Read scopes are selected by default for eligible roots. Write scopes require individual opt-in. DEX validates the selection against the user's memberships and roles, then asks WorkOS to complete the connection with a single signed consent option that summarizes the access.
+- `POST /api/mcp/connect` accepts `{ externalAuthId }` to start a transaction and `{ collections: [{ id, scopes }], allowRootCreate? }` to complete one. It requires at least one root collection and at least one scope per row. The completion cookie is single-use and expires after five minutes. `allowRootCreate` is honored only when at least one selected root also grants `collections:write`.
+- A `Bearer` token is accepted only when its WorkOS signature, issuer, audience, subject, and signed grant are valid, and the user is still active and still a member of every granted collection. Access is re-checked on every request, so losing a membership revokes it immediately. Users can list and disconnect their OAuth connections in Settings → MCP (`mcp.listConnections` and `mcp.revokeConnection` tRPC procedures); revocation rejects the grant starting with the next request, even if the WorkOS token has not expired.
+- Each collection carries its own scopes. `items:search` enables `search_items`, `items:read` enables `get_items_by_id` and `get_collection_items`, and `collections:read` enables `view_collections`. Sub-collections inherit their root's scopes.
+- `items:write` enables `add_item_to_collection` within the granted root and its sub-collections, subject to live item-add permission. Saves use available page metadata when AI enrichment is unavailable. `collections:write` enables `create_collection` under a granted root if the user has live collection-update permission; creating a new top-level collection also requires `allowRootCreate` at connect time. New roots created through a connection inherit only the scopes already approved in that WorkOS consent and remain subject to live membership. Other connections must grant access to that root explicitly. Existing read-only tokens stay read-only.
+- Grant shape: `v3|<grant-id>` (UUID stored in Dex with per-collection scopes and `allow_root_create`). Legacy tokens may still carry `v2|<collection-id>:<letters>,...` where the letters are `s` (search), `r` (read), `c` (browse), `w` (add items), and `m` (create sub-collections / roots when enabled at connect time). Reconnect to move to `v3` grants.
 
 ### Available Tools
 
@@ -959,7 +980,11 @@ Search accessible items by relevance. Pass a nonblank query of up to 200 charact
       "tldr": "Learn JavaScript basics...",
       "tags": ["javascript"],
       "placements": [
-        { "id": "01963354-9110-7494-b31b-c2747768e101", "name": "Reading List", "parent": null }
+        {
+          "id": "01963354-9110-7494-b31b-c2747768e101",
+          "name": "Reading List",
+          "parent": null
+        }
       ]
     }
   ],
@@ -1094,7 +1119,8 @@ const trpc = createTRPCProxyClient<AppRouter>({
   links: [
     httpBatchLink({
       url: "http://localhost:8787/api/trpc",
-      fetch: (url, options) => fetch(url, { ...options, credentials: "include" }),
+      fetch: (url, options) =>
+        fetch(url, { ...options, credentials: "include" }),
     }),
   ],
 });

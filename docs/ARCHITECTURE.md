@@ -378,9 +378,9 @@ The Model Context Protocol (MCP) server enables AI assistants to interact with D
 
 **Authentication:**
 
-- Uses API keys with X-API-Key header
-- Respects API key mode (full_access vs collection_specific)
-- Rate limiting applies
+- API keys with `X-API-Key` header; respects API key mode (`full_access` vs `collection_specific`)
+- OAuth bearer tokens issued by WorkOS AuthKit (Standalone Connect), with per-collection scopes and DEX consent picker; see [WorkOS MCP OAuth](WORKOS_MCP.md)
+- Rate limiting applies to API-key access
 
 **Use Cases:**
 
